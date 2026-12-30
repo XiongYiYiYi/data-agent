@@ -31,6 +31,7 @@ from app.modules.runtime.service import (
     ThreadAccessError,
     ThreadBusyError,
     ThreadInterrupt,
+    ThreadSnapshot,
     TooManyRunsError,
 )
 
@@ -92,6 +93,29 @@ class TurnRunner:
         if not payload.resume:
             _question(payload)
         return await self._launch(payload, identity, agent=self._ask)
+
+    async def load_thread(self, thread_id: str, identity: Identity) -> ThreadSnapshot:
+        """读取会话。上次执行失败且会话空闲时先对账，补写没落库的结果。"""
+
+        async def read() -> ThreadSnapshot:
+            return await self._runtime.load_thread(
+                thread_id, identity.id, identity.scope, any_owner=identity.is_admin
+            )
+
+        snapshot = await read()
+        last = snapshot.last_run
+        if self._ask is None or snapshot.running or last is None or last.status != "failed":
+            return snapshot
+        try:
+            await self._runtime.require_owner(thread_id, identity.id, identity.scope)
+            async with self._runtime.run_lock(thread_id):
+                await self._ask.reconcile(thread_id, identity)
+        except (ThreadAccessError, ThreadBusyError, TooManyRunsError):
+            return snapshot
+        except Exception:
+            logger.exception("读取会话时对账失败")
+            return snapshot
+        return await read()
 
     async def drain(self) -> None:
         """停止接收新运行，等待进行中的运行结束，超时的取消并等它收尾。"""

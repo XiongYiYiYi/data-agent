@@ -260,8 +260,8 @@ def test_backfill_after_failed_commit(db_url: str, monkeypatch: pytest.MonkeyPat
         with monkeypatch.context() as patch:
             fail_commit(patch)
             events = send(client, ask(thread, "GMV"))
-        assert events[-1]["type"] == "RUN_ERROR" and blocks(events) == {}
-        assert history(client, thread)["contentBlocks"] == []
+            assert events[-1]["type"] == "RUN_ERROR" and blocks(events) == {}
+            assert history(client, thread)["contentBlocks"] == []
 
         iid = interrupt_id_of(send(client, ask(thread, "看看情况", "u2")))
         stored = history(client, thread)["contentBlocks"]
@@ -314,7 +314,7 @@ def test_unstarted_resume_keeps_interrupt(db_url: str, monkeypatch: pytest.Monke
 
 def test_incomplete_draft_reparses_with_choice(db_url: str) -> None:
     thread = new_thread()
-    bare = {"intent": "clarify", "options": ["gmv", "aov"]}
+    bare = {"intent": "clarify", "options": ["gmv", "aov"], "query": {"dimensions": ["channel"]}}
     model = FakeChatModel([bare, bare, q(metrics=["gmv"])])
     with app(db_url, model) as client:
         iid = pause(client, thread)
@@ -322,6 +322,30 @@ def test_incomplete_draft_reparses_with_choice(db_url: str) -> None:
         send(client, payload)
         assert run_of(client, payload)["queries"][0]["querySpec"]["metrics"] == ["aov"]
     assert "(aov)" in model.calls[1][-1].content
+    assert '"dimensions":["channel"]' in model.calls[1][-1].content
+
+
+def test_resume_without_result_keeps_interrupt(db_url: str) -> None:
+    thread = new_thread()
+    model = FakeChatModel([clarify(limit=0), {"intent": "unsupported", "message": "不支持"}, q()])
+    with app(db_url, model) as client:
+        iid = pause(client, thread)
+        events = send(client, choose(thread, iid))
+        assert events[-1]["type"] == "RUN_ERROR" and events[-1]["code"] == "no_result"
+        assert history(client, thread)["interrupt"] is not None
+        assert "conclusion" in blocks(send(client, choose(thread, iid, "paid_orders")))
+
+
+def test_reading_thread_backfills(db_url: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    thread = new_thread()
+    with app(db_url, FakeChatModel([q()])) as client:
+        with monkeypatch.context() as patch:
+            fail_commit(patch)
+            assert send(client, ask(thread, "GMV"))[-1]["type"] == "RUN_ERROR"
+        stored = history(client, thread)
+        assert not stored["running"]
+        assert [b["kind"] for b in stored["contentBlocks"]] == ["table", "evidence", "conclusion"]
+        assert checkpoints(db_url, thread) == 0
 
 
 def test_model_picks_facts(db_url: str) -> None:
@@ -410,6 +434,16 @@ async def test_lock_released_before_terminal_event(
         order.append("finish")
 
     monkeypatch.setattr(RunRecorder, "finish", slow_finish)
+    lock = RuntimeService.run_lock
+
+    @asynccontextmanager
+    async def slow_lock(self: RuntimeService, key: str) -> AsyncIterator[None]:
+        async with lock(self, key):
+            yield
+            await asyncio.sleep(0.05)
+        order.append("unlock")
+
+    monkeypatch.setattr(RuntimeService, "run_lock", slow_lock)
     model = FakeChatModel([q(), RuntimeError("意外")])
     async with running(build(db_url, model)) as turns:
         for mid, kind in (("u1", RunFinishedEvent), ("u2", RunErrorEvent)):
@@ -420,7 +454,7 @@ async def test_lock_released_before_terminal_event(
                     assert isinstance(event, kind)
                     order.append("terminal")
                     # 收到结束事件时锁已释放，日志也已写完。
-                    async with turns._runtime.run_lock(thread):
+                    async with lock(turns._runtime, thread):
                         pass
                     assert (
                         sql(
@@ -431,7 +465,7 @@ async def test_lock_released_before_terminal_event(
                         )[0][0]
                         != "running"
                     )
-            assert order == ["finish", "terminal"]
+            assert order == ["finish", "unlock", "terminal"]
 
 
 async def test_client_disconnect_keeps_run(db_url: str) -> None:
@@ -479,3 +513,9 @@ async def test_client_disconnect_keeps_run(db_url: str) -> None:
         snapshot = await turns._runtime.load_thread(thread, "hq", "all")
         assert not snapshot.running and snapshot.last_run.status == "succeeded"
         assert [b.kind for b in snapshot.content_blocks] == ["table", "evidence", "conclusion"]
+
+
+def test_tie_beyond_limit(db_url: str) -> None:
+    turn, _ = one(db_url, [q(metrics=["paid_orders"], dimensions=["product"], limit=1)])
+    assert turn.blocks["table"]["extra"]["truncated"]
+    assert "最高" not in turn.body("conclusion") and "2单" in turn.body("conclusion")

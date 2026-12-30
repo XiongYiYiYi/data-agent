@@ -128,7 +128,6 @@ def create_application(
 
     origins = [item.strip() for item in settings.cors_origins.split(",") if item.strip()]
     application = create_app(
-        runtime=runtime,
         auth=auth,
         run_log=run_log,
         cookie_secure=settings.cookie_secure,

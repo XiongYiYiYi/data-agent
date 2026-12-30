@@ -21,6 +21,9 @@ MAX_PICKS = 6
 DEFAULT_PICKS = 4
 # 行数不多时逐行列出。
 LIST_ROWS = 5
+# 趋势要求前后两半均值之差既达到均值的一定比例，也达到全距的一定比例。
+MIN_SHIFT = Decimal("0.05")
+MIN_SHARE = Decimal("0.3")
 
 WORDS: dict[str, str] = {
     "max": "最高",
@@ -107,6 +110,18 @@ def _comparable(
     return kept
 
 
+def _comparable_changes(
+    result: QueryResult, rows: Sequence[int], data_start: date | None
+) -> list[int]:
+    """可以比较环比的行。对比周期早于数据起点的行不参与。"""
+
+    plan = result.plan
+    if data_start is None or TIME not in plan.spec.dimensions:
+        return list(rows)
+    shift = timedelta(days=plan.period.days)
+    return [i for i in rows if max(result.rows[i][TIME], plan.period.start) - shift >= data_start]
+
+
 def _sorting(result: QueryResult) -> tuple[str, str]:
     """结果实际使用的首个排序字段和方向，与编译器一致。"""
 
@@ -127,20 +142,30 @@ def _timeline(result: QueryResult, metric: str, rows: Sequence[int]) -> list[tup
     return sorted(_ranked(result, metric, rows), key=lambda item: result.rows[item[0]][TIME])
 
 
+def _clear_shift(line: Sequence[tuple[int, Decimal]]) -> Decimal:
+    """前后两半均值之差。幅度太小或被波动淹没时返回 0。"""
+
+    values = [v for _, v in line]
+    half = len(values) // 2
+    shift = (sum(values[-half:], Decimal(0)) - sum(values[:half], Decimal(0))) / half
+    mean = abs(sum(values, Decimal(0))) / len(values)
+    if abs(shift) < mean * MIN_SHIFT or abs(shift) < (max(values) - min(values)) * MIN_SHARE:
+        return Decimal(0)
+    return shift
+
+
 def _direction(
     catalog: Catalog, result: QueryResult, line: Sequence[tuple[int, Decimal]], metric: str
 ) -> Kind | None:
-    """首尾方向与前后两半的均值方向一致时才给出趋势。"""
+    """首尾方向与前后两半的均值方向一致且幅度明显时才给出趋势。"""
 
     (a, first), (b, last) = line[0], line[-1]
     if _show(catalog, result, a, metric) == _show(catalog, result, b, metric):
         return "flat"
-    half = len(line) // 2
-    early = sum((v for _, v in line[:half]), Decimal(0))
-    late = sum((v for _, v in line[-half:]), Decimal(0))
-    if last > first and late > early:
+    shift = _clear_shift(line)
+    if last > first and shift > 0:
         return "up"
-    if last < first and late < early:
+    if last < first and shift < 0:
         return "down"
     return None
 
@@ -191,9 +216,10 @@ def _sentence(
     change = _change_text(catalog, result, row, metric)
     if kind == "value":
         owner = f"{subject} 的{name}" if subject else name
+        note = "" if row in rows else "（该周期数据不完整）"
         if result.rows[row][metric] is None:
-            return f"{owner}无法计算{change}"
-        return f"{owner}为 {value}{change}"
+            return f"{owner}无法计算{change}{note}"
+        return f"{owner}为 {value}{change}{note}"
     where = _where(result, kind, metric, rows)
     if kind in TRENDS:
         assert start is not None
@@ -208,8 +234,18 @@ def _sentence(
     return f"{where}{name}{WORDS[kind]}的是 {subject}，为 {value}{change}"
 
 
+def _hidden_tie(result: QueryResult, ranked: Sequence[tuple[int, Decimal]], top: str) -> bool:
+    """被截掉的行里还有与极值相同的值，无法说清谁是极值。"""
+
+    return result.tied_at_cut and _extreme(top, ranked)[2] == len(result.rows)
+
+
 def _claims(
-    catalog: Catalog, result: QueryResult, metric: str, rows: Sequence[int]
+    catalog: Catalog,
+    result: QueryResult,
+    metric: str,
+    rows: Sequence[int],
+    data_start: date | None,
 ) -> list[tuple[Kind, int, int | None]]:
     """一个指标上成立的比较和趋势说法。"""
 
@@ -225,7 +261,7 @@ def _claims(
     if top:
         if ranked:
             row, _, ties = _extreme(top, ranked)
-            if ties == 1 or ties < len(result.rows):
+            if not _hidden_tie(result, ranked, top) and (ties == 1 or ties < len(result.rows)):
                 claims.append((top, row, None))
     elif len(ranked) >= 2:
         high, low = _extreme("max", ranked)[0], _extreme("min", ranked)[0]
@@ -235,7 +271,7 @@ def _claims(
 
     if result.plan.previous:
         column = f"{metric}__change"
-        changes = _ranked(result, column, rows)
+        changes = _ranked(result, column, _comparable_changes(result, rows, data_start))
         if len(changes) >= 2:
             moves: list[tuple[Kind, str]] = [("rise", "上升"), ("drop", "下降")]
             for kind, word in moves:
@@ -259,7 +295,9 @@ def build_facts(
     rows = {m: _comparable(catalog, result, m, data_start) for m in spec.metrics}
     groups: list[list[tuple[Kind, str, int, int | None]]] = []
     for metric in spec.metrics:
-        claims = _claims(catalog, result, metric, rows[metric]) if spec.dimensions else []
+        claims = (
+            _claims(catalog, result, metric, rows[metric], data_start) if spec.dimensions else []
+        )
         groups.append([(kind, metric, row, start) for kind, row, start in claims])
     picked = _interleave(groups)
 
@@ -341,15 +379,16 @@ def check_fact(
     def matches(pattern: str) -> bool:
         return re.fullmatch(pattern, fact.text) is not None
 
+    rows = _comparable(catalog, result, fact.metric, data_start)
     if fact.kind == "value":
         owner = f"{who} 的{name}" if subject else name
         body = "无法计算" if current is None else f"为 {value}"
-        _expect(matches(owner + body + change), mismatch)
+        note = "" if fact.row in rows else "（该周期数据不完整）"
+        _expect(matches(owner + body + change + note), mismatch)
         return
 
     _expect(bool(spec.dimensions) and current is not None, wrong)
     assert current is not None
-    rows = _comparable(catalog, result, fact.metric, data_start)
     _expect(fact.row in rows, wrong)
     where = re.escape(_where(result, fact.kind, fact.metric, rows))
     word = WORDS[fact.kind]
@@ -362,8 +401,7 @@ def check_fact(
         (a, first), (_, last) = line[0], line[-1]
         opening = _show(catalog, result, a, fact.metric)
         same = opening == _show(catalog, result, fact.row, fact.metric)
-        half = len(line) // 2
-        shift = sum(v for _, v in line[-half:]) - sum(v for _, v in line[:half])
+        shift = _clear_shift(line)
         holds = {
             "flat": same,
             "up": not same and last > first and shift > 0,
@@ -375,12 +413,15 @@ def check_fact(
         return
 
     top = _top(result, fact.metric)
+    pool = rows
     if fact.kind in ("rise", "drop"):
         _expect(result.plan.previous is not None, wrong)
+        pool = _comparable_changes(result, rows, data_start)
+        _expect(fact.row in pool, wrong)
     elif top:
         _expect(fact.kind == top, wrong)
     column = _column(fact.kind, fact.metric)
-    values = [v for _, v in _ranked(result, column, rows)]
+    values = [v for _, v in _ranked(result, column, pool)]
     mine = _num(data[column])
     _expect(mine is not None, wrong)
     assert mine is not None
@@ -393,6 +434,8 @@ def check_fact(
     _expect(fact.kind == top or len(values) >= 2, wrong)
 
     ties = values.count(mine)
+    if fact.kind == top and result.tied_at_cut:
+        _expect(ties < len(result.rows), wrong)
     if ties > 1:
         claim = f"并列{word}的有 {who} 等 {ties} 项，其中 {who} 为 {value}"
     else:

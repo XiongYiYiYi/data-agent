@@ -45,7 +45,7 @@ query 的结构：
    与上一轮无关的新问题 follow_up 写 false，并给出完整 query。
 7. 无法判断要看哪个指标（如“表现怎么样”“看看情况”“哪个最好”且没有指明指标）时用 clarify，
    message 写一句请用户选择指标的话，options 列出两到五个候选指标编号，
-   query 写已能确定的其他条件（time_range、dimensions、filters 等），不要写 metrics。
+   query 写已能确定的其他条件，必须包含 time_range，可含 dimensions、filters 等，不要写 metrics。
    能合理理解的问题、追问和整体经营概览不要澄清。
 8. 指标或维度不在列表中（如毛利、库存、复购率、城市）、预测、同比、归因分析、占比计算、
    与经营数据无关的问题，用 unsupported，message 用一句话说明原因。不要用相近指标代替。
@@ -130,11 +130,14 @@ def repair_prompt(error: str) -> str:
     return _REPAIR.format(error=error[:800])
 
 
-def chosen_prompt(catalog: Catalog, metric: str) -> str:
-    return (
+def chosen_prompt(catalog: Catalog, metric: str, draft: Mapping[str, Any]) -> str:
+    text = (
         f"用户已确认要查询的指标是 {catalog.metrics[metric].name}({metric})。"
         f'请输出 intent 为 query 的结果，metrics 只包含 "{metric}"，不要再澄清。'
     )
+    if draft:
+        text += f"此前解析出的条件（可能不完整或有误）：{_dump(draft)}"
+    return text
 
 
 def conclude_prompt(facts: list[Fact], question: str) -> tuple[str, str]:

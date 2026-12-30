@@ -40,7 +40,7 @@ from app.agent.runner import CONTENT_BLOCK_EVENT
 from app.core.clock import Clock
 from app.core.content import ContentBlock, ContentKind
 from app.core.model import ChatMessage, ChatModel, ModelError
-from app.modules.analysis.clarify import candidates, compatible, executable, fill
+from app.modules.analysis.clarify import candidates, compatible, executable, fill, pin_time
 from app.modules.analysis.intent import ParsedIntent, load_json, merge_query
 from app.modules.identity.catalog import Identity
 from app.modules.report.answer import (
@@ -156,6 +156,7 @@ class AskContext:
     pending: dict[str, Any] | None = None
     resumed: str | None = None
     chosen: str | None = None
+    draft: dict[str, Any] = field(default_factory=dict)
 
     def spend_step(self) -> None:
         self.steps += 1
@@ -444,6 +445,14 @@ class AskAgent:
             delivery = snapshot.values.get("delivery")
             if not delivery or (delivery["turn"], delivery["chosen"]) != (turn_id, ctx.chosen):
                 raise RuntimeError("问答图没有产出本轮结果")
+            if resume is not None and ctx.result is None and ctx.outcome[0] == "rejected":
+                # 没有查出结果，保留中断，让用户改选或取消。
+                ctx.settle("failed", "no_result")
+                yield RunErrorEvent(
+                    message="没能按所选指标完成查询，请重试、改选其他指标或取消。",
+                    code="no_result",
+                )
+                return
         for event in await self._commit(thread, delivery):
             yield event
         yield done
@@ -586,7 +595,9 @@ class AskAgent:
         )
         ctx.messages = [ChatMessage("system", prompt), ChatMessage("user", question)]
         if ctx.chosen:
-            ctx.messages.append(ChatMessage("system", chosen_prompt(self._catalog, ctx.chosen)))
+            ctx.messages.append(
+                ChatMessage("system", chosen_prompt(self._catalog, ctx.chosen, ctx.draft))
+            )
 
     async def _ask_back(self, runtime: Runtime[AskContext], parsed: ParsedIntent) -> str:
         ctx = runtime.context
@@ -595,6 +606,7 @@ class AskAgent:
         if parsed.follow_up and ctx.previous:
             draft = merge_query(ctx.previous, parsed.query or {})
         draft.pop("metrics", None)
+        draft = pin_time(draft, ctx.today)
         try:
             check_raw_scope(ctx.identity, draft)
         except ScopeError as exc:
@@ -618,7 +630,8 @@ class AskAgent:
             raise RuntimeError("缺少已校验的澄清选择")
         assert ctx.chosen is not None
         who = ctx.identity
-        query = fill(self._catalog, pending["draft"], ctx.chosen)
+        ctx.draft = pending["draft"]
+        query = fill(self._catalog, ctx.draft, ctx.chosen)
         try:
             check_question_scope(who, question)
             check_raw_scope(who, query)

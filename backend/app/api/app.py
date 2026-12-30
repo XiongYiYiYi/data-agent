@@ -36,7 +36,7 @@ from app.modules.runtime.runlog import (
     RunStatus,
     StoredQuery,
 )
-from app.modules.runtime.service import RuntimeService, ThreadAccessError, ThreadSnapshot
+from app.modules.runtime.service import ThreadAccessError, ThreadSnapshot
 
 MAX_BODY_BYTES = 256 * 1024
 
@@ -111,7 +111,6 @@ def _sse(events: AsyncIterator[Any]) -> StreamingResponse:
 
 def create_app(
     *,
-    runtime: RuntimeService,
     auth: AuthService,
     run_log: RunLog,
     turns: TurnRunner,
@@ -204,9 +203,7 @@ def create_app(
     ) -> ThreadSnapshot:
         identity = await current_identity(request)
         try:
-            return await runtime.load_thread(
-                thread_id, identity.id, identity.scope, any_owner=identity.is_admin
-            )
+            return await turns.load_thread(thread_id, identity)
         except ThreadAccessError as exc:
             raise HTTPException(status_code=403, detail=str(exc)) from exc
 

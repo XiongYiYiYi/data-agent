@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from app.modules.analysis.clarify import candidates, compatible, executable, fill
+from app.modules.analysis.clarify import candidates, compatible, executable, fill, pin_time
 from app.modules.report.answer import CheckError
 from app.modules.report.facts import (
     MAX_FACTS,
@@ -95,7 +95,15 @@ def test_extremes_and_changes() -> None:
 
 @pytest.mark.parametrize(
     ("values", "kind"),
-    [((1, 2, 3, 4), "up"), ((4, 3, 2, 1), "down"), ((2, 5, 2), "flat"), ((5, 100, 1, 6), None)],
+    [
+        ((1, 2, 3, 4), "up"),
+        ((4, 3, 2, 1), "down"),
+        ((2, 5, 2), "flat"),
+        ((5, 100, 1, 6), None),
+        ((100, 1, 1, 101), None),
+        ((1, 100, 100, 2), None),
+        ((100, 100, 101, 101), None),
+    ],
 )
 def test_trend(values: tuple[int, ...], kind: str | None) -> None:
     res = series(*values)
@@ -141,6 +149,7 @@ def test_incomplete_periods_excluded() -> None:
     assert facts["up"].text == (
         "仅看完整周期，GMV整体上升，从 2026-12-14当周 的 50.00元 到 2026-12-21当周 的 60.00元"
     )
+    assert facts["value"].text.endswith("（该周期数据不完整）")
     facts = facts_of(series(0, 0, 30, 20), date(2026, 12, 23))
     assert "down" in facts and facts["min"].subject == "2026-12-24"
     months = [{"time": date(2026, m, 1), "gmv": Decimal(m)} for m in (10, 11, 12)]
@@ -246,14 +255,39 @@ def test_candidates() -> None:
 
 
 def test_fill_and_executable() -> None:
-    query = fill(CATALOG, {"dimensions": ["region"], "order_by": [{"field": "gmv"}]}, "aov")
+    draft = {"dimensions": ["region"], "order_by": [{"field": "gmv"}]}
+    # 缺时间时不擅自补默认值。
+    assert not executable(CATALOG, fill(CATALOG, draft, "aov"), ALL_REGIONS, TODAY)
+    draft = pin_time({**draft, "time_range": {"preset": "last_week"}}, TODAY)
+    query = fill(CATALOG, draft, "aov")
     assert query == {
         "metrics": ["aov"],
         "dimensions": ["region"],
         "order_by": [{"field": "aov"}],
-        "time_range": {"preset": "last_7_days"},
+        "time_range": WEEK,
     }
+    assert pin_time({"time_range": "上周"}, TODAY) == {"time_range": "上周"}
     assert executable(CATALOG, query, ALL_REGIONS, TODAY)
     assert not executable(CATALOG, {**query, "limit": 0}, ALL_REGIONS, TODAY)
     with pytest.raises(ScopeError):
         executable(CATALOG, query, Scope("华东"), TODAY)
+
+
+def test_hidden_tie_and_early_previous() -> None:
+    tied = replace(regions(30, truncated=True, limit=1), tied_at_cut=True)
+    assert set(facts_of(tied)) == {"value"}
+    _rejects(tied, Fact("f9", "max", "gmv", 0, "华东", "GMV最高的是 华东，为 30.00元"))
+
+    rows = [
+        {
+            "time": date(2026, 12, 21 + i),
+            "gmv": Decimal(20),
+            "gmv__previous": Decimal(p),
+            "gmv__change": change(20, p, "money"),
+        }
+        for i, p in enumerate((2, 10, 16))
+    ]
+    res = result(rows, dims=("time",), compare="previous_period")
+    assert facts_of(res)["rise"].subject == "2026-12-21"
+    # 对比期从 12-14 开始，12-14 早于数据起点。
+    assert facts_of(res, date(2026, 12, 15))["rise"].subject == "2026-12-22"

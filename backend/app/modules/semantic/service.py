@@ -10,7 +10,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.core.clock import Clock
-from app.modules.semantic.catalog import Catalog, load_catalog
+from app.modules.semantic.catalog import TIME, Catalog, load_catalog
 from app.modules.semantic.compiler import (
     Compiled,
     Plan,
@@ -33,6 +33,8 @@ class QueryResult:
     truncated: bool
     sql: str
     data_as_of: date
+    # 按指标截断时，被截掉的第一行与保留的最后一行同值。
+    tied_at_cut: bool = False
 
 
 def change(current: Value, previous: Value, unit: str) -> Decimal | None:
@@ -103,6 +105,13 @@ class SemanticService:
         compiled = compile_query(self.catalog, plan)
         fetched = await self._fetch(compiled)
         truncated = len(fetched) > spec.limit
+        tied = False
+        lead = spec.order_by[0].field if spec.order_by else None
+        if not spec.order_by and spec.dimensions and TIME not in spec.dimensions:
+            lead = spec.metrics[0]
+        if truncated and lead in spec.metrics:
+            at = compiled.columns.index(lead)
+            tied = fetched[spec.limit][at] == fetched[spec.limit - 1][at]
         fetched = fetched[-spec.limit :] if compiled.keep_latest else fetched[: spec.limit]
 
         columns = [*spec.dimensions, *spec.metrics]
@@ -120,6 +129,5 @@ class SemanticService:
                     unit = self.catalog.metrics[m].unit
                     found[f"{m}__change"] = change(found[m], found[f"{m}__previous"], unit)
             rows.append({c: found[c] for c in columns})
-        return QueryResult(
-            plan, tuple(columns), rows, truncated, compiled.sql, today - timedelta(days=1)
-        )
+        as_of = today - timedelta(days=1)
+        return QueryResult(plan, tuple(columns), rows, truncated, compiled.sql, as_of, tied)
