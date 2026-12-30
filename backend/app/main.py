@@ -1,5 +1,6 @@
 """组装入口：连接具体实现并创建应用。"""
 
+import logging
 import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -32,7 +33,9 @@ from app.infra.demo_model import DemoChatModel
 from app.infra.model import FakeModelClient, OpenAIChatModel, build_chat_model
 from app.infra.settings import Settings
 from app.infra.version import code_version
+from app.modules.analysis.patrol import PATROL, PatrolService
 from app.modules.identity.service import AuthService
+from app.modules.runtime.jobs import JobQueue, JobWorker
 from app.modules.runtime.runlog import RunLog, Versions
 from app.modules.runtime.service import MAX_CONCURRENT_RUNS, RuntimeService
 from app.modules.semantic.access import ScopedQueries
@@ -102,6 +105,9 @@ def create_application(
         return graph
 
     turns = TurnRunner(runtime, run_log, app_clock, get_graph, ask_agent)
+    jobs = JobQueue(session_factory, SystemClock())
+    patrol = PatrolService(jobs, runtime, queries)
+    worker = JobWorker(jobs, {PATROL: patrol.run})
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
@@ -113,9 +119,17 @@ def create_application(
         await checkpointer.setup()
         holder["graph"] = build_verify_graph(app_model, app_clock, checkpointer)
         ask_agent.attach(checkpointer)
+        if settings.patrol_on_startup:
+            try:
+                await patrol.schedule_auto()
+            except Exception:
+                # 巡检登记失败不影响后端启动。
+                logging.getLogger(__name__).exception("自动巡检登记失败")
+            worker.wake()
         try:
             yield
         finally:
+            await worker.stop()
             # 先等运行结束，再关闭它们用到的连接。
             await turns.drain()
             holder.clear()
@@ -133,6 +147,8 @@ def create_application(
         run_log=run_log,
         cookie_secure=settings.cookie_secure,
         turns=turns,
+        patrol=patrol,
+        worker=worker,
         cors_origins=origins,
         lifespan=lifespan,
     )

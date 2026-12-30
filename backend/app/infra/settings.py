@@ -23,6 +23,8 @@ class Settings(BaseSettings):
     admin_password: SecretStr | None = None
     cookie_secure: bool = False
     code_version: str = ""
+    # 启动时自动巡检。默认关闭，测试和评测不受影响；启动脚本和镜像里开启。
+    patrol_on_startup: bool = False
 
     # 只有显式设为 openai 才调用真实模型，避免测试因环境里有密钥而产生费用。
     model_provider: Literal["fake", "openai"] = "fake"

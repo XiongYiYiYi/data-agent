@@ -247,3 +247,137 @@ class FeedbackRecord(Base):
     rating: Mapped[str] = mapped_column(String(8))
     comment: Mapped[str | None] = mapped_column(Text)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+REGION_CHECK = "region_id IN ('east', 'south', 'north', 'southwest')"
+JOB_STATUSES = ("queued", "running", "succeeded", "failed")
+ANOMALY_OBJECTS = ("region", "channel", "product")
+CAUSES = ("stockout", "ad_cut", "quality_issue", "campaign_change", "unknown")
+TASK_ACTIONS = ("restock", "adjust_budget", "investigate_quality")
+TASK_STATUSES = ("pending", "rejected", "doing", "checking", "done")
+
+
+class JobRecord(Base):
+    """后台任务。执行时只使用这里记录的数据范围。"""
+
+    __tablename__ = "jobs"
+    __table_args__ = (
+        UniqueConstraint("dedupe_key", name="uq_jobs_dedupe_key"),
+        CheckConstraint(SCOPE_CHECK, name="ck_jobs_scope"),
+        CheckConstraint(_one_of("status", JOB_STATUSES), name="ck_jobs_status"),
+        CheckConstraint("attempts >= 0 AND max_attempts > 0", name="ck_jobs_attempts"),
+        CheckConstraint(
+            "(status = 'running') = (locked_until IS NOT NULL)"
+            " AND (status = 'running') = (lease_token IS NOT NULL)",
+            name="ck_jobs_lease",
+        ),
+        Index("ix_jobs_status_run_after", "status", "run_after"),
+        Index("ix_jobs_kind_created", "kind", "created_at"),
+        {"schema": "app"},
+    )
+
+    job_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    kind: Mapped[str] = mapped_column(String(64))
+    initiator_id: Mapped[str] = mapped_column(String(64))
+    scope: Mapped[str] = mapped_column(String(32))
+    payload: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    status: Mapped[str] = mapped_column(String(16))
+    attempts: Mapped[int]
+    max_attempts: Mapped[int]
+    run_after: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # 每次领取换一个令牌，租约过期的执行者无法再写回结果。
+    lease_token: Mapped[str | None] = mapped_column(String(32))
+    dedupe_key: Mapped[str | None] = mapped_column(String(200))
+    result: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    last_error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class AnomalyRecord(Base):
+    """巡检发现的一个触发项。同一事件的触发项共用 event_id。"""
+
+    __tablename__ = "anomalies"
+    __table_args__ = (
+        UniqueConstraint(
+            "region_id",
+            "object_type",
+            "object_id",
+            "metric",
+            "anomaly_date",
+            name="uq_anomalies_object",
+        ),
+        UniqueConstraint("anomaly_id", "region_id", name="uq_anomalies_region"),
+        CheckConstraint(REGION_CHECK, name="ck_anomalies_region"),
+        CheckConstraint(_one_of("object_type", ANOMALY_OBJECTS), name="ck_anomalies_object"),
+        CheckConstraint(_one_of("cause", CAUSES), name="ck_anomalies_cause"),
+        CheckConstraint("period_start <= anomaly_date", name="ck_anomalies_period"),
+        Index("ix_anomalies_event", "event_id"),
+        Index("ix_anomalies_date", "anomaly_date"),
+        {"schema": "app"},
+    )
+
+    anomaly_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    event_id: Mapped[str] = mapped_column(String(32))
+    job_id: Mapped[str | None] = mapped_column(
+        String(32), ForeignKey("app.jobs.job_id", name="fk_anomalies_job")
+    )
+    region_id: Mapped[str] = mapped_column(String(32))
+    object_type: Mapped[str] = mapped_column(String(16))
+    object_id: Mapped[str] = mapped_column(String(160))
+    metric: Mapped[str] = mapped_column(String(64))
+    period_start: Mapped[date] = mapped_column(Date)
+    # 检测窗口的最后一天。
+    anomaly_date: Mapped[date] = mapped_column(Date)
+    baseline: Mapped[Decimal] = mapped_column(Numeric(20, 6))
+    current_value: Mapped[Decimal] = mapped_column(Numeric(20, 6))
+    impact_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    is_lead: Mapped[bool]
+    cause: Mapped[str | None] = mapped_column(String(32))
+    evidence: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class TaskRecord(Base):
+    """待人工确认的行动任务，状态流转在行动闭环实现。"""
+
+    __tablename__ = "tasks"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["anomaly_id", "region_id"],
+            ["app.anomalies.anomaly_id", "app.anomalies.region_id"],
+            name="fk_tasks_anomaly",
+        ),
+        UniqueConstraint(
+            "region_id",
+            "object_id",
+            "metric",
+            "action",
+            "time_window",
+            "attempt",
+            name="uq_tasks_object",
+        ),
+        UniqueConstraint("idempotency_key", name="uq_tasks_idempotency_key"),
+        CheckConstraint(REGION_CHECK, name="ck_tasks_region"),
+        CheckConstraint(_one_of("action", TASK_ACTIONS), name="ck_tasks_action"),
+        CheckConstraint(_one_of("status", TASK_STATUSES), name="ck_tasks_status"),
+        CheckConstraint("attempt IN (0, 1)", name="ck_tasks_attempt"),
+        CheckConstraint("version >= 1", name="ck_tasks_version"),
+        {"schema": "app"},
+    )
+
+    task_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    anomaly_id: Mapped[str] = mapped_column(String(32))
+    region_id: Mapped[str] = mapped_column(String(32))
+    object_id: Mapped[str] = mapped_column(String(160))
+    metric: Mapped[str] = mapped_column(String(64))
+    action: Mapped[str] = mapped_column(String(32))
+    # 形如 2026-12-23/2026-12-29。
+    time_window: Mapped[str] = mapped_column(String(32))
+    status: Mapped[str] = mapped_column(String(16))
+    version: Mapped[int]
+    idempotency_key: Mapped[str | None] = mapped_column(String(128))
+    attempt: Mapped[int]
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

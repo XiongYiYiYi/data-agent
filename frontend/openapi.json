@@ -248,6 +248,25 @@
         "title": "IdentityResponse",
         "type": "object"
       },
+      "LatestPatrol": {
+        "properties": {
+          "patrol": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PatrolStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "patrol"
+        ],
+        "title": "LatestPatrol",
+        "type": "object"
+      },
       "MetricEntry": {
         "properties": {
           "aliases": {
@@ -306,6 +325,123 @@
           "dimensions"
         ],
         "title": "MetricEntry",
+        "type": "object"
+      },
+      "PatrolCreated": {
+        "properties": {
+          "created": {
+            "title": "Created",
+            "type": "boolean"
+          },
+          "patrol": {
+            "$ref": "#/components/schemas/PatrolStatus"
+          }
+        },
+        "required": [
+          "created",
+          "patrol"
+        ],
+        "title": "PatrolCreated",
+        "type": "object"
+      },
+      "PatrolStatus": {
+        "properties": {
+          "attempts": {
+            "title": "Attempts",
+            "type": "integer"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "title": "Createdat",
+            "type": "string"
+          },
+          "end": {
+            "format": "date",
+            "title": "End",
+            "type": "string"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "finishedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finishedat"
+          },
+          "initiatorId": {
+            "title": "Initiatorid",
+            "type": "string"
+          },
+          "jobId": {
+            "title": "Jobid",
+            "type": "string"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result"
+          },
+          "scope": {
+            "title": "Scope",
+            "type": "string"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "queued",
+              "running",
+              "succeeded",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "trigger": {
+            "title": "Trigger",
+            "type": "string"
+          }
+        },
+        "required": [
+          "jobId",
+          "trigger",
+          "initiatorId",
+          "scope",
+          "status",
+          "attempts",
+          "start",
+          "end",
+          "result",
+          "error",
+          "createdAt",
+          "finishedAt"
+        ],
+        "title": "PatrolStatus",
         "type": "object"
       },
       "PendingInterrupt": {
@@ -1410,6 +1546,44 @@
           }
         },
         "summary": "Get Metrics"
+      }
+    },
+    "/api/patrols": {
+      "post": {
+        "description": "管理员手动重跑巡检。已有未完成的巡检时返回它，created 为 false。",
+        "operationId": "rerun_patrol_api_patrols_post",
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PatrolCreated"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Rerun Patrol"
+      }
+    },
+    "/api/patrols/latest": {
+      "get": {
+        "description": "最近一次巡检的状态，仅管理员可读。",
+        "operationId": "latest_patrol_api_patrols_latest_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LatestPatrol"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Latest Patrol"
       }
     },
     "/api/query-results/{query_id}": {

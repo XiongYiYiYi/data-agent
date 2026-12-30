@@ -102,6 +102,18 @@
 - 日志每次写入最多等 2 秒，写失败不影响执行；查询结果写失败则查询失败，保证交付的数字都有据可查。进程异常退出或收尾写入失败留下的运行中记录，在该会话下次执行时记为失败。
 - 读取接口：`GET /api/runs`（`page`、`page_size`、`status`、`thread_id`、`client_run_id`、`flow`）、`GET /api/runs/{run_id}`、`GET /api/query-results/{query_id}`。普通账号只看本人，管理员看全部，且记录范围不能超出当前权限。`flow=ask` 只列提示词版本以 `ask-` 开头的问答执行。
 
+## 后台任务与巡检
+
+- `modules/runtime/jobs.py` 用 `app.jobs` 实现任务队列，处理器由 `main` 注册。每个任务记录 `initiator_id` 和 `scope`。
+- 领取用 `FOR UPDATE SKIP LOCKED`，租约 60 秒，执行期间每 20 秒续租。每次领取生成新令牌，失去租约的执行者不能写回结果。租约过期的任务可被接手。
+- 失败后按 5 秒、10 秒退避重试，默认最多 3 次，单次最长 300 秒。`PermanentJobError` 不重试。`last_error` 只记异常类型。停机时把执行中的任务放回队列，不计次数。
+- `dedupe_key` 永久去重；`exclusive` 保证同类任务同时只有一个未完成。
+- 执行循环在后端进程内逐个执行任务，首次有任务时才启动。
+- `modules/analysis/patrol.py` 负责巡检。`PATROL_ON_STARTUP=true` 时启动后登记一次自动巡检，发起人 `system`，范围 `all`，按业务日期和时钟版本去重。该开关默认关闭，`.cursor/start.sh` 和 `backend/Dockerfile` 已开启。
+- 巡检按任务的 `scope` 构造查询身份，经 `ScopedQueries` 取数。执行前发现时钟版本已变则直接失败。
+- `POST /api/patrols` 手动重跑，返回 202 和 `{created, patrol}`；`GET /api/patrols/latest` 返回最近一次巡检。两者仅管理员可用，业务时钟未初始化时重跑返回 409。
+- `app.anomalies` 每个触发项一行，`event_id` 相同的属于同一事件，`anomaly_date` 是窗口最后一天。`app.tasks` 预留给行动闭环，用复合外键保证与异常同区域。
+
 ## 前端
 
 `src/App.tsx` 挂载路由和查询缓存，`src/features/verify` 是验证页，`src/api` 是接口调用和由 OpenAPI 生成的类型。依赖方向为入口 → 功能模块 → 接口层。`src/features/prototype` 是挂在 `/prototype` 的问数原型，只用前端假数据，按路由懒加载。`src/features/prototype/attribution` 是挂在 `/prototype/attribution` 的归因原型。

@@ -20,6 +20,13 @@ from app.api.sanitize import (
     parse_run_input,
 )
 from app.core.content import ApiModel
+from app.modules.analysis.patrol import (
+    LatestPatrol,
+    PatrolCreated,
+    PatrolForbiddenError,
+    PatrolService,
+    PatrolUnavailableError,
+)
 from app.modules.feedback.service import Feedback, FeedbackBody, FeedbackError
 from app.modules.identity.catalog import SESSION_COOKIE, Identity
 from app.modules.identity.service import (
@@ -29,6 +36,7 @@ from app.modules.identity.service import (
     TooManyAttemptsError,
 )
 from app.modules.runtime.activity import ThreadActivity, ThreadPage
+from app.modules.runtime.jobs import JobWorker
 from app.modules.runtime.runlog import (
     MAX_PAGE_SIZE,
     Reader,
@@ -123,6 +131,8 @@ def create_app(
     auth: AuthService,
     run_log: RunLog,
     turns: TurnRunner,
+    patrol: PatrolService,
+    worker: JobWorker,
     cors_origins: list[str],
     lifespan: Any = None,
     cookie_secure: bool = False,
@@ -312,6 +322,30 @@ def create_app(
         try:
             return await run_log.get_query(await reader(request), query_id)
         except ThreadAccessError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+
+    @app.post("/api/patrols", status_code=202)
+    async def rerun_patrol(request: Request) -> PatrolCreated:
+        """管理员手动重跑巡检。已有未完成的巡检时返回它，created 为 false。"""
+
+        identity = await current_identity(request)
+        try:
+            created = await patrol.rerun(identity)
+        except PatrolForbiddenError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except PatrolUnavailableError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        worker.wake()
+        return created
+
+    @app.get("/api/patrols/latest")
+    async def latest_patrol(request: Request) -> LatestPatrol:
+        """最近一次巡检的状态，仅管理员可读。"""
+
+        identity = await current_identity(request)
+        try:
+            return await patrol.latest(identity)
+        except PatrolForbiddenError as exc:
             raise HTTPException(status_code=403, detail=str(exc)) from exc
 
     @app.post(

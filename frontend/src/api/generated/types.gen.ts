@@ -163,6 +163,13 @@ export type IdentityResponse = {
 };
 
 /**
+ * LatestPatrol
+ */
+export type LatestPatrol = {
+    patrol: PatrolStatus | null;
+};
+
+/**
  * MetricEntry
  */
 export type MetricEntry = {
@@ -198,6 +205,73 @@ export type MetricEntry = {
      * Unitlabel
      */
     unitLabel: string;
+};
+
+/**
+ * PatrolCreated
+ */
+export type PatrolCreated = {
+    /**
+     * Created
+     */
+    created: boolean;
+    patrol: PatrolStatus;
+};
+
+/**
+ * PatrolStatus
+ */
+export type PatrolStatus = {
+    /**
+     * Attempts
+     */
+    attempts: number;
+    /**
+     * Createdat
+     */
+    createdAt: string;
+    /**
+     * End
+     */
+    end: string;
+    /**
+     * Error
+     */
+    error: string | null;
+    /**
+     * Finishedat
+     */
+    finishedAt: string | null;
+    /**
+     * Initiatorid
+     */
+    initiatorId: string;
+    /**
+     * Jobid
+     */
+    jobId: string;
+    /**
+     * Result
+     */
+    result: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Scope
+     */
+    scope: string;
+    /**
+     * Start
+     */
+    start: string;
+    /**
+     * Status
+     */
+    status: 'queued' | 'running' | 'succeeded' | 'failed';
+    /**
+     * Trigger
+     */
+    trigger: string;
 };
 
 /**
@@ -913,6 +987,38 @@ export type GetMetricsApiMetricsGetResponses = {
 };
 
 export type GetMetricsApiMetricsGetResponse = GetMetricsApiMetricsGetResponses[keyof GetMetricsApiMetricsGetResponses];
+
+export type RerunPatrolApiPatrolsPostData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/patrols';
+};
+
+export type RerunPatrolApiPatrolsPostResponses = {
+    /**
+     * Successful Response
+     */
+    202: PatrolCreated;
+};
+
+export type RerunPatrolApiPatrolsPostResponse = RerunPatrolApiPatrolsPostResponses[keyof RerunPatrolApiPatrolsPostResponses];
+
+export type LatestPatrolApiPatrolsLatestGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/patrols/latest';
+};
+
+export type LatestPatrolApiPatrolsLatestGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: LatestPatrol;
+};
+
+export type LatestPatrolApiPatrolsLatestGetResponse = LatestPatrolApiPatrolsLatestGetResponses[keyof LatestPatrolApiPatrolsLatestGetResponses];
 
 export type GetQueryResultApiQueryResultsQueryIdGetData = {
     body?: never;
