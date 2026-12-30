@@ -190,10 +190,99 @@ async def test_grain_filter_and_limit(service: SemanticService) -> None:
     assert empty.rows == [{"gmv": 0, "aov": None}]
 
 
+async def test_compare_keeps_vanished_groups(service: SemanticService) -> None:
+    # 12-29 对比 12-28：华东 App 在本期没有成交。
+    day = {"start": "2026-12-29", "end": "2026-12-29"}
+    result = await run(
+        service,
+        metrics=["gmv", "aov"],
+        dimensions=["region", "channel"],
+        time_range=day,
+        compare="previous_period",
+    )
+    assert [(r["region"], r["channel"], r["gmv"], r["gmv__previous"]) for r in result.rows] == [
+        ("华南", "App", 250, 0),
+        ("华东", "网页", 50, 0),
+        ("华东", "App", 0, 400),
+    ]
+    gone = result.rows[2]
+    assert gone["gmv__change"] == -1 and gone["aov"] is None and gone["aov__previous"] == 400
+
+
+async def test_compare_aligns_partial_buckets(service: SemanticService) -> None:
+    # 本期 12-25（周五）至 12-29，对比期 12-20 至 12-24，平移 5 天后都落在 12-21 这一周。
+    weekly = await run(
+        service,
+        metrics=["gmv"],
+        dimensions=["time"],
+        time_grain="week",
+        time_range={"start": "2026-12-25", "end": "2026-12-29"},
+        compare="previous_period",
+    )
+    assert [(r["time"], r["gmv"], r["gmv__previous"]) for r in weekly.rows] == [
+        (date(2026, 12, 21), 400, 100),
+        (date(2026, 12, 28), 700, 0),
+    ]
+    # 本期 11-25 至 12-29 共 35 天，对比期 10-21 至 11-24 没有数据。
+    monthly = await run(
+        service,
+        metrics=["gmv"],
+        dimensions=["time"],
+        time_grain="month",
+        time_range={"start": "2026-11-25", "end": "2026-12-29"},
+        compare="previous_period",
+    )
+    assert [(r["time"], r["gmv"], r["gmv__previous"]) for r in monthly.rows] == [
+        (date(2026, 11, 1), 0, 0),
+        (date(2026, 12, 1), 1200, 0),
+    ]
+
+
+async def test_trend_fills_gaps_and_keeps_latest(service: SemanticService) -> None:
+    result = await run(
+        service,
+        metrics=["gmv"],
+        dimensions=["time"],
+        time_range={"start": "2026-12-20", "end": "2026-12-29"},
+        limit=4,
+    )
+    assert result.truncated
+    assert [(r["time"].day, r["gmv"]) for r in result.rows] == [
+        (26, 0),
+        (27, 400),
+        (28, 400),
+        (29, 300),
+    ]
+
+
+async def test_same_name_products_stay_separate(service: SemanticService, db_url: str) -> None:
+    with psycopg.connect(plain(db_url), autocommit=True) as conn:
+        conn.execute("UPDATE biz.products SET name = '空气炸锅' WHERE product_id = 2")
+        try:
+            result = await run(service, metrics=["gmv"], dimensions=["product"])
+            assert result.rows == [
+                {"product": "空气炸锅 (#1)", "gmv": 550},
+                {"product": "空气炸锅 (#2)", "gmv": 150},
+            ]
+        finally:
+            conn.execute("UPDATE biz.products SET name = 'T恤' WHERE product_id = 2")
+
+
 async def test_scope_and_unknown_values(service: SemanticService) -> None:
     east = Scope("华东")
     assert (await run(service, east, metrics=["gmv"])).rows == [{"gmv": 450}]
     assert await service.dimension_values("region", east) == ["华东"]
+    with pytest.raises(QueryError):
+        await run(service, Scope("east"), metrics=["gmv"])
+    scoped = await run(
+        service,
+        Scope("华南"),
+        metrics=["gmv", "visitors", "refund_amount", "ad_spend"],
+        compare="previous_period",
+    )
+    row = scoped.rows[0]
+    assert (row["gmv"], row["visitors"], row["refund_amount"], row["ad_spend"]) == (250, 70, 0, 40)
+    assert row["gmv__previous"] == row["visitors__previous"] == 0
     with pytest.raises(ScopeError):
         await service.run(render_template(service.catalog, "region_compare"), east)
     with pytest.raises(QueryError, match="东北"):

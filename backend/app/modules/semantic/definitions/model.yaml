@@ -45,7 +45,11 @@ dimensions:
     name: 商品
     description: 单个商品。
     aliases: [单品, SKU, 产品]
-    column: p.name
+    # 同名商品带上编号，避免合并成一行。
+    column: >-
+      CASE WHEN EXISTS (SELECT 1 FROM biz.products o
+      WHERE o.name = p.name AND o.product_id <> p.product_id)
+      THEN p.name || ' (#' || p.product_id || ')' ELSE p.name END
     needs_product: true
 
 metrics:
@@ -115,7 +119,6 @@ metrics:
     description: 同期退款金额占 GMV 的比例。
     unit: ratio
     unit_label: "%"
-    aliases: [退货率]
     numerator: refund_amount
     denominator: gmv
   ad_spend:

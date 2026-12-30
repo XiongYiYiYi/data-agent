@@ -36,6 +36,8 @@ class Compiled:
     sql: str
     params: dict[str, Any] = field(default_factory=dict)
     columns: tuple[str, ...] = ()
+    # 为真时多取的一行在开头，截断时保留较新的数据。
+    keep_latest: bool = False
 
 
 def _names(catalog: Catalog, keys: list[str], kind: str) -> str:
@@ -121,25 +123,16 @@ def _from(catalog: Catalog, source_key: str, dims: set[str]) -> str:
     return sql
 
 
-def _dim_expr(catalog: Catalog, dim: str, source_key: str, grain: str) -> str:
-    if dim == TIME:
-        column = f"f.{catalog.sources[source_key].date}"
-        return column if grain == "day" else f"date_trunc('{grain}', {column}::timestamp)::date"
-    return str(catalog.dimensions[dim].column)
+def _bucket(column: str, grain: str) -> str:
+    return column if grain == "day" else f"date_trunc('{grain}', {column}::timestamp)::date"
 
 
-def compile_query(
-    catalog: Catalog, plan: Plan, period: DateRange, unlimited: bool = False
-) -> Compiled:
-    """每个事实表先各自聚合，再按维度全外连接。多取一行用于判断是否截断。"""
+def _aggregate(catalog: Catalog, plan: Plan, name: str, shift: bool, ctes: list[str]) -> str:
+    """把一个区间的聚合结果写成名为 name 的 CTE。"""
 
     spec = plan.spec
     dims = spec.dimensions
     touched = {*dims, *plan.filters}
-    params: dict[str, Any] = {"start": period.start, "end": period.end}
-    for i, values in enumerate(plan.filters.values()):
-        params[f"f{i}"] = values
-
     grouped: dict[str, list[str]] = {}
     for key in spec.metrics:
         for base in catalog.base_metrics(key):
@@ -147,14 +140,20 @@ def compile_query(
             if base not in bucket:
                 bucket.append(base)
 
-    ctes: list[str] = []
     owner: dict[str, str] = {}
-    for n, (source_key, bases) in enumerate(grouped.items()):
+    aliases = [f"{name}{n}" for n in range(len(grouped))]
+    for alias, (source_key, bases) in zip(aliases, grouped.items(), strict=True):
         source = catalog.sources[source_key]
-        alias = f"s{n}"
-        select = [f"{_dim_expr(catalog, d, source_key, spec.time_grain)} AS d_{d}" for d in dims]
+        day = f"f.{source.date}"
+        # 对比期先平移到本期，再分桶，保证两期每个桶覆盖相同天数。
+        aligned = f"({day} + CAST(:shift AS integer))" if shift else day
+        select = [
+            f"{_bucket(aligned, spec.time_grain) if d == TIME else catalog.dimensions[d].column}"
+            f" AS d_{d}"
+            for d in dims
+        ]
         select += [f"{catalog.metrics[b].expr} AS m_{b}" for b in bases]
-        where = [f"f.{source.date} BETWEEN :start AND :end"]
+        where = [f"{day} BETWEEN :{name}_start AND :{name}_end"]
         if source.where:
             where.append(source.where)
         for i, d in enumerate(plan.filters):
@@ -166,8 +165,6 @@ def compile_query(
         ctes.append(f"{alias} AS (\n  {body}\n)")
         owner.update({b: alias for b in bases})
 
-    aliases = [f"s{n}" for n in range(len(grouped))]
-
     def dim_ref(d: str, upto: int) -> str:
         refs = [f"{a}.d_{d}" for a in aliases[:upto]]
         return refs[0] if upto == 1 else f"COALESCE({', '.join(refs)})"
@@ -176,14 +173,14 @@ def compile_query(
     for n in range(1, len(aliases)):
         if dims:
             on = " AND ".join(f"{aliases[n]}.d_{d} = {dim_ref(d, n)}" for d in dims)
-            joined += f"\nFULL JOIN {aliases[n]} ON {on}"
+            joined += f"\n  FULL JOIN {aliases[n]} ON {on}"
         else:
-            joined += f"\nCROSS JOIN {aliases[n]}"
+            joined += f"\n  CROSS JOIN {aliases[n]}"
 
     def base_ref(b: str) -> str:
         return f"COALESCE({owner[b]}.m_{b}, 0)"
 
-    select = [f'{dim_ref(d, len(aliases))} AS "{d}"' for d in dims]
+    select = [f"{dim_ref(d, len(aliases))} AS d_{d}" for d in dims]
     for key in spec.metrics:
         parts = catalog.metrics[key].parts
         expr = (
@@ -191,7 +188,64 @@ def compile_query(
             if parts
             else base_ref(key)
         )
-        select.append(f'{expr} AS "{key}"')
+        select.append(f"{expr} AS m_{key}")
+    ctes.append(f"{name} AS (\n  SELECT {', '.join(select)}\n  FROM {joined}\n)")
+    return name
+
+
+def compile_query(catalog: Catalog, plan: Plan) -> Compiled:
+    """每个事实表先各自聚合，再按维度全外连接。多取一行用于判断是否截断。"""
+
+    spec = plan.spec
+    dims = spec.dimensions
+    params: dict[str, Any] = {
+        "cur_start": plan.period.start,
+        "cur_end": plan.period.end,
+        "limit": spec.limit + 1,
+    }
+    for i, values in enumerate(plan.filters.values()):
+        params[f"f{i}"] = values
+
+    ctes: list[str] = []
+    periods = [_aggregate(catalog, plan, "cur", False, ctes)]
+    if plan.previous:
+        params |= {
+            "prev_start": plan.previous.start,
+            "prev_end": plan.previous.end,
+            "shift": plan.period.days,
+        }
+        periods.append(_aggregate(catalog, plan, "prev", True, ctes))
+
+    keys = [f"d_{d}" for d in dims]
+    if keys:
+        # 合并两期出现过的分组，本期归零的分组也保留。
+        sources = [f"SELECT {', '.join(keys)} FROM {p}" for p in periods]
+        if dims == [TIME]:
+            first = _bucket("CAST(:cur_start AS date)", spec.time_grain)
+            sources.append(
+                "SELECT g::date AS d_time FROM generate_series("
+                f"{first}::timestamp, CAST(:cur_end AS timestamp), "
+                f"interval '1 {spec.time_grain}') g"
+            )
+        ctes.append(f"keys AS (\n  {'\n  UNION '.join(sources)}\n)")
+        joined = "keys" + "".join(
+            f"\nLEFT JOIN {p} ON " + " AND ".join(f"{p}.{k} = keys.{k}" for k in keys)
+            for p in periods
+        )
+    else:
+        joined = " CROSS JOIN ".join(periods)
+
+    def value(p: str, m: str) -> str:
+        ref = f"{p}.m_{m}"
+        return ref if catalog.metrics[m].parts else f"COALESCE({ref}, 0)"
+
+    columns = [*dims, *spec.metrics]
+    select = [f'keys.d_{d} AS "{d}"' for d in dims]
+    select += [f'{value("cur", m)} AS "{m}"' for m in spec.metrics]
+    if plan.previous:
+        for m in spec.metrics:
+            columns.append(f"{m}__previous")
+            select.append(f'{value("prev", m)} AS "{m}__previous"')
 
     order = [f'"{o.field}" {o.direction.upper()} NULLS LAST' for o in spec.order_by]
     ordered = {o.field for o in spec.order_by}
@@ -201,12 +255,17 @@ def compile_query(
     order += [f'"{d}" ASC' for d in dims if d not in ordered]
 
     sql = "WITH " + ",\n".join(ctes) + f"\nSELECT {', '.join(select)}\nFROM {joined}"
-    if order:
-        sql += "\nORDER BY " + ", ".join(order)
-    if not unlimited:
+    keep_latest = TIME in dims and not spec.order_by
+    if keep_latest:
+        others = [f'"{d}"' for d in dims if d != TIME]
+        inner = ", ".join([f'"{TIME}" DESC', *(f"{o} DESC" for o in others)])
+        outer = ", ".join([f'"{TIME}" ASC', *(f"{o} ASC" for o in others)])
+        sql = f"SELECT * FROM (\n{sql}\nORDER BY {inner}\nLIMIT :limit\n) latest\nORDER BY {outer}"
+    else:
+        if order:
+            sql += "\nORDER BY " + ", ".join(order)
         sql += "\nLIMIT :limit"
-        params["limit"] = spec.limit + 1
-    return Compiled(sql, params, (*dims, *spec.metrics))
+    return Compiled(sql, params, tuple(columns), keep_latest)
 
 
 def values_query(catalog: Catalog, dim: str, scope: Scope) -> Compiled:

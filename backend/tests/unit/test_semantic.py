@@ -139,14 +139,14 @@ def test_values_are_bound_parameters() -> None:
     p = plan(
         filters=[{"dimension": "product", "value": evil}, {"dimension": "channel", "value": "app"}]
     )
-    compiled = compile_query(CATALOG, p, p.period)
+    compiled = compile_query(CATALOG, p)
     assert evil not in compiled.sql
     assert compiled.params["f0"] == [evil] and compiled.params["f1"] == ["app"]
 
 
 def test_cross_source_aggregates_separately() -> None:
     p = plan(metrics=["conversion_rate"], dimensions=["channel"])
-    sql = compile_query(CATALOG, p, p.period).sql
+    sql = compile_query(CATALOG, p).sql
     assert sql.count("GROUP BY") == 2 and "FULL JOIN" in sql
 
 
