@@ -3,6 +3,7 @@
 import asyncio
 import json
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
 from typing import Any
@@ -409,6 +410,11 @@ def test_runs_over_limit_are_rejected_without_exhausting_pool() -> None:
                     if len(rejected) == total - MAX_CONCURRENT_RUNS:
                         break
                 assert len(rejected) == total - MAX_CONCURRENT_RUNS
+                # 名额先于消息写入占用。所有被接受的运行都进入模型后，消息才都已落库。
+                deadline = time.monotonic() + 15
+                while model.entered < MAX_CONCURRENT_RUNS and time.monotonic() < deadline:
+                    time.sleep(0.01)
+                assert model.entered == MAX_CONCURRENT_RUNS
                 # 运行名额占满时，普通读写仍能拿到连接。
                 accepted = [t for f, t in futures.items() if f not in rejected]
                 assert len(history(client, accepted[0])["messages"]) == 1
