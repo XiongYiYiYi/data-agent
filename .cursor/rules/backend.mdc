@@ -1,0 +1,11 @@
+---
+description: 后端开发规则
+globs: backend/**/*.py,scripts/**/*.py
+alwaysApply: false
+---
+
+- 回复和注释使用中文。
+- 业务模块不导入 FastAPI、LangGraph、LangChain 和模型 SDK。
+- 依赖方向：main → api → agent / modules；infra 实现接口；modules → core。
+- 调用库 API 前先查当前文档。
+- 不得为通过检查而删除测试、放宽断言或添加忽略注释。

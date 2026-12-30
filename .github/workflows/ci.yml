@@ -1,0 +1,69 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    services:
+      db:
+        image: pgvector/pgvector:pg18
+        env:
+          POSTGRES_USER: data_agent
+          POSTGRES_PASSWORD: data_agent
+          POSTGRES_DB: data_agent
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U data_agent -d data_agent"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgresql+psycopg://data_agent:data_agent@127.0.0.1:5432/data_agent
+      CHECKPOINT_DATABASE_URL: postgresql://data_agent:data_agent@127.0.0.1:5432/data_agent
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.14.0"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.33.4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - run: uv python install 3.13
+      - run: uv sync --frozen
+      - run: pnpm install --frozen-lockfile
+        working-directory: frontend
+      - run: pnpm exec playwright install --with-deps chromium
+        working-directory: frontend
+      - run: uv run python scripts/check.py
+      - name: 上传桌面和手机截图
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-screenshots
+          path: |
+            frontend/e2e-screenshots/
+            frontend/test-results/
+          if-no-files-found: ignore
+
+  images:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f backend/Dockerfile -t data-agent-backend .
+      - run: docker build -f frontend/Dockerfile -t data-agent-frontend .

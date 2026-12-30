@@ -1,0 +1,13 @@
+---
+description: 前端开发规则
+globs: frontend/**/*.{ts,tsx,css}
+alwaysApply: false
+---
+
+- 页面文案使用中文。
+- TypeScript 锁定 6.0，不要升级到 7.x。
+- 功能模块放在 `src/features`，同层模块互不导入。
+- 首版关闭编辑消息和重新生成。
+- 调用库 API 前先查当前文档。
+- 接口类型来自 `src/api/generated`，改后端接口后运行 `uv run python scripts/gen_api.py`。
+- 端到端测试的断言落在被测区域内。

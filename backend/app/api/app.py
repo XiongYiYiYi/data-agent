@@ -1,0 +1,284 @@
+"""组装 FastAPI 应用。依赖由 main 注入。"""
+
+import asyncio
+import json
+import logging
+from collections.abc import AsyncIterator, Callable
+from contextlib import AsyncExitStack
+from typing import Annotated, Any, Literal
+
+from ag_ui.core import (
+    CustomEvent,
+    RunAgentInput,
+    RunErrorEvent,
+    RunFinishedEvent,
+    RunFinishedInterruptOutcome,
+    UserMessage,
+)
+from ag_ui.encoder import EventEncoder
+from fastapi import FastAPI, HTTPException, Path, Request, Response
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel
+
+from app.agent.runner import RUN_ERROR_MESSAGE, stream_events
+from app.api.sanitize import (
+    ID_PATTERN,
+    MAX_ID_LENGTH,
+    InvalidRunInputError,
+    message_text,
+    parse_run_input,
+)
+from app.core.clock import Clock
+from app.core.content import ApiModel, ContentBlock
+from app.modules.identity.catalog import (
+    IDENTITY_COOKIE,
+    TEST_IDENTITIES,
+    TestIdentity,
+    get_test_identity,
+)
+from app.modules.runtime.service import (
+    DuplicateMessageError,
+    PendingInterrupt,
+    RuntimeService,
+    ThreadAccessError,
+    ThreadBusyError,
+    ThreadInterrupt,
+    ThreadSnapshot,
+    TooManyRunsError,
+)
+
+logger = logging.getLogger(__name__)
+MAX_BODY_BYTES = 256 * 1024
+
+
+class IdentityBody(BaseModel):
+    """切换测试身份。"""
+
+    identity_id: str
+
+
+class HealthResponse(ApiModel):
+    status: Literal["ok"]
+
+
+class IdentityResponse(ApiModel):
+    id: str
+    display_name: str
+    role: str
+
+
+class IdentityListResponse(ApiModel):
+    items: list[IdentityResponse]
+
+
+def _identity_response(identity: TestIdentity) -> IdentityResponse:
+    return IdentityResponse(id=identity.id, display_name=identity.display_name, role=identity.role)
+
+
+async def _read_run_input(request: Request) -> RunAgentInput:
+    body = bytearray()
+    async for chunk in request.stream():
+        body.extend(chunk)
+        if len(body) > MAX_BODY_BYTES:
+            raise HTTPException(status_code=413, detail="请求体过大")
+    try:
+        raw = json.loads(body)
+    except (ValueError, RecursionError) as exc:
+        raise HTTPException(status_code=400, detail="请求体不是合法 JSON") from exc
+    try:
+        return parse_run_input(raw)
+    except InvalidRunInputError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+def create_app(
+    *,
+    runtime: RuntimeService,
+    clock: Clock,
+    get_graph: Callable[[], Any],
+    cors_origins: list[str],
+    lifespan: Any = None,
+) -> FastAPI:
+    """创建应用。图在启动完成后才可用。"""
+
+    app = FastAPI(title="data-agent", lifespan=lifespan)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=cors_origins,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+    # 持有后台运行任务的引用，客户端断开后运行仍会完成并落库。
+    running: set[asyncio.Task[None]] = set()
+
+    def current_identity(request: Request) -> TestIdentity:
+        identity = get_test_identity(request.cookies.get(IDENTITY_COOKIE))
+        if identity is None:
+            raise HTTPException(status_code=401, detail="请先选择测试身份")
+        return identity
+
+    @app.get("/api/health")
+    async def health() -> HealthResponse:
+        return HealthResponse(status="ok")
+
+    @app.get("/api/identities")
+    async def list_identities() -> IdentityListResponse:
+        return IdentityListResponse(
+            items=[_identity_response(item) for item in TEST_IDENTITIES.values()]
+        )
+
+    @app.post("/api/test-identity")
+    async def set_identity(body: IdentityBody, response: Response) -> IdentityResponse:
+        identity = get_test_identity(body.identity_id)
+        if identity is None:
+            raise HTTPException(status_code=400, detail="未知测试身份")
+        response.set_cookie(
+            IDENTITY_COOKIE,
+            identity.id,
+            httponly=True,
+            samesite="lax",
+            path="/",
+        )
+        return _identity_response(identity)
+
+    @app.get("/api/me")
+    async def me(request: Request) -> IdentityResponse:
+        return _identity_response(current_identity(request))
+
+    @app.get("/api/threads/{thread_id}")
+    async def get_thread(
+        thread_id: Annotated[str, Path(max_length=MAX_ID_LENGTH, pattern=ID_PATTERN)],
+        request: Request,
+    ) -> ThreadSnapshot:
+        identity = current_identity(request)
+        try:
+            return await runtime.load_thread(thread_id, identity.id)
+        except ThreadAccessError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+
+    async def prepare_turn(payload: RunAgentInput) -> str:
+        """在会话锁内校验本轮请求，返回所属轮次。"""
+
+        pending = await runtime.get_interrupt(payload.thread_id)
+        if payload.resume:
+            if pending is None:
+                raise HTTPException(status_code=409, detail="当前没有待恢复的中断")
+            answered = [entry.interrupt_id for entry in payload.resume]
+            expected = {item.id for item in pending.interrupts}
+            if len(answered) != len(expected) or set(answered) != expected:
+                raise HTTPException(status_code=409, detail="恢复内容与待处理中断不匹配")
+            return pending.turn_id
+        if pending is not None:
+            raise HTTPException(status_code=409, detail="请先处理待确认的中断")
+        message = payload.messages[-1] if payload.messages else None
+        if not isinstance(message, UserMessage):
+            raise HTTPException(status_code=422, detail="缺少用户消息")
+        await runtime.add_user_message(
+            payload.thread_id, message.id, message_text(message), clock.now()
+        )
+        return message.id
+
+    async def persist(event: Any, thread_id: str, turn_id: str) -> Any:
+        """先落库再推送。只有成功结束才清除中断。"""
+
+        if isinstance(event, CustomEvent):
+            block = ContentBlock.model_validate(event.value)
+            stored = await runtime.save_block(thread_id, turn_id, block, clock.now())
+            return CustomEvent(name=event.name, value=stored.model_dump(by_alias=True))
+        if isinstance(event, RunFinishedEvent):
+            if isinstance(event.outcome, RunFinishedInterruptOutcome):
+                interrupts = [
+                    PendingInterrupt(
+                        id=item.id,
+                        reason=item.reason,
+                        message=item.message,
+                        response_schema=item.response_schema,
+                    )
+                    for item in event.outcome.interrupts
+                ]
+                await runtime.save_interrupt(
+                    thread_id,
+                    ThreadInterrupt(turn_id=turn_id, interrupts=interrupts),
+                    clock.now(),
+                )
+            else:
+                await runtime.clear_interrupt(thread_id)
+        return event
+
+    async def execute(
+        graph: Any,
+        payload: RunAgentInput,
+        turn_id: str,
+        stack: AsyncExitStack,
+        queue: asyncio.Queue[str | None],
+    ) -> None:
+        encoder = EventEncoder()
+        terminal: Any = None
+        try:
+            async for event in stream_events(graph, payload):
+                event = await persist(event, payload.thread_id, turn_id)
+                if isinstance(event, RunFinishedEvent | RunErrorEvent):
+                    terminal = event
+                else:
+                    queue.put_nowait(encoder.encode(event))
+        except Exception:
+            logger.exception("运行处理失败")
+            terminal = RunErrorEvent(message=RUN_ERROR_MESSAGE)
+        finally:
+            # 先释放锁再推送结束事件，客户端收到后可以立刻发起下一次请求。
+            try:
+                await stack.aclose()
+            finally:
+                if terminal is not None:
+                    queue.put_nowait(encoder.encode(terminal))
+                queue.put_nowait(None)
+
+    @app.post(
+        "/api/agui",
+        response_class=StreamingResponse,
+        responses={200: {"content": {"text/event-stream": {}}}},
+    )
+    async def agui(request: Request) -> StreamingResponse:
+        identity = current_identity(request)
+        payload = await _read_run_input(request)
+        graph = get_graph()
+        stack = AsyncExitStack()
+        try:
+            if payload.resume:
+                await runtime.require_owner(payload.thread_id, identity.id)
+                payload = payload.model_copy(update={"messages": []})
+            else:
+                await runtime.ensure_thread(payload.thread_id, identity.id, clock.now())
+            await stack.enter_async_context(runtime.run_lock(payload.thread_id))
+            turn_id = await prepare_turn(payload)
+        except ThreadAccessError as exc:
+            await stack.aclose()
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except (ThreadBusyError, DuplicateMessageError) as exc:
+            await stack.aclose()
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except TooManyRunsError as exc:
+            await stack.aclose()
+            raise HTTPException(status_code=429, detail=str(exc)) from exc
+        except BaseException:
+            await stack.aclose()
+            raise
+
+        queue: asyncio.Queue[str | None] = asyncio.Queue()
+        task = asyncio.create_task(execute(graph, payload, turn_id, stack, queue))
+        running.add(task)
+        task.add_done_callback(running.discard)
+
+        async def event_stream() -> AsyncIterator[str]:
+            while (chunk := await queue.get()) is not None:
+                yield chunk
+
+        return StreamingResponse(
+            event_stream(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
+
+    return app
