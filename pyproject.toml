@@ -1,0 +1,127 @@
+[project]
+name = "data-agent"
+version = "0.1.0"
+description = "电商经营分析 Agent"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "alembic==1.20.1",
+    "ag-ui-langgraph==0.2.0",
+    "fastapi==0.170.4",
+    "langchain==1.7.1",
+    "langgraph==1.3.6",
+    "langgraph-checkpoint-postgres==3.3.1",
+    "psycopg[binary,pool]==3.3.11",
+    "pydantic-settings==2.16.4",
+    "sqlalchemy[asyncio]==2.1.10",
+    "uvicorn[standard]==0.58.0",
+]
+
+[dependency-groups]
+dev = [
+    "httpx==0.29.0",
+    "import-linter==2.18",
+    "pyright==1.1.414",
+    "pytest==9.2.0",
+    "pytest-asyncio==1.5.0",
+    "ruff==0.17.8",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = ["backend"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["backend/tests"]
+markers = [
+    "integration: 需要真实 PostgreSQL 的集成测试",
+]
+
+[tool.ruff]
+target-version = "py313"
+src = ["backend", "scripts"]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["app"]
+
+[tool.pyright]
+pythonVersion = "3.13"
+extraPaths = ["backend"]
+include = ["backend", "scripts"]
+typeCheckingMode = "standard"
+
+[tool.importlinter]
+root_package = "app"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "主组装依赖接口层"
+type = "layers"
+layers = [
+    "app.main",
+    "app.api",
+    "app.agent | app.infra",
+    "app.modules",
+    "app.core",
+]
+
+[[tool.importlinter.contracts]]
+name = "接口层不依赖具体实现"
+type = "forbidden"
+source_modules = ["app.api"]
+forbidden_modules = ["app.infra", "app.main"]
+
+[[tool.importlinter.contracts]]
+name = "编排层不依赖接口层和具体实现"
+type = "forbidden"
+source_modules = ["app.agent"]
+forbidden_modules = ["app.api", "app.infra", "app.main"]
+
+[[tool.importlinter.contracts]]
+name = "业务模块不依赖上层"
+type = "forbidden"
+source_modules = ["app.modules"]
+forbidden_modules = ["app.api", "app.agent", "app.infra", "app.main"]
+
+[[tool.importlinter.contracts]]
+name = "具体实现不依赖接口层和编排层"
+type = "forbidden"
+source_modules = ["app.infra"]
+forbidden_modules = ["app.api", "app.agent", "app.main"]
+
+[[tool.importlinter.contracts]]
+name = "公共类型不依赖其他层"
+type = "forbidden"
+source_modules = ["app.core"]
+forbidden_modules = ["app.api", "app.agent", "app.infra", "app.main", "app.modules"]
+
+[[tool.importlinter.contracts]]
+name = "业务模块不导入框架和模型 SDK"
+type = "forbidden"
+source_modules = ["app.modules"]
+forbidden_modules = [
+    "fastapi",
+    "langgraph",
+    "langchain",
+    "langchain_core",
+    "langchain_openai",
+    "openai",
+    "ag_ui",
+    "ag_ui_langgraph",
+]
+
+[[tool.importlinter.contracts]]
+name = "业务模块分层与同层隔离"
+type = "layers"
+containers = ["app.modules"]
+layers = [
+    "actions | feedback | report",
+    "analysis | retrieval",
+    "semantic",
+    "identity | runtime | memory",
+]

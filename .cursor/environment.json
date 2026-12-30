@@ -1,0 +1,11 @@
+{
+  "name": "data-agent",
+  "user": "ubuntu",
+  "install": "bash .cursor/install.sh",
+  "start": "bash .cursor/start.sh",
+  "ports": [
+    { "name": "frontend", "port": 5173 },
+    { "name": "backend", "port": 8000 },
+    { "name": "postgres", "port": 5432 }
+  ]
+}

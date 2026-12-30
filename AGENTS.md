@@ -4,12 +4,12 @@
 
 ## 命令
 
-骨架完成后使用：
-
-- 启动依赖：`docker compose up -d`
+- 启动依赖：`docker compose up -d --wait`
+- 迁移：`PYTHONPATH=backend uv run alembic -c backend/alembic.ini upgrade head`
+- 后端：`PYTHONPATH=backend uv run uvicorn app.main:app --host 0.0.0.0 --port 8000`
+- 前端：在 `frontend` 目录运行 `pnpm dev`、`pnpm lint`、`pnpm build`
 - 检查：`uv run python scripts/check.py`
-- 后端测试：`uv run pytest`
-- 前端：在 `frontend` 目录运行 `pnpm dev`、`pnpm test`、`pnpm build`
+- 后端测试：`PYTHONPATH=backend uv run pytest`
 
 写完代码后自动运行检查和测试，不要等提醒。lint 和类型检查包含在 `scripts/check.py` 里。
 
