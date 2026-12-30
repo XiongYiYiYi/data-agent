@@ -1,5 +1,6 @@
 """召回、意图解析、范围检查和数字校验。"""
 
+import time
 from datetime import date
 from decimal import Decimal
 from typing import Any
@@ -104,11 +105,29 @@ def test_merge_query() -> None:
     assert merged["time_range"] == previous["time_range"] and merged["limit"] == 5
     merged = merge_query(previous, {"dimensions": ["time"], "filters": []})
     assert merged["filters"] == [] and "limit" not in merged
+    typo = {"dimension": "channel", "values": ["web"]}
+    assert typo in merge_query(previous, {"filters": [typo]})["filters"]
+
+
+def test_load_json_unclosed_fence() -> None:
+    start = time.monotonic()
+    with pytest.raises(ValueError):
+        load_json("```json" + "\n" * 20000 + "x")
+    assert time.monotonic() - start < 1
 
 
 @pytest.mark.parametrize(
     "question",
-    ["总部汇总的GMV", "全国总销量", "华东占全国的比例", "全 国 GMV", "华南上周GMV", "各区域对比"],
+    [
+        "总部汇总的GMV",
+        "全国总销量",
+        "华东占全国的比例",
+        "全 国 GMV",
+        "华南上周GMV",
+        "各区域对比",
+        "公司的总GMV",
+        "华东占整体的比例",
+    ],
 )
 def test_question_scope(question: str) -> None:
     with pytest.raises(ScopeError):
@@ -177,7 +196,26 @@ def test_render_rejects(draft: str) -> None:
         render_conclusion(CATALOG, make_result(), draft)
 
 
-@pytest.mark.parametrize("text", ["约3成", "３", "③", "三成", "五十", "一半", "第一", "two"])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "约3成",
+        "３",
+        "③",
+        "三成",
+        "五十",
+        "一半",
+        "第一",
+        "two",
+        "翻一番",
+        "腰斩",
+        "对半",
+        "双位数",
+        "一个半",
+        "sixty",
+        "fifteen",
+    ],
+)
 def test_has_number(text: str) -> None:
     assert has_number(text)
     assert safe_text(text, "固定") == "固定"

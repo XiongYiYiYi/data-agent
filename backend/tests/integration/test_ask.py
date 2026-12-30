@@ -1,6 +1,7 @@
 """问答入口：用假模型和手算数据走完整流程。数据见 test_semantic_query。"""
 
 import asyncio
+import json
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from decimal import Decimal
@@ -119,9 +120,12 @@ def test_access_control(db_url: str) -> None:
 def test_requires_run_record(db_url: str, monkeypatch: pytest.MonkeyPatch) -> None:
     model = FakeChatModel([q(), GOOD])
     with app(db_url, model) as client:
-        monkeypatch.setattr(runlog, "WRITE_TIMEOUT", 0)
-        assert client.post("/api/ask", json=ask(new_thread(), "GMV")).status_code == 503
-    assert model.calls == []
+        thread = new_thread()
+        with monkeypatch.context() as patch:
+            patch.setattr(runlog, "WRITE_TIMEOUT", 0)
+            assert client.post("/api/ask", json=ask(thread, "GMV")).status_code == 503
+        assert model.calls == []
+        assert Turn(client, thread, "GMV", "u1").run["status"] == "succeeded"
 
 
 def test_follow_up(db_url: str) -> None:
@@ -181,6 +185,8 @@ def test_repair(db_url: str) -> None:
         {"intent": "nope", "query": {"dimensions": ["region"]}},
         {"intent": "template", "template": {"key": "region_compare"}},
         {**q(), "coverage": "headquarters"},
+        {**q(), "coverage": "headquarters", "reason": "多余字段"},
+        {"intent": "forbidden", "message": "长" * 600},
     ],
 )
 def test_out_of_scope_not_repaired(db_url: str, reply: dict[str, Any]) -> None:
@@ -257,3 +263,34 @@ def test_limits_and_model_errors(db_url: str) -> None:
         turn = Turn(client, new_thread(), "GMV", "u1")
         assert turn.blocks["error"]["extra"]["code"] == "timeout"
         assert turn.run["status"] == "failed"
+
+
+def test_malformed_follow_up(db_url: str) -> None:
+    def follow(**kw: Any) -> dict[str, Any]:
+        return {"intent": "query", "follow_up": True, "query": kw}
+
+    model = FakeChatModel(
+        [
+            q(),
+            GOOD,
+            follow(filters=[{"dimension": "channel", "op": "in", "values": ["web"]}]),
+            {"intent": "unsupported", "message": "无法处理"},
+            follow(filters=[{"dimension": "region", "value": None, "values": ["华南"]}]),
+        ]
+    )
+    with app(db_url, model) as client:
+        login(client, "east")
+        thread = new_thread()
+        Turn(client, thread, "GMV", "u1")
+        turn = Turn(client, thread, "只看网页呢", "u2")
+        assert turn.run["status"] == "rejected" and turn.run["queries"] == []
+        turn = Turn(client, thread, "那隔壁呢", "u3")
+        assert turn.run["status"] == "forbidden"
+
+
+def test_hostile_model_output(db_url: str) -> None:
+    surrogate = json.dumps(q(metrics=["\ud800"]))
+    nested = '{"intent":"query","query":{"metrics":' + "[" * 1500 + "]" * 1500 + "}}"
+    turn, model = one(db_url, [surrogate, nested, q(), GOOD])
+    assert turn.run["status"] == "succeeded"
+    model.calls[1][-1].content.encode("utf-8")

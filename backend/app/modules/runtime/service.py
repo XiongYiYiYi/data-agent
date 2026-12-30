@@ -185,6 +185,17 @@ class RuntimeService:
         if inserted is None:
             raise DuplicateMessageError("消息号已存在，不支持编辑或重新生成")
 
+    async def drop_message(self, thread_id: str, message_id: str) -> None:
+        """撤回尚未执行的消息，让客户端可以用同一消息号重试。"""
+
+        async with self._session_factory() as session:
+            await session.execute(
+                delete(MessageRecord).where(
+                    MessageRecord.thread_id == thread_id, MessageRecord.message_id == message_id
+                )
+            )
+            await session.commit()
+
     async def save_block(
         self, thread_id: str, turn_id: str, block: ContentBlock, now: datetime
     ) -> StoredContentBlock:

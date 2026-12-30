@@ -38,7 +38,7 @@ from app.modules.report.answer import (
     table,
 )
 from app.modules.retrieval.recall import Recall, Retriever
-from app.modules.runtime.runlog import RunLog, RunRecorder, to_json
+from app.modules.runtime.runlog import RunLog, RunRecorder, clean_text, to_json
 from app.modules.runtime.service import RuntimeService
 from app.modules.semantic.access import ScopedQueries
 from app.modules.semantic.catalog import REGION, TIME, load_catalog
@@ -301,7 +301,7 @@ class AskAgent:
         ctx = runtime.context
         if ctx.repairs >= MAX_REPAIRS or not ctx.messages:
             return self._reject(runtime, "rejected", UNPARSED, f"查询无法执行：{error}")
-        ctx.error = error
+        ctx.error = clean_text(error)
         return "repair"
 
     async def _retry_checked(self, runtime: Runtime[AskContext], raw: Any, error: str) -> str:
@@ -319,10 +319,24 @@ class AskAgent:
     async def _understand(self, runtime: Runtime[AskContext], name: str) -> str:
         ctx = runtime.context
         text = await self._chat(ctx, name, ctx.messages)
-        ctx.messages.append(ChatMessage("assistant", text.strip() or "{}"))
+        ctx.messages.append(ChatMessage("assistant", clean_text(text.strip()) or "{}"))
+        region = ctx.identity.region_name
         raw: Any = None
         try:
             raw = load_json(text)
+            # 权限判断先于结构校验，格式有误的越权声明也不进入修正。
+            if (
+                region
+                and isinstance(raw, dict)
+                and (raw.get("intent") == "forbidden" or raw.get("coverage") == "headquarters")
+            ):
+                ctx.recorder.set_intent("forbidden")
+                await ctx.recorder.event(
+                    "step", "scope_check", "forbidden", 0, {"code": "coverage"}
+                )
+                return self._forbid(
+                    runtime, f"当前账号只能查看{region}的数据，不能查看总部汇总数据"
+                )
             parsed = ParsedIntent.model_validate(raw)
         except (ValueError, RecursionError) as exc:
             detail = "输出不是合法 JSON"
@@ -336,12 +350,6 @@ class AskAgent:
             )
 
         ctx.recorder.set_intent(parsed.intent)
-        region = ctx.identity.region_name
-        if region and (parsed.intent == "forbidden" or parsed.coverage == "headquarters"):
-            ctx.recorder.set_intent("forbidden")
-            await ctx.recorder.event("step", "scope_check", "forbidden", 0, {"code": "coverage"})
-            return self._forbid(runtime, f"当前账号只能查看{region}的数据，不能查看总部汇总数据")
-
         match parsed.intent:
             case "unsupported" | "forbidden":
                 ctx.recorder.set_intent("unsupported")
@@ -454,6 +462,5 @@ class AskAgent:
                     )
                 )
                 return END
-        conclusion = conclusion.encode("utf-8", "replace").decode().replace("\x00", "")
         runtime.stream_writer(ctx.block("conclusion", "结论", conclusion, verified=True))
         return END

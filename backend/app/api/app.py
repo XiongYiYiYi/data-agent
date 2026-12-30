@@ -378,7 +378,7 @@ def create_app(
         identity: Identity,
         log: RunLog,
         open_events: Callable[[RunRecorder | None], AsyncIterator[Any]],
-        record_steps: bool = True,
+        ask_flow: bool = False,
     ) -> StreamingResponse:
         """校验归属、持有会话锁并在后台执行。"""
 
@@ -396,6 +396,10 @@ def create_app(
             recorder = await log.start(
                 payload.thread_id, turn_id, identity.id, identity.scope, payload.run_id
             )
+            if recorder is None and ask_flow:
+                # 查询结果必须挂在执行记录下，登记失败就不执行。
+                await runtime.drop_message(payload.thread_id, turn_id)
+                raise HTTPException(status_code=503, detail="服务暂时不可用，请稍后重试")
             events = open_events(recorder)
         except ThreadAccessError as exc:
             await stack.aclose()
@@ -412,7 +416,7 @@ def create_app(
 
         queue: asyncio.Queue[str | None] = asyncio.Queue()
         task = asyncio.create_task(
-            execute(events, payload, turn_id, stack, queue, recorder, record_steps)
+            execute(events, payload, turn_id, stack, queue, recorder, not ask_flow)
         )
         running.add(task)
         task.add_done_callback(running.discard)
@@ -460,11 +464,9 @@ def create_app(
         agent = ask_agent
 
         def open_events(recorder: RunRecorder | None) -> AsyncIterator[Any]:
-            # 查询结果必须挂在执行记录下，登记失败就不执行。
-            if recorder is None:
-                raise HTTPException(status_code=503, detail="服务暂时不可用，请稍后重试")
+            assert recorder is not None
             return agent.stream(payload, identity, recorder, message_text(message).strip())
 
-        return await launch(payload, identity, agent.run_log, open_events, record_steps=False)
+        return await launch(payload, identity, agent.run_log, open_events, ask_flow=True)
 
     return app

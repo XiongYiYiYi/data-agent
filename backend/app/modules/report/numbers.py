@@ -14,10 +14,12 @@ _CN_NUMBER = re.compile(
             f"第[{_CN}]",
             f"[{_CN}]*[十百千万亿]",
             f"(?:为|是|达|约|近|超|共|仅|占)[{_CN}]",
-            "百分之|千分之|半数|过半|一半|减半|折半|翻番|翻倍|翻了|倍增|成倍|几成|数成|好几倍|数倍",
-            r"\b(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty"
-            r"|thirty|forty|fifty|hundred|thousand|million|billion|dozen|half|twice|double"
-            r"|doubled|triple|tripled)\b",
+            "百分之|千分之|半数|过半|一半|个半|减半|折半|对半|半成|腰斩|翻番|翻一|翻了|翻几|[几数多]番"
+            "|[翻增减成几数好多]倍|倍增|几成|数成|[单双]位数",
+            r"\b(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve"
+            r"|\w+teen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundreds?"
+            r"|thousands?|millions?|billions?|dozens?|half|halved|twice|thrice|doubl(?:e|ed|ing)"
+            r"|tripl(?:e|ed|ing)|quadrupl\w+|percent\w*)\b",
         ]
     ),
     re.I,
@@ -27,7 +29,7 @@ _PLAIN = re.compile(
     "进一步|统一|唯一|一致|一样|一定|一些|一下|一直|一起|一般|一旦|一切|同一|逐一|之一|单一"
     "|一体化|一方面|另一方面|万一|十分(?!之)|千万别|千万不|千万要|千万记|零售|零件"
     "|这一|那一|哪一|每一|任一|某一|同一|另一|下一|上一|前一|后一"
-    "|一个|一种|一项|一类|一条|一款|一句|一次|一段|一边|一是|二是|一点|一些|一部分|一方面"
+    "|一个(?!半)|一种|一项|一类|一条|一款|一句|一次|一段|一边|一是|二是|一点|一些|一部分|一方面"
 )
 
 

@@ -1,7 +1,6 @@
 """校验模型解析出的意图，并在上一轮查询上应用追问的修改。"""
 
 import json
-import re
 from collections.abc import Mapping
 from typing import Any, Literal, Self
 
@@ -17,14 +16,25 @@ from pydantic import (
 Intent = Literal["query", "template", "clarify", "unsupported", "forbidden"]
 # 模型可以声明需要总部口径，区域账号下由代码拒绝。
 Coverage = Literal["default", "headquarters"]
+# 合法的查询描述最多四层：query → filters → 条件 → 取值列表。
+MAX_DEPTH = 6
 
 
 def load_json(text: str) -> Any:
     """读取模型输出的 JSON，容忍代码块包裹。"""
 
     body = text.strip()
-    fenced = re.fullmatch(r"```(?:json)?\s*(.*?)\s*```", body, re.S)
-    return json.loads(fenced.group(1) if fenced else body)
+    if len(body) >= 6 and body.startswith("```") and body.endswith("```"):
+        body = body[3:-3].removeprefix("json").strip()
+    return json.loads(body)
+
+
+def _too_deep(value: Any, depth: int = 0) -> bool:
+    if isinstance(value, dict):
+        value = list(value.values())
+    if not isinstance(value, list):
+        return False
+    return depth >= MAX_DEPTH or any(_too_deep(v, depth + 1) for v in value)
 
 
 class _Strict(BaseModel):
@@ -51,6 +61,13 @@ class ParsedIntent(_Strict):
     def _null_as_default(cls, value: Any, info: ValidationInfo) -> Any:
         return cls.model_fields[str(info.field_name)].default if value is None else value
 
+    @field_validator("query")
+    @classmethod
+    def _shallow(cls, value: dict[str, Any] | None) -> dict[str, Any] | None:
+        if _too_deep(value):
+            raise ValueError("query 嵌套过深")
+        return value
+
     @model_validator(mode="after")
     def _complete(self) -> Self:
         if self.intent == "query" and self.query is None:
@@ -69,7 +86,15 @@ def merge_query(previous: Mapping[str, Any], patch: Mapping[str, Any]) -> dict[s
         if new:
             touched = [f.get("dimension") for f in new]
             kept = [f for f in old if f.get("dimension") not in touched]
-            merged["filters"] = kept + [f for f in new if f.get("value") is not None]
+            # 只有显式的 null 才表示去掉，写错的条件留给校验报错。
+            added = [
+                f
+                for f in new
+                if not (
+                    "value" in f and f["value"] is None and set(f) <= {"dimension", "op", "value"}
+                )
+            ]
+            merged["filters"] = kept + added
 
     if "order_by" not in patch and ("metrics" in patch or "dimensions" in patch):
         metrics, dims = merged.get("metrics"), merged.get("dimensions") or []

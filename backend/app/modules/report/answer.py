@@ -6,6 +6,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
 from app.modules.report.numbers import has_number, strip_known
+from app.modules.runtime.runlog import clean_text
 from app.modules.semantic.catalog import REGION, TIME, Catalog
 from app.modules.semantic.query import DateRange
 from app.modules.semantic.service import QueryResult
@@ -121,7 +122,7 @@ def render_conclusion(catalog: Catalog, result: QueryResult, draft: str) -> str:
         raise CheckError("结论中的占位符格式不正确")
     if has_number(strip_known(literal, _known_names(catalog, result))):
         raise CheckError("结论中出现了不是来自查询结果的数字")
-    return _SLOT.sub(lambda m: values[m.group(1)], draft)
+    return clean_text(_SLOT.sub(lambda m: values[m.group(1)], draft))
 
 
 def safe_text(text: str, fallback: str) -> str:
@@ -130,7 +131,7 @@ def safe_text(text: str, fallback: str) -> str:
     text = text.strip()
     if not text or len(text) > 200 or has_number(text):
         return fallback
-    return text.encode("utf-8", "replace").decode().replace("\x00", "")
+    return clean_text(text)
 
 
 def coverage_notices(result: QueryResult, data_start: date | None) -> list[str]:

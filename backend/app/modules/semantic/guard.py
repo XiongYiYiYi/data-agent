@@ -17,8 +17,10 @@ _HQ = re.compile(
             "全网",
             "全公司",
             "整个公司",
-            "公司(整体|总|全部|层面|大盘|平均|均值)",
+            "公司(的)?(整体|总|全部|层面|大盘|平均|均值)",
+            "公司的",
             "(占|在)(我们)?公司",
+            "占(整体|总体|大盘|总gmv|总销售|总成交|总量|全体)",
             "集团",
             "总部",
             "全域",
@@ -68,7 +70,7 @@ def check_raw_scope(identity: Identity, query: Mapping[str, Any]) -> None:
     for item in filters if isinstance(filters, list) else []:
         if not isinstance(item, Mapping) or item.get("dimension") != REGION:
             continue
-        value = item.get("value", item.get("values"))
-        values = value if isinstance(value, list) else [value]
-        if any(v is not None and v != region for v in values):
-            raise _deny(region)
+        for value in (item.get("value"), item.get("values")):
+            values = value if isinstance(value, list) else [value]
+            if any(v is not None and v != region for v in values):
+                raise _deny(region)
