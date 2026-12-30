@@ -20,6 +20,7 @@ from app.api.sanitize import (
     parse_run_input,
 )
 from app.core.content import ApiModel
+from app.modules.feedback.service import Feedback, FeedbackBody, FeedbackError
 from app.modules.identity.catalog import SESSION_COOKIE, Identity
 from app.modules.identity.service import (
     SESSION_TTL,
@@ -27,6 +28,7 @@ from app.modules.identity.service import (
     LoginError,
     TooManyAttemptsError,
 )
+from app.modules.runtime.activity import ThreadActivity, ThreadPage
 from app.modules.runtime.runlog import (
     MAX_PAGE_SIZE,
     Reader,
@@ -39,6 +41,7 @@ from app.modules.runtime.runlog import (
 from app.modules.runtime.service import ThreadAccessError, ThreadSnapshot
 
 MAX_BODY_BYTES = 256 * 1024
+IdPath = Annotated[str, Path(max_length=MAX_ID_LENGTH, pattern=ID_PATTERN)]
 
 
 class IdentityBody(BaseModel):
@@ -67,6 +70,10 @@ class IdentityResponse(ApiModel):
 
 class IdentityListResponse(ApiModel):
     items: list[IdentityResponse]
+
+
+class StopResponse(ApiModel):
+    stopped: bool = Field(description="是否向进行中的执行发出了停止请求")
 
 
 def _identity_response(identity: Identity) -> IdentityResponse:
@@ -196,6 +203,36 @@ def create_app(
     async def me(request: Request) -> IdentityResponse:
         return _identity_response(await current_identity(request))
 
+    @app.get("/api/threads")
+    async def list_threads(
+        request: Request,
+        page: Annotated[int, Query(ge=1, le=10000)] = 1,
+        page_size: Annotated[int, Query(ge=1, le=MAX_PAGE_SIZE)] = 20,
+    ) -> ThreadPage:
+        """本人的问答会话，最近使用的在前。"""
+
+        return await turns.list_threads(await current_identity(request), page, page_size)
+
+    @app.get("/api/threads/{thread_id}/turns")
+    async def get_turns(thread_id: IdPath, request: Request) -> ThreadActivity:
+        """会话里每次执行的状态、步骤和评价。"""
+
+        identity = await current_identity(request)
+        try:
+            return await turns.activity(identity, thread_id)
+        except ThreadAccessError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+
+    @app.post("/api/threads/{thread_id}/stop")
+    async def stop_thread(thread_id: IdPath, request: Request) -> StopResponse:
+        """终止会话里正在进行的问答，等它收尾后返回。"""
+
+        identity = await current_identity(request)
+        try:
+            return StopResponse(stopped=await turns.stop(thread_id, identity))
+        except TurnError as exc:
+            raise HTTPException(status_code=exc.status, detail=exc.message) from exc
+
     @app.get("/api/threads/{thread_id}")
     async def get_thread(
         thread_id: Annotated[str, Path(max_length=MAX_ID_LENGTH, pattern=ID_PATTERN)],
@@ -237,6 +274,17 @@ def create_app(
             return await run_log.get_run(await reader(request), run_id)
         except ThreadAccessError as exc:
             raise HTTPException(status_code=403, detail=str(exc)) from exc
+
+    @app.put("/api/runs/{run_id}/feedback")
+    async def save_feedback(run_id: IdPath, body: FeedbackBody, request: Request) -> Feedback:
+        """评价本人的一次回答，rating 为空时撤销。"""
+
+        try:
+            return await turns.feedback.save(await reader(request), run_id, body)
+        except ThreadAccessError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except FeedbackError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
 
     @app.get("/api/query-results/{query_id}")
     async def get_query_result(

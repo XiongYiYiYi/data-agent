@@ -5,6 +5,7 @@ import { BrowserRouter, Route, Routes } from "react-router";
 import { LoginPage } from "./features/auth/LoginPage";
 import { VerifyPage } from "./features/verify/VerifyPage";
 
+const WorkbenchApp = lazy(() => import("./features/workbench/WorkbenchApp"));
 const PrototypeApp = lazy(() => import("./features/prototype/PrototypeApp"));
 
 const queryClient = new QueryClient();
@@ -15,6 +16,14 @@ export default function App() {
       <BrowserRouter>
         <Routes>
           <Route path="/" element={<VerifyPage />} />
+          <Route
+            path="/ask/:threadId?"
+            element={
+              <Suspense fallback={null}>
+                <WorkbenchApp />
+              </Suspense>
+            }
+          />
           <Route path="/login" element={<LoginPage />} />
           <Route
             path="/prototype/*"

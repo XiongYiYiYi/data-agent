@@ -51,6 +51,7 @@ from app.modules.report.answer import (
     table,
 )
 from app.modules.report.facts import build_facts, compose, default_picks, needs_choice, pick
+from app.modules.report.present import chart, suggestions
 from app.modules.retrieval.recall import Recall, Retriever
 from app.modules.runtime.runlog import FinalStatus, RunLog, RunRecorder, clean_text, to_json
 from app.modules.runtime.service import (
@@ -70,6 +71,7 @@ from app.modules.semantic.templates import render_template
 logger = logging.getLogger(__name__)
 
 MAX_REPAIRS = 2
+STEP_NAMES = ("recall", "parse", "apply", "execute", "repair", "conclude")
 UNSUPPORTED = "这个问题超出了当前支持的指标和维度范围，暂时无法回答。"
 UNPARSED = "没能把这个问题转换成可执行的查询，请换个说法或调整条件后再试。"
 CLARIFY = "你想查看哪个指标？"
@@ -120,6 +122,28 @@ class Resume:
     stored: StoredInterrupt
     internal: dict[str, Any]
     metric: str | None
+
+
+class StopSignal:
+    """用户要求停止一次执行。只在图运行期间生效。"""
+
+    def __init__(self) -> None:
+        self.requested = False
+        self._task: asyncio.Task[None] | None = None
+
+    def request(self) -> None:
+        if not self.requested:
+            self.requested = True
+            if self._task is not None:
+                self._task.cancel()
+
+    def watch(self, task: asyncio.Task[None]) -> None:
+        self._task = task
+        if self.requested:
+            task.cancel()
+
+    def release(self) -> None:
+        self._task = None
 
 
 def _config(thread_id: str, checkpoint_id: str | None = None) -> dict[str, Any]:
@@ -359,6 +383,7 @@ class AskAgent:
         turn_id: str,
         question: str,
         resume: Resume | None = None,
+        stop: StopSignal | None = None,
     ) -> AsyncIterator[Any]:
         """产出 AG-UI 事件。内容块整轮落库后才推送。"""
 
@@ -406,16 +431,37 @@ class AskAgent:
 
         config["recursion_limit"] = self._limits.max_steps + 5
         failure: tuple[str, str] | None = None
-        try:
+        stop = stop or StopSignal()
+        progress: asyncio.Queue[dict[str, str] | None] = asyncio.Queue()
+
+        async def drive() -> None:
             events = self._graph.astream(
                 graph_input, config, context=ctx, stream_mode="custom", durability="exit"
             )
             async with aclosing(events):
                 async for event in events:
-                    if "start" in event:
-                        yield StepStartedEvent(step_name=event["start"])
-                    elif "end" in event:
-                        yield StepFinishedEvent(step_name=event["end"])
+                    progress.put_nowait(event)
+
+        # 图在单独的任务里运行，停止时只取消它，收尾和落库不受影响。
+        task = asyncio.create_task(drive())
+        # 任务还没开始就被取消时，也要让读取方结束等待。
+        task.add_done_callback(lambda _: progress.put_nowait(None))
+        stop.watch(task)
+        stopped = False
+        try:
+            while (event := await progress.get()) is not None:
+                if "start" in event:
+                    yield StepStartedEvent(step_name=event["start"])
+                elif "end" in event:
+                    yield StepFinishedEvent(step_name=event["end"])
+            await task
+            # 图在停止请求到达的同时跑完，结果尚未交付，仍按停止处理。
+            stopped = stop.requested
+        except asyncio.CancelledError:
+            current = asyncio.current_task()
+            if not stop.requested or (current is not None and current.cancelling()):
+                raise
+            stopped = True
         except LimitError as exc:
             failure = (exc.code, exc.message)
         except TimeoutError:
@@ -423,6 +469,23 @@ class AskAgent:
         except ModelError as exc:
             logger.warning("模型调用失败：%s", exc)
             failure = ("model_error", "模型服务暂时不可用，请稍后重试。")
+        finally:
+            stop.release()
+            if not task.done():
+                task.cancel()
+                await asyncio.wait({task})
+
+        if stopped:
+            ctx.blocks, ctx.last_query, ctx.query_id = [], None, ""
+            ctx.block("notice", "已停止", "已停止这次分析，没有生成结果。", code="stopped")
+            await recorder.event("step", "stop", "ok", 0)
+            ctx.settle("cancelled", "stopped")
+            for item in await self._commit(thread, _delivery(ctx)):
+                yield item
+            yield RunFinishedEvent(
+                thread_id=thread, run_id=payload.run_id, outcome=RunFinishedCancelledOutcome()
+            )
+            return
 
         if failure:
             code, message = failure
@@ -778,7 +841,13 @@ class AskAgent:
                 dataStart=ctx.data_start,
             )
         summary = f"共 {len(result.rows)} 行" + ("，结果已截断" if result.truncated else "")
-        ctx.block("table", "查询结果", summary, **table(self._catalog, result))
+        ctx.block(
+            "table",
+            "查询结果",
+            summary,
+            **table(self._catalog, result),
+            chart=chart(self._catalog, result),
+        )
         text, detail = basis(self._catalog, result)
         ctx.block("evidence", "口径说明", text, **detail)
         return "conclude"
@@ -823,5 +892,11 @@ class AskAgent:
                     code="check_failed",
                 )
                 return END
-        ctx.block("conclusion", "结论", conclusion, verified=True)
+        ctx.block(
+            "conclusion",
+            "结论",
+            conclusion,
+            verified=True,
+            suggestions=suggestions(self._catalog, result),
+        )
         return END

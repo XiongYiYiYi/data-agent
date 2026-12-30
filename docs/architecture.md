@@ -7,7 +7,7 @@
 - `main.py` 组装数据库、模型、假时钟和检查点连接池。
 - `api` 负责身份、请求清洗、参数校验和 SSE 编码。
 - `agent` 定义验证图（`ingest` → `clarify` → `finish`），封装 `ag-ui-langgraph` 的事件转换；另有问答图 `ask.py`，见“问答流程”。`turns.py` 编排一轮运行：归属校验、会话锁、执行日志、后台执行、落库和停机等待。
-- `modules/identity` 负责登录会话和数据范围；`modules/runtime` 负责会话归属、会话锁和历史存取；`modules/semantic` 见下节；`retrieval` 负责召回，`analysis` 负责意图解析、追问合并和澄清候选，`report` 负责生成和校验结论。其余业务模块只有空目录。
+- `modules/identity` 负责登录会话和数据范围；`modules/runtime` 负责会话归属、会话锁和历史存取；`modules/semantic` 见下节；`retrieval` 负责召回，`analysis` 负责意图解析、追问合并和澄清候选，`report` 负责生成和校验结论、决定图表和追问建议，`feedback` 负责赞踩。其余业务模块只有空目录。
 - `infra` 放具体实现，`core` 放模型、时钟接口和内容块结构。
 
 数据库分四个 schema：`biz`、`app`、`eval`、`checkpoint`。`checkpoint` 里的表由 LangGraph 启动时创建，Alembic 忽略。表设计见 `docs/data-model.md`。
@@ -48,11 +48,12 @@
 - 比较时排除早于数据起点的周期，累加类指标还排除不完整的周和月，单独列出这些周期时注明数据不完整。环比排名还排除对比周期早于数据起点的行。
 - 按某指标取前几名时不给出被截断一端的极值；被截掉的行与首位并列时也不给出极值。
 - 身份、`RunRecorder` 和中间结果放在 LangGraph 运行上下文。图状态只有问题、轮次、路由、澄清条件和待交付结果，不对外发送状态快照。
-- 追问：最近一次成功的查询存在 `app.threads.last_query`。模型声明 `follow_up` 后只给修改的字段，由代码合并。筛选按维度替换，值为 `null` 表示去掉。
+- 追问：最近一次成功的查询存在 `app.threads.last_query`。模型声明 `follow_up` 后只给修改的字段，由代码合并。筛选按维度替换，值为 `null` 表示去掉。从其他维度改看时间趋势且未指定排序时，丢弃原来的排序。
 - 内容块依次为 `notice`（早于数据起点）、`table`、`evidence`、`conclusion` 或 `error`，`extra` 带 `runId` 和 `queryId`，整轮落库后一起推送。拒答为 `rejection`。
 - 拒答和澄清的说明含数字时换成固定文案。
 - 单次执行限制步数、时间和成本。成本在每次模型调用前检查，因此可能超出一次调用的费用。超限或模型不可用时返回 `error` 块，执行记为 `failed`，原因记为 `max_steps`、`timeout`、`max_cost` 或 `model_error`。
 - 模型客户端在 `infra/model.py`，对超时、429 和 5xx 有限重试。只有 `MODEL_PROVIDER=openai` 才启用真实模型。成本按配置单价估算，默认取高峰价。
+- 默认的假模型是 `infra/demo_model.py`，按规则应答常见问法。问题含“慢速演示”时等待 20 秒，含“故障演示”时报模型错误。云端环境有 `DEEPSEEK_API_KEY` 时，`.cursor/start.sh` 只给它启动的开发后端设置 `MODEL_PROVIDER=openai`。
 - 真实模型冒烟：`PYTHONPATH=backend uv run python -m evals.smoke --save`，案例和结果在 `backend/evals`。
 
 ### 澄清与检查点
@@ -67,9 +68,17 @@
 - 每次运行前，以及本人在上次执行失败后读取会话时对账：新提问的结果已写进检查点但没落库时补写；业务库没有中断时丢弃残留检查点。恢复后的结果没落库时，用同一选择重试会直接补写，换选择则重新执行。检查点丢失时写入 `error` 块（`code` 为 `expired`），清除中断并返回 409。
 - 两个入口不能互相恢复对方的中断，返回 409。
 
+## 工作台接口
+
+- `GET /api/threads`（`page`、`page_size`）：本人的问答会话，按最近一次执行时间倒序，标题取第一条消息。管理员也只列本人的会话。
+- `GET /api/threads/{thread_id}/turns`：最近 200 次执行的状态、原因、耗时、步骤和评价，读取权限与会话相同。
+- `POST /api/threads/{thread_id}/stop`：只有本人可调用。取消正在运行的问答图并等它收尾，写入 `notice` 块（`code` 为 `stopped`），执行记为 `cancelled`。恢复途中停止同样结束本轮。结果已开始落库时不再生效。`stopped` 表示是否发出了停止请求。
+- `PUT /api/runs/{run_id}/feedback`：`{"rating": "up" | "down" | null, "comment": "可选"}`，`null` 表示撤销。只有本人可评价 `succeeded` 或 `invalid` 的执行，存在 `app.feedback`。
+- `table` 块的 `extra.chart` 为 `{type, title, x, series, compare}` 或空，`conclusion` 块的 `extra.suggestions` 是追问建议，都由 `modules/report/present.py` 生成。
+
 ## 登录与权限
 
-- 登录页在 `/login`。`POST /api/auth/demo` 一键登录演示账号，`POST /api/auth/admin` 用密码登录管理员，`POST /api/auth/logout` 退出。`/api/test-identity` 是演示登录的兼容路径。
+- 登录页在 `/login`，登录成功后进入 `/ask`。`POST /api/auth/demo` 一键登录演示账号，`POST /api/auth/admin` 用密码登录管理员，`POST /api/auth/logout` 退出。`/api/test-identity` 是演示登录的兼容路径。
 - 会话令牌放在 HttpOnly Cookie，库里只存摘要，有效期 12 小时，按真实时间计算。切换账号会作废旧令牌。
 - 管理员由 `ADMIN_PASSWORD` 启用，启动时写入 scrypt 摘要。未配置则停用，更换密码会作废已有会话。单进程 5 分钟内最多失败 10 次。
 - `app.threads.scope` 记录会话创建时的数据范围，读写都要求它不超出当前权限。管理员可读他人会话，不能写入。
@@ -90,6 +99,8 @@
 ## 前端
 
 `src/App.tsx` 挂载路由和查询缓存，`src/features/verify` 是验证页，`src/api` 是接口调用和由 OpenAPI 生成的类型。依赖方向为入口 → 功能模块 → 接口层。`src/features/prototype` 是挂在 `/prototype` 的问数原型，只用前端假数据，按路由懒加载。
+
+`src/features/workbench` 是工作台，路由为 `/ask/:threadId?`，页面和图表都懒加载。它沿用 AG-UI 协议，但不使用 assistant-ui 运行时：事件流只提供步骤进度，内容一律取自服务端。每次运行结束后，无论成败都重新读取会话；会话在运行而本页没有事件流时每秒轮询一次。失败原因取自执行记录，所以刷新前后一致。
 
 ## 一次运行
 

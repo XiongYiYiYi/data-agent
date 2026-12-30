@@ -25,6 +25,8 @@ def main() -> None:
         "postgresql+psycopg://", "postgresql://"
     )
     with psycopg.connect(url) as conn:
+        # 多个进程同时灌数时排队，后到的能看到先写入的数据。
+        conn.execute("SELECT pg_advisory_xact_lock(hashtext('simulator-load'))")
         if args.if_empty and not is_empty(conn):
             print("已有模拟数据，跳过生成。")
             return

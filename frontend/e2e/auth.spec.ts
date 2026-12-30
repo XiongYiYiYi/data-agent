@@ -9,8 +9,12 @@ test("演示账号登录、切换和退出", async ({ page }, testInfo) => {
   await page.screenshot({ path: `e2e-screenshots/login-${testInfo.project.name}.png`, fullPage: true });
 
   await accounts.getByRole("button", { name: /华南/ }).click();
+  await expect(page).toHaveURL(/\/ask$/);
+  await page.goto("/login");
   await expect(current).toContainText("数据范围：仅华南");
   await accounts.getByRole("button", { name: /总部/ }).click();
+  await expect(page).toHaveURL(/\/ask$/);
+  await page.goto("/login");
   await expect(current).toContainText("数据范围：全部区域");
 
   await page.reload();
