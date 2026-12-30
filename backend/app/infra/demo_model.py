@@ -16,9 +16,10 @@ from app.modules.analysis.evidence import CAUSES, TOOLS
 from app.modules.retrieval.recall import PERIOD_WORDS, Lexicon, Retriever, normalize
 from app.modules.semantic.catalog import TIME, load_catalog
 
-# 用来演示停止和执行出错的触发词。
+# 用来演示停止、执行出错和归因复核失败的触发词。
 SLOW_WORD = "慢速演示"
 ERROR_WORD = "故障演示"
+REVIEW_WORD = "复核失败演示"
 SLOW_SECONDS = 20.0
 
 _UNSUPPORTED = re.compile("毛利|利润|库存|复购|城市|预测|同比|占比|天气")
@@ -45,6 +46,8 @@ def _line(body: str, label: str) -> Any:
 def _attribute(system: str, body: str) -> dict[str, Any]:
     """按顺序用完可用工具，选贡献最大的证据。"""
 
+    if '"verdict"' in system:
+        return {"verdict": "pass", "issue": ""}
     tools = _line(body, "可用工具") or []
     if '"hypotheses"' in system:
         return {
@@ -57,6 +60,8 @@ def _attribute(system: str, body: str) -> dict[str, Any]:
     if not passing:
         return {"cause": "unknown"}
     best = passing[0]
+    if REVIEW_WORD in body:
+        return {"cause": best["cause"], "evidence": [best["id"]], "reason": "演示 1 次校验失败"}
     return {
         "cause": best["cause"],
         "evidence": [best["id"]],

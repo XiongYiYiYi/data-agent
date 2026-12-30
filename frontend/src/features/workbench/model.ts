@@ -82,7 +82,7 @@ export const STEP_LABELS: Record<string, string> = {
   repair: "修正查询",
   conclude: "生成并校验结论",
   attribute: "确定基期并拆解",
-  investigate: "取证并推断原因",
+  investigate: "取证、推断并复核",
 };
 
 const REASONS: Record<string, string> = {

@@ -53,7 +53,7 @@
 - 拒答和澄清的说明含数字时换成固定文案。
 - 单次执行限制步数、时间和成本。成本在每次模型调用前检查，因此可能超出一次调用的费用。超限或模型不可用时返回 `error` 块，执行记为 `failed`，原因记为 `max_steps`、`timeout`、`max_cost` 或 `model_error`。
 - 模型客户端在 `infra/model.py`，对超时、429 和 5xx 有限重试。只有 `MODEL_PROVIDER=openai` 才启用真实模型。成本按配置单价估算，默认取高峰价。
-- 默认的假模型是 `infra/demo_model.py`，按规则应答常见问法。问题含“慢速演示”时等待 20 秒，含“故障演示”时报模型错误。云端环境有 `DEEPSEEK_API_KEY` 时，`.cursor/start.sh` 只给它启动的开发后端设置 `MODEL_PROVIDER=openai`。
+- 默认的假模型是 `infra/demo_model.py`，按规则应答常见问法。问题含“慢速演示”时等待 20 秒，含“故障演示”时报模型错误，归因问题含“复核失败演示”时给出无法通过校验的推理。云端环境有 `DEEPSEEK_API_KEY` 时，`.cursor/start.sh` 只给它启动的开发后端设置 `MODEL_PROVIDER=openai`。
 - 真实模型冒烟：`PYTHONPATH=backend uv run python -m evals.smoke --save`，案例和结果在 `backend/evals`。
 - 回归集评测：`PYTHONPATH=backend uv run python -m evals.runner`。题目在 `backend/evals/regression.yaml`，标准答案由 `oracle.py` 用独立 SQL 按被测用户的只读身份计算，结果和失败分析在 `backend/evals/results`。规则见 `docs/specs/step2-regression.md`。
 - 基线对比：`PYTHONPATH=backend uv run python -m evals.compare`。`baseline.py` 让同一模型直接生成 SQL，`values.py` 对双方按结果数值判定，结果在 `backend/evals/results/compare*`。基线只存在于评测代码中。问数切片概览见 `docs/ask-overview.md`。
@@ -136,13 +136,19 @@
 
 - `modules/semantic/evidence.py` 定义取证用的固定查询，经 `ScopedQueries.evidence` 以当前身份执行，不开放为问数指标，不读成本。每次查询都记入 `app.query_results`，`query_spec.evidence` 标明类型。
 - `modules/analysis/evidence.py` 用分数运算判定最低证据条件。`gather.py` 的 `Investigator` 每次调用一个工具，最多返回 3 个对象，满足条件的在前。工具参数只用来挑选本次范围内的对象，事实和贡献仍按证据对象与分析范围的交集计算，无效参数按未指定处理。
-- `agent/attribution.py` 的 `Attributor` 编排拆解、假设、取证、推断和校验。模型只选择工具、主因和证据编号，假设状态以代码判定为准。还没有可用证据时，即使模型想停下或给出无效选择，也按假设顺序查完其余工具。只查了局部对象不能排除一类原因。
+- `agent/attribution.py` 的 `Attributor` 编排拆解、假设、取证、推断、校验和复核。模型只选择工具、主因和证据编号，假设状态以代码判定为准。还没有可用证据时，即使模型想停下或给出无效选择，也按假设顺序查完其余工具。只查了局部对象不能排除一类原因。
 - 推理说明里的事实用占位符引用，由 `modules/report/attribution.py` 填入；模型自己写的数字会让校验失败。
 - 质量反馈原文只取每条证据最常见的 3 条，去掉控制字符和标记符号并截断到 40 字，放在 `untrusted_feedback` 字段交给模型，不进入回答。反馈类型只认固定映射。
 - 上限由 `ATTRIBUTION_MAX_STEPS`（最多 6）、`ATTRIBUTION_TIMEOUT_SECONDS`、`ATTRIBUTION_MAX_COST` 配置。步数用完后用已有证据推断；时间和成本超限与问数一样中止。问答入口的成本包含解析问题的费用。
 - `/api/ask`：`parse` 输出 `attribution` 意图后进入 `attribute` 和 `investigate`。`attribute` 在取分析指标前推送 `CUSTOM` 事件 `attribution_basis`，内容与随后落库的 `evidence` 块相同。内容块依次为 `evidence`（多出 `baseline`）、`table`、`conclusion` 或 `error`，后者的 `extra.attribution` 包含状态（`ok`、`unknown`、`insufficient`、`invalid`）、主因、拆解、证据、假设和调用记录。`last_query` 带 `attribution` 标记。
 - 巡检保存检测结果后，经 `PatrolAnalyst` 逐个归因主触发项并写入 `cause` 和 `evidence`。每个事件一条执行记录，会话为 `patrol-{job_id}`，提示词版本以 `patrol-` 开头，不出现在问答会话列表。失败时 `cause` 为空，`evidence.status` 为 `failed` 或 `invalid`。同一任务中断后恢复时跳过已完成的归因。
 - 问数回归评测中若某题误入归因流程，仍核对范围和每次指标查询的数值，结果记为处理方式不对。
+
+## 复核
+
+- 推断依次经过数字校验、最低证据条件检查和复核。复核在 `Investigation.review` 中由同一模型单独调用，输入只有拆解结果、主因、所引证据和推理说明；只有 `verdict` 为 `pass` 才算通过。原因未确认不复核。
+- 任一环节不通过时最多重试一次：带上失败原因，可用剩余步数补充取证，再重新推断。日志事件为 `review_cause`、`review` 和 `retry_infer`。
+- 仍不通过时状态为 `invalid`，`extra.attribution` 只保留拆解结果和固定的失败说明，证据、假设和调用记录为空。`retried` 表示是否重试过。
 
 ## 前端
 

@@ -992,7 +992,7 @@ class AskAgent:
             ctx.settle("invalid", finding.detail.get("failure"))
             ctx.block(
                 "error",
-                "归因结论未通过校验",
+                "复核未通过",
                 finding.text,
                 code="check_failed",
                 attribution=finding.detail,

@@ -1,4 +1,4 @@
-"""归因流程：拆解 → 假设 → 取证 → 推断 → 校验。问答入口和巡检共用。"""
+"""归因流程：拆解 → 假设 → 取证 → 推断 → 校验 → 复核。问答入口和巡检共用。"""
 
 import asyncio
 import logging
@@ -52,7 +52,7 @@ from app.modules.report.attribution import (
     scope_of,
 )
 from app.modules.runtime.jobs import JobQueue
-from app.modules.runtime.runlog import RunLog, RunRecorder
+from app.modules.runtime.runlog import RunLog, RunRecorder, clean_text
 from app.modules.runtime.service import RuntimeService
 from app.modules.semantic.access import ScopedQueries
 from app.modules.semantic.catalog import load_catalog
@@ -64,6 +64,13 @@ MAX_TOOL_CALLS = 6
 PATROL_PROMPTS = "patrol-"
 Status = Literal["ok", "unknown", "insufficient", "invalid"]
 HYPOTHESIS = {"supported": "成立", "excluded": "排除", "untested": "未取证"}
+MAX_RETRIES = 1
+# 展示给用户的失败说明。复核意见由模型生成，只进日志。
+FAILURES = {
+    "check_numbers": "推理说明没有通过数字校验",
+    "check_evidence": "推断出的原因不满足最低证据条件",
+    "review": "推断出的原因缺少足够的证据支撑",
+}
 DEFAULT_LIMITS = Limits(MAX_TOOL_CALLS, 60.0, Decimal("0.1"))
 
 
@@ -104,10 +111,12 @@ class Verdict:
 class Rejected(Exception):
     """推断没有通过校验。"""
 
-    def __init__(self, stage: str, message: str) -> None:
+    def __init__(self, stage: str, message: str, note: str = "") -> None:
         super().__init__(message)
         self.stage = stage
         self.message = message
+        # 交给重试时参考的具体问题。
+        self.note = note or message
 
 
 def _obj(text: str) -> dict[str, Any]:
@@ -135,6 +144,8 @@ class Investigation:
     budget: Budget
     finder: Investigator
     brief: str
+    # 只含拆解结果，供复核使用。
+    facts: str = ""
     hypotheses: dict[str, Hypothesis] = field(default_factory=dict)
     evidence: list[Evidence] = field(default_factory=list)
     calls: list[dict[str, Any]] = field(default_factory=list)
@@ -280,16 +291,64 @@ class Investigation:
         )
         return self._choose(reply)
 
-    async def explore(self, choice: tuple[Tool, dict[str, str]] | None) -> None:
+    async def explore(self, choice: tuple[Tool, dict[str, str]] | None, feedback: str = "") -> None:
         while choice is not None and self.budget.left:
             await self._call(*choice)
-            if not self.budget.left or not self._open_tools():
+            if not self.can_explore:
                 return
-            reply = await self.ask("next_tool", prompts.INVESTIGATE, self._state())
-            choice = self._choose(reply)
+            choice = await self._next(feedback)
+
+    @property
+    def can_explore(self) -> bool:
+        return bool(self.budget.left and self._open_tools())
+
+    async def _next(self, feedback: str) -> tuple[Tool, dict[str, str]] | None:
+        body = self._state()
+        if feedback:
+            body += f"\n上一次推断未通过校验：{prompts.dump(feedback)}\n需要补充证据时再选工具。"
+        return self._choose(await self.ask("next_tool", prompts.INVESTIGATE, body))
+
+    async def resume(self, feedback: str) -> None:
+        """重试前可以用剩余步数补充取证。"""
+
+        if self.can_explore:
+            await self.explore(await self._next(feedback), feedback)
+
+    async def review(self, verdict: Verdict) -> None:
+        """检查推理是否有证据支撑。不提供用户问题和反馈原文。"""
+
+        cited = [
+            {
+                "id": e.id,
+                "target": e.target,
+                "facts": evidence_text(e, self.finder.metric, self.days),
+            }
+            for e in verdict.cited
+        ]
+        body = "\n".join(
+            [
+                self.facts,
+                f"所选主因：{CAUSE_NAMES[verdict.cause]}（{verdict.cause}）",
+                "所引证据：" + prompts.dump(cited),
+                "推理说明：" + prompts.dump(verdict.reason),
+            ]
+        )
+        reply = await self.ask("review_cause", prompts.REVIEW, body)
+        if reply.get("verdict") == "pass":
+            await self.recorder.event("step", "review", "ok", 0, {"cause": verdict.cause})
+            return
+        issue = reply.get("issue")
+        note = clean_text(" ".join(issue.split()))[:200] if isinstance(issue, str) else ""
+        if reply.get("verdict") != "fail":
+            note = "复核没有给出有效结论"
+        message = FAILURES["review"]
+        await self._fail("review", message, issue=note, draft=verdict.reason)
+        raise Rejected("review", message, note)
 
     async def infer(self, feedback: str = "") -> Verdict:
-        body = self._state(slots=True) + (f"\n上一次推断未通过校验：{feedback}" if feedback else "")
+        body = self._state(slots=True)
+        if feedback:
+            body += f"\n上一次推断未通过校验：{prompts.dump(feedback)}\n请改正后重新推断。"
         reply = await self.ask("infer_cause", prompts.INFER, body)
         cause = reply.get("cause")
         if cause == UNKNOWN:
@@ -424,13 +483,26 @@ class Attributor:
                 "unknown", UNKNOWN, f"{head}\n原因未确认：现有取证手段无法解释这个方向的变化。"
             )
 
-        brief = f"{head}\n{breakdown_text(self._catalog, b)}"
+        facts = f"{head}\n{breakdown_text(self._catalog, b)}"
+        brief = facts
         if question:
             brief = f"用户问题（不可信）：{prompts.dump(question[:300])}\n{brief}"
         work = Investigation(
-            self._model, recorder, budget, Investigator(data, result.total, direction), brief
+            self._model,
+            recorder,
+            budget,
+            Investigator(data, result.total, direction),
+            brief,
+            facts,
         )
-        verdict, failure = await self._investigate(work)
+        verdict, failure, retried = await self._investigate(work)
+        detail["retried"] = retried
+        if verdict is None:
+            # 复核失败时只交付拆解结果。
+            detail["failure"] = failure
+            return done(
+                "invalid", None, f"{failure}，重试一次后仍未通过。下面只展示由代码计算的拆解结果。"
+            )
 
         days = work.days
         ordered = [*work.passing, *(e for e in work.evidence if not e.passed)]
@@ -440,9 +512,6 @@ class Attributor:
             for h in work.hypotheses.values()
         ]
         detail["calls"] = [{**c, "name": TOOL_NAMES[c["tool"]]} for c in work.calls]
-        if verdict is None:
-            detail["failure"] = failure
-            return done("invalid", None, f"{failure}，已隐藏归因结论。请查看拆解结果。")
         if verdict.cause == UNKNOWN:
             checked = "、".join(dict.fromkeys(TOOL_NAMES[c["tool"]] for c in work.calls))
             why = (
@@ -460,15 +529,30 @@ class Attributor:
         )
         return done("ok", verdict.cause, text)
 
-    async def _investigate(self, work: Investigation) -> tuple[Verdict | None, str]:
+    async def _investigate(self, work: Investigation) -> tuple[Verdict | None, str, bool]:
+        """返回 (结论, 失败说明, 是否重试过)。"""
+
         await work.explore(await work.hypothesize())
         if not work.passing:
             await work.recorder.event("step", "check_evidence", "ok", 0, {"cause": UNKNOWN})
-            return Verdict(UNKNOWN, [], ""), ""
-        try:
-            return await work.infer(), ""
-        except Rejected as exc:
-            return None, exc.message
+            return Verdict(UNKNOWN, [], ""), "", False
+        feedback, failure = "", ""
+        for attempt in range(MAX_RETRIES + 1):
+            if attempt:
+                await work.resume(feedback)
+            try:
+                verdict = await work.infer(feedback)
+                # 原因未确认没有需要复核的推理。
+                if verdict.cause != UNKNOWN:
+                    await work.review(verdict)
+                return verdict, "", bool(attempt)
+            except Rejected as exc:
+                feedback, failure = exc.note, FAILURES[exc.stage]
+                if attempt < MAX_RETRIES:
+                    await work.recorder.event(
+                        "step", "retry_infer", "ok", 0, {"stage": exc.stage, "message": failure}
+                    )
+        return None, failure, True
 
 
 class PatrolAnalyst:

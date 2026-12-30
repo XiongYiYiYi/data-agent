@@ -44,7 +44,7 @@ const EVENTS: Record<string, string> = {
   stop: "用户停止",
   abort: "中止执行",
   attribute: "确定基期并拆解",
-  investigate: "取证并推断原因",
+  investigate: "取证、推断并复核",
   decompose: "拆解指标变化",
   attribution: "归因取数",
   evidence_metrics: "读取证据对象指标",
@@ -58,6 +58,9 @@ const EVENTS: Record<string, string> = {
   next_tool: "选择下一步取证",
   infer_cause: "推断主因",
   check_evidence: "检查证据条件",
+  review_cause: "复核推理",
+  review: "复核结果",
+  retry_infer: "重新推断",
   attribution_result: "归因结果",
 };
 

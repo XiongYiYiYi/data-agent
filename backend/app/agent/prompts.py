@@ -11,7 +11,7 @@ from app.modules.semantic.catalog import Catalog
 from app.modules.semantic.query import PRESETS, QueryError, TimeRange, resolve_range
 from app.modules.semantic.templates import render_template
 
-PROMPT_VERSION = "ask-3"
+PROMPT_VERSION = "ask-4"
 MAX_VALUES = 50
 
 _PARSE_RULES = """你是电商经营数据分析助手的查询解析器。把用户问题转成一个 JSON 对象，只输出 JSON。
