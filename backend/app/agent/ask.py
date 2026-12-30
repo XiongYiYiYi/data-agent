@@ -976,7 +976,7 @@ class AskAgent:
     async def _investigate(self, state: AskState, runtime: Runtime[AskContext]) -> str:
         ctx, attributor = runtime.context, self._attributor
         assert attributor is not None and ctx.dataset is not None and ctx.analysis is not None
-        budget = attributor.budget(ctx.cost)
+        budget = attributor.budget(ctx.cost, ctx.deadline)
         finding = await attributor.explain(
             ctx.dataset, ctx.analysis, ctx.recorder, budget, state["question"]
         )

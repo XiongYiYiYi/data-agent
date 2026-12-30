@@ -373,6 +373,54 @@ def fill_reason(template: str, slots: dict[str, str]) -> str:
     return _SLOT.sub(lambda m: slots[m.group(1)], text)
 
 
+_LEAD_MOVE = re.compile(r"(上升|上涨|增长|增加|提升|下降|下跌|减少|降低|下滑|降|涨|升|跌)了?\s*$")
+_CLAUSE = re.compile(r"[，。；,;、]")
+
+
+def slot_labels(e: Evidence, metric: str) -> dict[str, tuple[str, ...]]:
+    """每个变化类事实所属的指标，第一个用于展示。"""
+
+    looked = "gmv" if e.by_gmv else metric
+    names = {
+        "gmv": ("GMV", "销售额", "成交额", "成交金额"),
+        "conversion_rate": ("转化率", "转化"),
+        "refund_rate": ("退款率", "退款"),
+    }
+    return {
+        "units_change": ("销量", "销售量"),
+        "budget_change": ("日均预算", "预算", "投放", "投入"),
+        "visitors_change": ("访客数", "访客", "流量"),
+        "object_change": names[looked],
+    }
+
+
+def reason_slots(e: Evidence, metric: str, days: int) -> dict[str, str]:
+    """推理说明可引用的事实。按 GMV 替代计算的占比带上口径。"""
+
+    slots = evidence_slots(e, metric, days)
+    if e.by_gmv and "share" in slots:
+        slots["share"] += "（按 GMV 计）"
+    return slots
+
+
+def label_reason(template: str, labels: dict[str, tuple[str, ...]]) -> str:
+    """保证变化数值前有所属指标，并拒绝与占位符冲突的方向词。"""
+
+    out, pos = "", 0
+    for m in _SLOT.finditer(template):
+        out += template[pos : m.start()]
+        pos = m.end()
+        names = labels.get(m.group(1))
+        if names:
+            if _LEAD_MOVE.search(out):
+                raise CheckError(f"{{{m.group(1)}}} 已包含方向词，前面不要再写升降")
+            clause = _CLAUSE.split(out)[-1].upper()
+            if not any(n.upper() in clause for n in names):
+                out += names[0]
+        out += m.group(0)
+    return out + template[pos:]
+
+
 def plain_note(text: str, fallback: str) -> str:
     """假设说明等辅助文字，不合规时换成固定文案。"""
 

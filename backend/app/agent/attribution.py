@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import time
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
@@ -43,13 +44,15 @@ from app.modules.report.attribution import (
     attr_basis,
     breakdown_text,
     breakdown_view,
-    evidence_slots,
     evidence_text,
     evidence_view,
     fill_reason,
     headline,
+    label_reason,
     plain_note,
+    reason_slots,
     scope_of,
+    slot_labels,
 )
 from app.modules.runtime.jobs import JobQueue
 from app.modules.runtime.runlog import RunLog, RunRecorder, clean_text
@@ -64,13 +67,15 @@ MAX_TOOL_CALLS = 6
 PATROL_PROMPTS = "patrol-"
 Status = Literal["ok", "unknown", "insufficient", "invalid"]
 HYPOTHESIS = {"supported": "成立", "excluded": "排除", "untested": "未取证"}
-MAX_RETRIES = 1
 # 展示给用户的失败说明。复核意见由模型生成，只进日志。
 FAILURES = {
     "check_numbers": "推理说明没有通过数字校验",
     "check_evidence": "推断出的原因不满足最低证据条件",
     "review": "推断出的原因缺少足够的证据支撑",
+    "review_error": "复核未能完成",
 }
+# 重试提前结束，留出交付拆解结果的时间。
+RETRY_MARGIN = 2.0
 DEFAULT_LIMITS = Limits(MAX_TOOL_CALLS, 60.0, Decimal("0.1"))
 
 
@@ -79,6 +84,7 @@ class Budget:
     limits: Limits = DEFAULT_LIMITS
     steps: int = 0
     cost: Decimal = Decimal(0)
+    deadline: float | None = None
 
     @property
     def left(self) -> int:
@@ -106,6 +112,8 @@ class Verdict:
     cause: str
     cited: list[Evidence]
     reason: str
+    # 推理中引用的数值及其所属指标。
+    used: dict[str, str] = field(default_factory=dict)
 
 
 class Rejected(Exception):
@@ -146,6 +154,7 @@ class Investigation:
     brief: str
     # 只含拆解结果，供复核使用。
     facts: str = ""
+    definition: str = ""
     hypotheses: dict[str, Hypothesis] = field(default_factory=dict)
     evidence: list[Evidence] = field(default_factory=list)
     calls: list[dict[str, Any]] = field(default_factory=list)
@@ -188,12 +197,13 @@ class Investigation:
             if not e.passed:
                 item["failed"] = [c.label for c in e.checks if not c.passed]
             elif slots:
-                item["slots"] = evidence_slots(e, self.finder.metric, self.days)
+                item["slots"] = reason_slots(e, self.finder.metric, self.days)
             if e.samples:
                 item["untrusted_feedback"] = e.samples
             items.append(item)
         parts = [
             self.brief,
+            *([self.definition] if slots and self.definition else []),
             "假设：" + prompts.dump({c: h.status for c, h in self.hypotheses.items()}),
             "已调用："
             + prompts.dump(
@@ -327,20 +337,26 @@ class Investigation:
         ]
         body = "\n".join(
             [
+                self.definition,
                 self.facts,
                 f"所选主因：{CAUSE_NAMES[verdict.cause]}（{verdict.cause}）",
                 "所引证据：" + prompts.dump(cited),
+                "推理中引用的数值：" + prompts.dump(verdict.used),
                 "推理说明：" + prompts.dump(verdict.reason),
             ]
         )
         reply = await self.ask("review_cause", prompts.REVIEW, body)
+        if reply.get("verdict") not in ("pass", "fail"):
+            # 复核输出无效时用同一份输入再问一次，不占用推断的重试。
+            reply = await self.ask("review_cause", prompts.REVIEW, body)
         if reply.get("verdict") == "pass":
             await self.recorder.event("step", "review", "ok", 0, {"cause": verdict.cause})
             return
+        if reply.get("verdict") != "fail":
+            await self._fail("review", FAILURES["review_error"])
+            raise Rejected("review_error", FAILURES["review_error"])
         issue = reply.get("issue")
         note = clean_text(" ".join(issue.split()))[:200] if isinstance(issue, str) else ""
-        if reply.get("verdict") != "fail":
-            note = "复核没有给出有效结论"
         message = FAILURES["review"]
         await self._fail("review", message, issue=note, draft=verdict.reason)
         raise Rejected("review", message, note)
@@ -358,9 +374,13 @@ class Investigation:
         cited = [by_id[r] for r in refs if r in by_id]
 
         reason = reply.get("reason")
-        slots = evidence_slots(cited[0], self.finder.metric, self.days) if cited else {}
+        slots = reason_slots(cited[0], self.finder.metric, self.days) if cited else {}
+        labels = slot_labels(cited[0], self.finder.metric) if cited else {}
         try:
-            text = fill_reason(reason if isinstance(reason, str) else "", slots)
+            template = reason if isinstance(reason, str) else ""
+            fill_reason(template, slots)
+            template = label_reason(template, labels)
+            text = fill_reason(template, slots)
         except CheckError as exc:
             await self._fail("check_numbers", str(exc), draft=str(reason)[:200])
             raise Rejected("check_numbers", str(exc)) from exc
@@ -387,7 +407,8 @@ class Investigation:
         await self.recorder.event(
             "step", "check_evidence", "ok", 0, {"cause": cause, "evidence": refs}
         )
-        return Verdict(str(cause), cited, text)
+        used = {v[0]: slots[k] for k, v in labels.items() if k in slots and f"{{{k}}}" in template}
+        return Verdict(str(cause), cited, text, used)
 
     async def _fail(self, stage: str, message: str, **more: Any) -> None:
         await self.recorder.event("step", stage, "invalid", 0, {"message": message, **more})
@@ -407,8 +428,8 @@ class Attributor:
         self.limits = limits
         self._catalog = load_catalog()
 
-    def budget(self, spent: Decimal = Decimal(0)) -> Budget:
-        return Budget(self.limits, cost=spent)
+    def budget(self, spent: Decimal = Decimal(0), deadline: float | None = None) -> Budget:
+        return Budget(self.limits, cost=spent, deadline=deadline)
 
     async def open(
         self, identity: Identity, recorder: RunRecorder, request: AttrRequest
@@ -487,6 +508,7 @@ class Attributor:
         brief = facts
         if question:
             brief = f"用户问题（不可信）：{prompts.dump(question[:300])}\n{brief}"
+        m = self._catalog.metrics[req.metric]
         work = Investigation(
             self._model,
             recorder,
@@ -494,15 +516,14 @@ class Attributor:
             Investigator(data, result.total, direction),
             brief,
             facts,
+            f"指标口径：{m.name}，{m.description}",
         )
         verdict, failure, retried = await self._investigate(work)
         detail["retried"] = retried
         if verdict is None:
             # 复核失败时只交付拆解结果。
             detail["failure"] = failure
-            return done(
-                "invalid", None, f"{failure}，重试一次后仍未通过。下面只展示由代码计算的拆解结果。"
-            )
+            return done("invalid", None, f"{failure}。下面只展示由代码计算的拆解结果。")
 
         days = work.days
         ordered = [*work.passing, *(e for e in work.evidence if not e.passed)]
@@ -536,23 +557,39 @@ class Attributor:
         if not work.passing:
             await work.recorder.event("step", "check_evidence", "ok", 0, {"cause": UNKNOWN})
             return Verdict(UNKNOWN, [], ""), "", False
-        feedback, failure = "", ""
-        for attempt in range(MAX_RETRIES + 1):
-            if attempt:
+        try:
+            return await self._conclude(work, ""), "", False
+        except Rejected as exc:
+            if exc.stage == "review_error":
+                return None, exc.message, False
+            feedback, failure = exc.note, FAILURES[exc.stage]
+            await work.recorder.event(
+                "step", "retry_infer", "ok", 0, {"stage": exc.stage, "message": failure}
+            )
+
+        left = None
+        if work.budget.deadline is not None:
+            left = max(0.0, work.budget.deadline - time.monotonic() - RETRY_MARGIN)
+        try:
+            async with asyncio.timeout(left):
                 await work.resume(feedback)
-            try:
-                verdict = await work.infer(feedback)
-                # 原因未确认没有需要复核的推理。
-                if verdict.cause != UNKNOWN:
-                    await work.review(verdict)
-                return verdict, "", bool(attempt)
-            except Rejected as exc:
-                feedback, failure = exc.note, FAILURES[exc.stage]
-                if attempt < MAX_RETRIES:
-                    await work.recorder.event(
-                        "step", "retry_infer", "ok", 0, {"stage": exc.stage, "message": failure}
-                    )
-        return None, failure, True
+                return await self._conclude(work, feedback), "", True
+        except Rejected as exc:
+            if exc.stage == "review_error":
+                return None, exc.message, True
+            return None, f"{FAILURES[exc.stage]}，重试一次后仍未通过", True
+        except (LimitError, ModelError, TimeoutError) as exc:
+            # 重试没能完成时，仍按复核失败交付拆解结果。
+            code = exc.code if isinstance(exc, LimitError) else type(exc).__name__
+            await work.recorder.event("step", "retry_infer", "error", 0, {"code": code})
+            return None, f"{failure}，重试未能完成", True
+
+    async def _conclude(self, work: Investigation, feedback: str) -> Verdict:
+        verdict = await work.infer(feedback)
+        # 原因未确认没有需要复核的推理。
+        if verdict.cause != UNKNOWN:
+            await work.review(verdict)
+        return verdict
 
 
 class PatrolAnalyst:
@@ -584,11 +621,13 @@ class PatrolAnalyst:
             return None, {"status": "failed", "error": "log_unavailable"}
         recorder.set_intent("attribution")
         try:
-            async with asyncio.timeout(self._attributor.limits.timeout):
+            timeout = self._attributor.limits.timeout
+            deadline = time.monotonic() + timeout
+            async with asyncio.timeout(timeout):
                 data = await self._attributor.open(identity, recorder, request)
                 result = await self._attributor.decompose(data, recorder)
                 finding = await self._attributor.explain(
-                    data, result, recorder, self._attributor.budget()
+                    data, result, recorder, self._attributor.budget(deadline=deadline)
                 )
         except asyncio.CancelledError:
             recorder.set_outcome("cancelled", "stopped")

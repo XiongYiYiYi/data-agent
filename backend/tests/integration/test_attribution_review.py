@@ -1,6 +1,8 @@
 """归因复核与重试。"""
 
+import asyncio
 from collections.abc import Iterator
+from decimal import Decimal
 from typing import Any
 
 import pytest
@@ -21,6 +23,13 @@ from tests.integration.test_detection_patrol import reload
 pytestmark = pytest.mark.integration
 FAIL = {"verdict": "fail", "issue": "提到了证据之外的供应商"}
 PASS = {"verdict": "pass", "issue": ""}
+
+
+def said(reason: str) -> dict[str, Any]:
+    return {"cause": "stockout", "evidence": ["e1"], "reason": reason}
+
+
+FIRST, SECOND = said("供应商停产导致断货"), said("断货导致无法成交，{units_change}")
 
 
 @pytest.fixture(scope="module")
@@ -50,14 +59,22 @@ def test_review_passes(db_url: str) -> None:
     assert steps.index("check_evidence") < steps.index("review_cause") < steps.index("review")
     assert "反馈原文样例" in model.seen("infer")[0]
     (body,) = model.seen("review")
+    assert "指标口径：退款率" in body
     assert "商品质量问题" in body and detail(turn)["reason"] in body
     assert "反馈原文样例" not in body and "用户原话" not in body
 
 
 def test_retry_can_gather_more(db_url: str) -> None:
-    model = Scripted(review=[FAIL, PASS], investigate=[{"tool": None}, {"tool": "budget"}])
+    model = Scripted(
+        infer=[FIRST, SECOND],
+        review=[FAIL, PASS],
+        investigate=[{"tool": None}, {"tool": "budget"}],
+    )
     turn = run(db_url, model)
     found = detail(turn)
+    assert found["reason"] == "断货导致无法成交，销量下降 100.00%"
+    assert '"销量":"下降 100.00%"' in model.seen("review")[1]
+    assert FIRST["reason"] not in str(turn.blocks)
     assert (found["status"], found["retried"]) == ("ok", True)
     assert [c["tool"] for c in found["calls"]] == ["inventory", "budget"]
     assert FAIL["issue"] in model.seen("investigate")[1]
@@ -74,10 +91,10 @@ def test_retry_after_bad_numbers(db_url: str) -> None:
     assert not model.seen("investigate") and len(model.seen("review")) == 1
 
 
-@pytest.mark.parametrize("reply", [FAIL, "不是 JSON", {"verdict": "maybe"}])
-def test_review_fails_twice(db_url: str, reply: Any) -> None:
-    model = Scripted(review=reply)
+def test_review_fails_twice(db_url: str) -> None:
+    model = Scripted(infer=FIRST, review=FAIL)
     turn = run(db_url, model)
+    assert FIRST["reason"] not in str(turn.blocks) and "缺货" not in str(turn.blocks)
     assert len(model.seen("infer")) == len(model.seen("review")) == 2
     assert turn.run["status"] == "invalid" and "conclusion" not in turn.blocks
     assert turn.blocks["error"]["title"] == "复核未通过"
@@ -86,6 +103,33 @@ def test_review_fails_twice(db_url: str, reply: Any) -> None:
     assert found["breakdown"] and found["cause"] is None and found["reason"] == ""
     assert not (found["evidence"] or found["hypotheses"] or found["calls"] or found["cited"])
     assert FAIL["issue"] not in str(turn.blocks)
+
+
+@pytest.mark.parametrize("reply", ["不是 JSON", {"verdict": "maybe"}])
+def test_garbled_review(db_url: str, reply: Any) -> None:
+    assert detail(run(db_url, Scripted(review=[reply, PASS])))["status"] == "ok"
+    model = Scripted(review=reply)
+    turn = run(db_url, model)
+    assert len(model.seen("infer")) == 1 and len(model.seen("review")) == 2
+    assert turn.run["status"] == "invalid" and "复核未能完成" in turn.body("error")
+
+
+async def hang() -> None:
+    await asyncio.sleep(30)
+
+
+@pytest.mark.parametrize(
+    ("kw", "limits"),
+    [
+        ({"infer": [FIRST, ModelError("x")]}, {}),
+        ({"cost": Decimal("0.01")}, {"attribution_max_cost": Decimal("0.05")}),
+        ({"infer": [FIRST, lambda _: hang()]}, {"attribution_timeout_seconds": 4}),
+    ],
+)
+def test_retry_interrupted(db_url: str, kw: dict[str, Any], limits: dict[str, Any]) -> None:
+    turn = run(db_url, Scripted(review=FAIL, **kw), **limits)
+    assert turn.run["status"] == "invalid" and "重试未能完成" in turn.body("error")
+    assert detail(turn)["breakdown"] and not detail(turn)["evidence"]
 
 
 def test_unknown_skips_review(db_url: str) -> None:
