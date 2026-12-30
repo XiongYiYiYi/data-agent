@@ -82,7 +82,7 @@ test("行动闭环原型：创建、确认、推进、验证和存档", async ({
   await page.getByRole("link", { name: "查看任务 T-109" }).click();
   await expect(status(page)).toHaveText("待确认");
   await btn(page, "确认执行").click();
-  await btn(page, "确定执行").click();
+  await btn(page, "立即执行").click();
   await expect(status(page)).toHaveText("执行中");
   await expect(page.getByRole("link", { name: "去推进时间" })).toHaveCount(0);
 

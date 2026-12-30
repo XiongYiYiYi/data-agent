@@ -107,7 +107,7 @@ function settle(t: Task, today: string): Task {
   const win = windows(t.kind, t.start);
   let next = t;
   if (today > t.start && t.status === "执行中") {
-    next = { ...next, status: "待验证", version: next.version + 1, log: [...next.log, { status: "待验证", date: today, who: SYSTEM, note: `已收到干预后的数据，开始观察，预计 ${win.due} 出结果` }] };
+    next = { ...next, status: "待验证", version: next.version + 1, log: [...next.log, { status: "待验证", date: today, who: SYSTEM, note: today >= win.due ? "已收到干预后的完整数据" : `已收到干预后的数据，开始观察，预计 ${win.due} 出结果` }] };
   }
   if (today >= win.due) {
     const plan = t.story.plan!;

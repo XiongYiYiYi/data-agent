@@ -32,7 +32,7 @@ export function EffectChart({ t, days }: { t: Task; days?: number }) {
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={data} margin={{ top: 18, right: 12, bottom: 0, left: 0 }}>
             <CartesianGrid vertical={false} stroke="#e4e4e7" />
-            <XAxis dataKey="date" tick={TICK} tickLine={false} axisLine={{ stroke: "#e4e4e7" }} minTickGap={16} />
+            <XAxis dataKey="date" tick={TICK} tickLine={false} axisLine={{ stroke: "#e4e4e7" }} ticks={data.filter((_, i) => i % (a.days > 7 ? 4 : 2) === 0).map((p) => p.date)} interval="preserveStartEnd" />
             <YAxis tick={TICK} tickFormatter={fmt} width={44} domain={[0, "auto"]} tickLine={false} axisLine={false} />
             {data.length > a.days && <ReferenceArea x1={win.postFrom.slice(5)} x2={data[data.length - 1].date} fill="#eff6ff" fillOpacity={0.8} />}
             {data.length > a.days && <ReferenceLine x={win.postFrom.slice(5)} stroke="#2563eb" strokeDasharray="3 3" label={{ value: `${a.name}开始`, position: "top", fontSize: 12, fill: "#1d4ed8" }} />}

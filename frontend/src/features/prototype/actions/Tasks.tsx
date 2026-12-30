@@ -189,7 +189,7 @@ function Decide({ t }: { t: Task }) {
         <div role="group" aria-label="确认执行" className="space-y-3">
           <p>将执行：<span className="font-medium">{t.story.plan!.action}</span>。观察期 {rangeText(win.postFrom, win.postTo)}，{win.due} 出结果。</p>
           <div className="flex gap-2">
-            <button type="button" className={primary} onClick={() => run({ type: "confirm", ...at })}>确定执行</button>
+            <button type="button" className={primary} onClick={() => run({ type: "confirm", ...at })}>立即执行</button>
             <button type="button" className={button} onClick={() => setMode("")}>取消</button>
           </div>
         </div>
