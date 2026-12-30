@@ -3,7 +3,7 @@
 import asyncio
 import json
 import threading
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
 from typing import Any
 from uuid import uuid4
@@ -369,3 +369,54 @@ def test_concurrent_run_on_same_thread_is_rejected() -> None:
             finally:
                 model.release.set()
             interrupt_id_of(running.result(10))
+
+
+class GatedModel(FakeModelClient):
+    """挂起所有运行直到放行，不占用线程。"""
+
+    def __init__(self) -> None:
+        self.entered = 0
+        self.released = False
+
+    async def complete(self, prompt: str) -> str:
+        self.entered += 1
+        while not self.released:
+            await asyncio.sleep(0.01)
+        return await super().complete(prompt)
+
+
+def test_runs_over_limit_are_rejected_without_exhausting_pool() -> None:
+    from app.main import create_application
+    from app.modules.runtime.service import MAX_CONCURRENT_RUNS
+
+    model = GatedModel()
+    total = 40
+    threads = [new_thread() for _ in range(total)]
+    with TestClient(create_application(model=model)) as client:
+        login(client, "hq")
+        with ThreadPoolExecutor(max_workers=total) as pool:
+            futures = {
+                pool.submit(client.post, "/api/agui", json=ask(thread)): thread
+                for thread in threads
+            }
+            rejected = []
+            try:
+                for future in as_completed(futures, timeout=15):
+                    response = future.result()
+                    assert response.status_code == 429, response.text
+                    assert response.json()["detail"] == "当前运行的会话过多，请稍后再试"
+                    rejected.append(future)
+                    if len(rejected) == total - MAX_CONCURRENT_RUNS:
+                        break
+                assert len(rejected) == total - MAX_CONCURRENT_RUNS
+                # 运行名额占满时，普通读写仍能拿到连接。
+                accepted = [t for f, t in futures.items() if f not in rejected]
+                assert len(history(client, accepted[0])["messages"]) == 1
+            finally:
+                model.released = True
+            for future in futures:
+                if future not in rejected:
+                    interrupt_id_of(parse_sse(future.result(15).text))
+
+        # 名额释放后可以再次运行。
+        interrupt_id_of(post_agui(client, ask(futures[rejected[0]])))

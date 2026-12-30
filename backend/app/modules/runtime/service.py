@@ -17,6 +17,9 @@ from app.modules.runtime.models import (
     ThreadRecord,
 )
 
+# 单个进程同时进行的运行上限，持锁连接池按此配置。
+MAX_CONCURRENT_RUNS = 10
+
 
 class ThreadAccessError(Exception):
     """访问了不属于当前身份的会话。"""
@@ -24,6 +27,10 @@ class ThreadAccessError(Exception):
 
 class ThreadBusyError(Exception):
     """同一会话已有运行在进行。"""
+
+
+class TooManyRunsError(Exception):
+    """同时进行的运行已达上限。"""
 
 
 class DuplicateMessageError(Exception):
@@ -84,8 +91,15 @@ def _interrupt(record: InterruptRecord) -> ThreadInterrupt:
 class RuntimeService:
     """会话与内容块服务。"""
 
-    def __init__(self, session_factory: async_sessionmaker[AsyncSession]) -> None:
+    def __init__(
+        self,
+        session_factory: async_sessionmaker[AsyncSession],
+        lock_factory: async_sessionmaker[AsyncSession],
+    ) -> None:
         self._session_factory = session_factory
+        # 持锁使用独立连接池，不会挤占落库所需的连接。
+        self._lock_factory = lock_factory
+        self._active_runs = 0
 
     async def ensure_thread(self, thread_id: str, owner_id: str, now: datetime) -> None:
         """创建会话或校验归属。"""
@@ -115,17 +129,23 @@ class RuntimeService:
     async def run_lock(self, thread_id: str) -> AsyncIterator[None]:
         """用事务级咨询锁保证同一会话只有一个运行，进程退出时自动释放。"""
 
-        async with self._session_factory() as session:
-            locked = await session.scalar(
-                text("SELECT pg_try_advisory_xact_lock(hashtextextended(:key, 0))"),
-                {"key": f"thread-run:{thread_id}"},
-            )
-            if not locked:
-                raise ThreadBusyError("该会话正在运行，请稍后再试")
-            try:
-                yield
-            finally:
-                await session.rollback()
+        if self._active_runs >= MAX_CONCURRENT_RUNS:
+            raise TooManyRunsError("当前运行的会话过多，请稍后再试")
+        self._active_runs += 1
+        try:
+            async with self._lock_factory() as session:
+                locked = await session.scalar(
+                    text("SELECT pg_try_advisory_xact_lock(hashtextextended(:key, 0))"),
+                    {"key": f"thread-run:{thread_id}"},
+                )
+                if not locked:
+                    raise ThreadBusyError("该会话正在运行，请稍后再试")
+                try:
+                    yield
+                finally:
+                    await session.rollback()
+        finally:
+            self._active_runs -= 1
 
     async def add_user_message(
         self, thread_id: str, message_id: str, content: str, now: datetime

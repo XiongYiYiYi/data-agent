@@ -1,6 +1,7 @@
 """防造假门禁：改动已有测试、门禁配置或 CI 时失败，等仓库所有者加标签放行。
 
-只依赖标准库和 git，CI 会优先运行基线分支上的版本。
+只依赖标准库和 git，PR 内容只作为 git 对象读取。
+这里只覆盖常见改动，仅作提醒，最终由作者把关。
 """
 
 import argparse
@@ -16,34 +17,67 @@ APPROVAL_LABEL = "gate-change-approved"
 GUARD_PATH = "scripts/guard.py"
 
 GATE_PATTERNS = (
-    ".github/workflows/*",
-    ".pre-commit-config.yaml",
+    ".github/*",
     "scripts/check.py",
     "scripts/guard.py",
     "scripts/gen_api.py",
-    "backend/tests/*conftest.py",
     "backend/migrations/env.py",
-    "frontend/eslint.config.js",
-    "frontend/.dependency-cruiser.cjs",
-    "frontend/playwright.config.ts",
-    "frontend/tsconfig*.json",
+)
+# 按文件名匹配任意目录，这些文件可能改变测试或检查行为。
+GATE_FILENAMES = (
+    ".pre-commit-config.yaml",
+    "conftest.py",
+    "pytest.ini",
+    ".pytest.ini",
+    "pytest.toml",
+    ".pytest.toml",
+    "tox.ini",
+    "setup.cfg",
+    "setup.py",
+    "sitecustomize.py",
+    "usercustomize.py",
     "ruff.toml",
     ".ruff.toml",
     "pyrightconfig.json",
-    "pytest.ini",
     ".importlinter",
+    "importlinter.*",
+    "alembic.ini",
+    "eslint.config.*",
+    ".eslintrc*",
+    ".eslintignore",
+    "playwright*.config.*",
+    "vite.config.*",
+    "vitest.config.*",
+    ".dependency-cruiser.*",
+    "tsconfig*.json",
+    ".npmrc",
+    "pnpm-workspace.yaml",
 )
 TEST_PATTERNS = ("backend/tests/*.py", "frontend/e2e/*", "frontend/src/*.test.ts*")
 
 
 def git(*args: str) -> str:
     return subprocess.run(
-        ["git", *args], check=True, capture_output=True, text=True, encoding="utf-8"
+        ["git", *args],
+        check=True,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
     ).stdout
 
 
 def matches(path: str, patterns: tuple[str, ...]) -> bool:
     return any(fnmatch.fnmatchcase(path, pattern) for pattern in patterns)
+
+
+def is_gate(path: str) -> bool:
+    name = path.rsplit("/", 1)[-1]
+    nested_manifest = name in ("pyproject.toml", "package.json") and path not in (
+        "pyproject.toml",
+        "frontend/package.json",
+    )
+    return nested_manifest or matches(path, GATE_PATTERNS) or matches(name, GATE_FILENAMES)
 
 
 def show(rev: str, path: str) -> str:
@@ -64,9 +98,10 @@ def python_units(source: str) -> dict[str, str]:
     """把测试文件拆成可比较的单元：每个函数或方法一项，其余顶层语句一项。"""
 
     units: dict[str, str] = {}
-    rest: list[str] = []
 
     def visit(nodes: list[ast.stmt], prefix: str) -> None:
+        # 每个作用域单独记录其余语句，新增的类不会影响已有作用域。
+        rest: list[str] = []
         for node in nodes:
             if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
                 units[prefix + node.name] = ast.dump(node)
@@ -78,10 +113,10 @@ def python_units(source: str) -> dict[str, str]:
                 target = node.targets[0] if isinstance(node, ast.Assign) else node.target
                 units[f"={ast.dump(target)}"] = ast.dump(node)
             elif not isinstance(node, ast.Import | ast.ImportFrom):
-                rest.append(prefix + ast.dump(node))
+                rest.append(ast.dump(node))
+        units[f"{prefix}<body>"] = "\n".join(rest)
 
     visit(ast.parse(source).body, "")
-    units["<module>"] = "\n".join(rest)
     return units
 
 
@@ -100,14 +135,14 @@ def changed_python_tests(before: str, after: str) -> list[str]:
 
 def find_changes(base: str, head: str) -> list[str]:
     merge_base = git("merge-base", base, head).strip()
-    base_files = set(git("ls-tree", "-r", "--name-only", merge_base).splitlines())
+    base_files = set(git("ls-tree", "-r", "-z", "--name-only", merge_base).split("\0"))
     # 基线里还没有本门禁时，新增的门禁文件属于首次创建，不拦截。
     guard_exists = GUARD_PATH in base_files
     findings: list[str] = []
 
-    for line in git("diff", "--no-renames", "--name-status", merge_base, head).splitlines():
-        status, path = line.split("\t", 1)
-        if matches(path, GATE_PATTERNS):
+    fields = git("diff", "--no-renames", "-z", "--name-status", merge_base, head).split("\0")
+    for status, path in zip(fields[0::2], fields[1::2], strict=False):
+        if is_gate(path):
             if status != "A" or guard_exists:
                 findings.append(f"门禁或 CI 配置变更（{status}）：{path}")
             continue
@@ -127,7 +162,9 @@ def find_changes(base: str, head: str) -> list[str]:
             if changed:
                 findings.append(f"改动已有测试：{path}（{'、'.join(changed)}）")
         else:
-            deleted = git("diff", "--numstat", merge_base, head, "--", path).split("\t")[1]
+            deleted = git(
+                "--literal-pathspecs", "diff", "--numstat", merge_base, head, "--", path
+            ).split("\t")[1]
             if deleted != "0":
                 findings.append(f"改动已有测试：{path}")
     return findings
@@ -151,7 +188,9 @@ def main() -> int:
     else:
         lines.append(f"请仓库所有者核对后给 PR 加上标签 {APPROVAL_LABEL} 放行。")
         for item in findings:
-            print(f"::error title=需要作者确认::{item}")
+            # 文件名来自 PR，转义后避免注入工作流命令。
+            safe = item.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+            print(f"::error title=需要作者确认::{safe}")
     report = "\n".join(lines)
     print(report)
     summary = os.environ.get("GITHUB_STEP_SUMMARY")

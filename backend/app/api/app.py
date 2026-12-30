@@ -45,6 +45,7 @@ from app.modules.runtime.service import (
     ThreadBusyError,
     ThreadInterrupt,
     ThreadSnapshot,
+    TooManyRunsError,
 )
 
 logger = logging.getLogger(__name__)
@@ -258,6 +259,9 @@ def create_app(
         except (ThreadBusyError, DuplicateMessageError) as exc:
             await stack.aclose()
             raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except TooManyRunsError as exc:
+            await stack.aclose()
+            raise HTTPException(status_code=429, detail=str(exc)) from exc
         except BaseException:
             await stack.aclose()
             raise

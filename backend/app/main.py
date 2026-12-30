@@ -16,10 +16,10 @@ from app.api.app import create_app
 from app.core.clock import Clock
 from app.core.model import ModelClient
 from app.infra.clock import FakeClock
-from app.infra.db import create_engine, create_session_factory
+from app.infra.db import create_engine, create_lock_engine, create_session_factory
 from app.infra.model import FakeModelClient
 from app.infra.settings import Settings
-from app.modules.runtime.service import RuntimeService
+from app.modules.runtime.service import MAX_CONCURRENT_RUNS, RuntimeService
 
 # 限制检查点反序列化范围，避免数据库被篡改后执行任意代码。
 os.environ.setdefault("LANGGRAPH_STRICT_MSGPACK", "true")
@@ -31,7 +31,8 @@ def create_application(model: ModelClient | None = None, clock: Clock | None = N
     settings = Settings()
     engine = create_engine(settings)
     session_factory = create_session_factory(engine)
-    runtime = RuntimeService(session_factory)
+    lock_engine = create_lock_engine(settings, MAX_CONCURRENT_RUNS)
+    runtime = RuntimeService(session_factory, create_session_factory(lock_engine))
     app_clock = clock or FakeClock()
     app_model = model or FakeModelClient()
     holder: dict[str, Any] = {}
@@ -59,6 +60,7 @@ def create_application(model: ModelClient | None = None, clock: Clock | None = N
             holder.clear()
             await pool.close()
             await engine.dispose()
+            await lock_engine.dispose()
 
     def get_graph() -> Any:
         graph = holder.get("graph")

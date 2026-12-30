@@ -15,9 +15,14 @@ from app.infra.settings import Settings
 def create_engine(settings: Settings) -> AsyncEngine:
     """创建异步引擎。"""
 
-    # 每个运行会占用一个连接持有会话锁。
+    return create_async_engine(settings.database_url, pool_pre_ping=True)
+
+
+def create_lock_engine(settings: Settings, size: int) -> AsyncEngine:
+    """创建只用于持有会话锁的引擎，容量等于并发运行上限。"""
+
     return create_async_engine(
-        settings.database_url, pool_pre_ping=True, pool_size=10, max_overflow=20
+        settings.database_url, pool_pre_ping=True, pool_size=size, max_overflow=0
     )
 
 

@@ -20,7 +20,7 @@
 
 1. 浏览器 `POST /api/agui`，身份取自服务端写入的 Cookie。
 2. 后端只取 `threadId`、`runId`、最后一条用户消息和 `resume`，其余字段丢弃。
-3. 校验会话归属，用 PostgreSQL 咨询锁保证同一会话只有一个运行。
+3. 校验会话归属，用 PostgreSQL 咨询锁保证同一会话只有一个运行。持锁使用独立连接池，单进程最多同时 10 个运行，超出返回 429。
 4. 内容块先写入 `app.content_blocks`，再以 `CUSTOM`（`name = content_block`）推送。`seq` 是递增序号，`turnId` 是发起该轮的用户消息号，内容块编号在同一会话内唯一。
 5. 对外只放行运行、步骤、内容块和裁剪后的状态快照。不转发 `MESSAGES_SNAPSHOT`，历史以 `GET /api/threads/{thread_id}` 为准。
 6. 前端用 `fromAgUiMessages` 按轮次还原历史，运行结束或中断后刷新侧栏。
@@ -61,3 +61,9 @@
 ## 防造假门禁
 
 `scripts/guard.py` 在 PR 上检查：已有测试被修改或删除，门禁配置或 CI 被改动。命中时 `Guard / guard` 失败。仓库所有者核对后给 PR 加标签 `gate-change-approved` 放行。放行只对当前提交有效，再推送后要去掉标签重新添加。新增测试和首次创建门禁文件不拦截。需要在分支保护里把 `guard` 设为必需检查才能阻止合并。
+
+`guard.yml` 由 `pull_request_target` 触发，工作流和脚本都取自默认分支，只检出基线代码，PR 内容仅作为 git 对象读取。GitHub 默认在公开仓库拦截该事件，需由作者在 Settings → Actions → Policies 新建策略，只针对 `.github/workflows/guard.yml` 允许 `pull_request_target`。
+
+任意目录下新增或改动可能影响测试和检查的配置文件（如 `conftest.py`、`pytest.toml`、`ruff.toml`、ESLint 和 Playwright 配置）也会被拦截。
+
+guard 只覆盖常见改动，是给作者的提醒，无法穷举绕过方式。例如以作者账号运行的 Agent 可以自己加标签，也可以通过改依赖或业务代码影响检查。最终由作者审阅把关。

@@ -3,7 +3,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
-export PATH="/usr/local/bin:$HOME/.local/bin:/exec-daemon:$PATH"
+export PATH="/opt/node24/bin:/usr/local/bin:$HOME/.local/bin:/exec-daemon:$PATH"
 
 if ! sudo docker info >/dev/null 2>&1; then
   sudo dockerd >/tmp/dockerd.log 2>&1 &
@@ -30,5 +30,5 @@ if ! "${TMUX_BIN[@]}" has-session -t backend 2>/dev/null; then
   "${TMUX_BIN[@]}" new-session -d -s backend -c "$ROOT" -- bash -lc "export PATH=/usr/local/bin:\$HOME/.local/bin:\$PATH; export PYTHONPATH=$ROOT/backend; uv run uvicorn app.main:app --host 0.0.0.0 --port 8000"
 fi
 if ! "${TMUX_BIN[@]}" has-session -t frontend 2>/dev/null; then
-  "${TMUX_BIN[@]}" new-session -d -s frontend -c "$ROOT/frontend" -- bash -lc 'export PATH="/exec-daemon:$PATH"; pnpm dev'
+  "${TMUX_BIN[@]}" new-session -d -s frontend -c "$ROOT/frontend" -- bash -lc 'export PATH="/opt/node24/bin:$PATH"; pnpm dev'
 fi

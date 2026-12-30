@@ -1,22 +1,28 @@
 name: Guard
 
 # 单独成一个工作流，加标签时只重跑这一项。
+# 使用 pull_request_target，工作流和脚本都取自默认分支，PR 无法改动它们。
+# 公开仓库需在 Actions 策略里单独为本文件放行 pull_request_target。
 on:
-  pull_request:
+  pull_request_target:
     types: [opened, synchronize, reopened, labeled, unlabeled]
 
 permissions:
   contents: read
-  issues: read
+  actions: read
   pull-requests: read
 
 jobs:
   guard:
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
     steps:
+      # 只检出基线代码。PR 内容只作为 git 对象读取，绝不检出或执行。
       - uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.pull_request.base.sha }}
           fetch-depth: 0
+          persist-credentials: false
       - name: 检查已有测试、门禁配置和 CI 的改动
         env:
           GH_TOKEN: ${{ github.token }}
@@ -28,13 +34,7 @@ jobs:
           LABEL: gate-change-approved
         run: |
           set -euo pipefail
-          # 优先使用基线分支上的脚本，避免 PR 自己放宽判定。
-          script="$RUNNER_TEMP/guard.py"
-          if git cat-file -e "$BASE:scripts/guard.py" 2>/dev/null; then
-            git show "$BASE:scripts/guard.py" > "$script"
-          else
-            cp scripts/guard.py "$script"
-          fi
+          git fetch --no-tags origin "$HEAD"
 
           approved=()
           labels=$(gh api "repos/$REPO/issues/$PR/labels" --jq '.[].name')
@@ -44,12 +44,16 @@ jobs:
             actor=${event%% *}
             labeled_at=${event##* }
             # 放行只对打标签时的提交有效，之后再推送需要重新打标签。
-            pushed_at=$(gh api "repos/$REPO/actions/runs?head_sha=$HEAD&event=pull_request" \
-              --jq '[.workflow_runs[].created_at] | min')
+            pushed_at=$(gh api "repos/$REPO/actions/runs?head_sha=$HEAD&event=pull_request_target" \
+              --jq '[.workflow_runs[].created_at] | min // empty')
+            if [ -z "$pushed_at" ]; then
+              echo "::error::查不到当前提交的运行记录，无法确认放行是否有效。"
+              exit 1
+            fi
             if [ "$actor" = "$OWNER" ] && [[ ! "$labeled_at" < "$pushed_at" ]]; then
               approved=(--approved)
             else
               echo "::warning::标签 $LABEL 无效：需由 $OWNER 在最新提交推送后重新添加。"
             fi
           fi
-          python3 "$script" --base "$BASE" --head "$HEAD" "${approved[@]}"
+          python3 -I scripts/guard.py --base "$BASE" --head "$HEAD" "${approved[@]}"

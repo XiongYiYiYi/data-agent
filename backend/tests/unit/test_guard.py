@@ -101,3 +101,42 @@ def test_changes_need_approval(repo: Path, change: dict[str, str | None]) -> Non
     )
     head = commit(repo, change)
     assert len(guard.find_changes(base, head)) == 1
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "pytest.toml",
+        "backend/.pytest.toml",
+        "backend/tests/.pytest.ini",
+        "backend/tox.ini",
+        "setup.cfg",
+        "conftest.py",
+        "backend/tests/unit/conftest.py",
+        "backend/pyproject.toml",
+        "backend/ruff.toml",
+        "backend/app/.ruff.toml",
+        "backend/pyrightconfig.json",
+        "frontend/src/eslint.config.mjs",
+        "frontend/playwright.config.mts",
+        "中文目录/conftest.py",
+    ],
+)
+def test_new_config_anywhere_needs_approval(repo: Path, path: str) -> None:
+    base = commit(repo, {"scripts/guard.py": ""})
+    head = commit(repo, {path: ""})
+    assert len(guard.find_changes(base, head)) == 1
+
+
+TEST_CLASS = (
+    'class TestA:\n    """说明"""\n\n    value = 1\n\n    def test_a(self):\n        assert 1\n'
+)
+
+
+def test_adding_class_with_docstring_is_allowed(repo: Path) -> None:
+    base = commit(repo, {"scripts/guard.py": "", TEST_FILE: TEST_BODY})
+    head = commit(repo, {TEST_FILE: TEST_BODY + "\n\n" + TEST_CLASS})
+    assert guard.find_changes(base, head) == []
+
+    changed = commit(repo, {TEST_FILE: TEST_BODY + "\n\n" + TEST_CLASS.replace("= 1", "= 2")})
+    assert len(guard.find_changes(head, changed)) == 1

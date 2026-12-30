@@ -2,15 +2,19 @@
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 FRONTEND = ROOT / "frontend"
+NODE_BIN = Path("/opt/node24/bin")
+MIN_NODE_MAJOR = 24
 
 
 def run(command: list[str], *, cwd: Path | None = None, env: dict[str, str] | None = None) -> None:
@@ -75,7 +79,36 @@ def ensure_postgres() -> None:
     raise SystemExit("PostgreSQL 启动后仍无法连接，集成测试不能跳过。")
 
 
+def ensure_node() -> None:
+    # 云端由 .cursor/install.sh 安装的 Node 优先于镜像自带的旧版本。
+    if (NODE_BIN / "node").exists():
+        os.environ["PATH"] = f"{NODE_BIN}{os.pathsep}{os.environ.get('PATH', '')}"
+    if shutil.which("node") is None:
+        raise SystemExit(f"未找到 Node，需要 Node {MIN_NODE_MAJOR} 或更高版本。")
+    version = subprocess.run(
+        ["node", "--version"], check=True, capture_output=True, text=True
+    ).stdout.strip()
+    if int(version.lstrip("v").split(".")[0]) < MIN_NODE_MAJOR:
+        raise SystemExit(f"需要 Node {MIN_NODE_MAJOR} 或更高版本，当前为 {version}。")
+
+
+def run_e2e() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        report = Path(tmp) / "e2e.json"
+        run(
+            ["pnpm", "test:e2e", "--reporter=list,json"],
+            cwd=FRONTEND,
+            env={"PLAYWRIGHT_JSON_OUTPUT_FILE": str(report)},
+        )
+        stats = json.loads(report.read_text(encoding="utf-8"))["stats"]
+    if stats["skipped"]:
+        raise SystemExit(f"端到端测试不允许跳过，共跳过 {stats['skipped']} 个。")
+    if not stats["expected"]:
+        raise SystemExit("没有执行任何端到端测试。")
+
+
 def main() -> None:
+    ensure_node()
     os.chdir(ROOT)
     os.environ["PYTHONPATH"] = str(ROOT / "backend")
     ensure_postgres()
@@ -97,7 +130,7 @@ def main() -> None:
     run(["pnpm", "build"], cwd=FRONTEND)
     # 浏览器已安装时这一步很快返回。
     run(["pnpm", "exec", "playwright", "install", "chromium"], cwd=FRONTEND)
-    run(["pnpm", "test:e2e"], cwd=FRONTEND)
+    run_e2e()
     print("\n全部检查通过。")
 
 
