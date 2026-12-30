@@ -20,6 +20,7 @@ docker compose up -d --wait
 export PYTHONPATH="$ROOT/backend"
 export DATABASE_URL="${DATABASE_URL:-postgresql+psycopg://data_agent:data_agent@127.0.0.1:5432/data_agent}"
 uv run alembic -c backend/alembic.ini upgrade head
+uv run python -m simulator --if-empty
 
 TMUX_BIN=(tmux)
 if [ -f /exec-daemon/tmux.portal.conf ]; then

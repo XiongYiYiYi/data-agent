@@ -1,0 +1,40 @@
+"""把生成的数据写入 PostgreSQL。"""
+
+from datetime import datetime, time
+from typing import Any
+
+import psycopg
+from psycopg import sql
+from psycopg.types.json import Jsonb
+
+from simulator.generate import CN_TZ, COLUMNS, Dataset
+
+
+def is_empty(conn: psycopg.Connection[Any]) -> bool:
+    row = conn.execute("SELECT NOT EXISTS (SELECT 1 FROM biz.regions)").fetchone()
+    return bool(row and row[0])
+
+
+def load(conn: psycopg.Connection[Any], data: Dataset) -> None:
+    """在调用方的事务里清空并重写模拟数据，同时重置业务时钟。"""
+
+    names = [sql.Identifier(*name.split(".")) for name in COLUMNS]
+    conn.execute(sql.SQL("TRUNCATE {}").format(sql.SQL(", ").join(names)))
+    with conn.cursor() as cur:
+        for (name, columns), ident in zip(COLUMNS.items(), names, strict=True):
+            statement = sql.SQL("COPY {} ({}) FROM STDIN").format(
+                ident, sql.SQL(", ").join(map(sql.Identifier, columns))
+            )
+            with cur.copy(statement) as copy:
+                for row in data.tables[name]:
+                    copy.write_row([Jsonb(v) if isinstance(v, dict) else v for v in row])
+    conn.execute(
+        """
+        INSERT INTO app.clock (id, current_date_cn, version, last_advance_key, updated_at)
+        VALUES (1, %s, 1, NULL, %s)
+        ON CONFLICT (id) DO UPDATE SET current_date_cn = EXCLUDED.current_date_cn,
+            version = app.clock.version + 1, last_advance_key = NULL,
+            updated_at = EXCLUDED.updated_at
+        """,
+        (data.today, datetime.combine(data.today, time(), CN_TZ)),
+    )

@@ -10,7 +10,9 @@
 - `modules/identity` 提供两个测试身份；`modules/runtime` 负责会话归属、会话锁和历史存取。其余业务模块只有空目录。
 - `infra` 放具体实现，`core` 放模型、时钟接口和内容块结构。
 
-数据库分四个 schema：`biz`、`app`、`eval`、`checkpoint`。`checkpoint` 里的表由 LangGraph 启动时创建，Alembic 忽略。
+数据库分四个 schema：`biz`、`app`、`eval`、`checkpoint`。`checkpoint` 里的表由 LangGraph 启动时创建，Alembic 忽略。表设计见 `docs/data-model.md`。
+
+`simulator` 独立于后端，负责生成 `biz` 业务数据和 `eval.ground_truth` 真值，并初始化 `app.clock`。说明见 `simulator/README.md`。
 
 ## 前端
 

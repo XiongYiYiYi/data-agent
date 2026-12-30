@@ -1,10 +1,12 @@
 """会话、消息和内容块表。"""
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
 from sqlalchemy import (
     BigInteger,
+    CheckConstraint,
+    Date,
     DateTime,
     ForeignKey,
     ForeignKeyConstraint,
@@ -85,4 +87,17 @@ class InterruptRecord(Base):
     )
     turn_id: Mapped[str] = mapped_column(String(128))
     payload: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class ClockRecord(Base):
+    """统一业务时钟，全表一行。"""
+
+    __tablename__ = "clock"
+    __table_args__ = (CheckConstraint("id = 1", name="ck_clock_single_row"), {"schema": "app"})
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)
+    current_date_cn: Mapped[date] = mapped_column(Date)
+    version: Mapped[int]
+    last_advance_key: Mapped[str | None] = mapped_column(String(128))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
