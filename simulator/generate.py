@@ -42,11 +42,15 @@ CATALOG = [
 BASE_VISITORS = 1500
 BASE_REFUND = 0.05
 BASE_FEEDBACK = 0.01
-ISSUES = [
-    ("damaged", "收到时有破损"),
-    ("mismatch", "与描述不符"),
-    ("malfunction", "使用中出现故障"),
-]
+COMMON_ISSUES = [("damaged", "收到时包装破损"), ("mismatch", "与描述不符")]
+# 各品类特有的质量问题，预埋的质量异常固定使用它。
+DEFECTS = {
+    "家电": ("malfunction", "使用中出现故障"),
+    "数码": ("malfunction", "使用中出现故障"),
+    "服饰": ("defect", "做工粗糙，有开线"),
+    "美妆": ("defect", "使用后皮肤不适"),
+    "食品": ("defect", "口感异常，疑似变质"),
+}
 
 COLUMNS: dict[str, tuple[str, ...]] = {
     "biz.regions": ("region_id", "name"),
@@ -354,12 +358,12 @@ def generate(
                     paid = rng.random() > 0.06
                     gross = [(p, prices[p] * q) for p, q in basket.items()]
                     total = sum(g for _, g in gross)
-                    discount = (
-                        0.85
-                        if in_promo and any(category[p] == promo_category for p in basket)
-                        else rng.choice((1.0, 1.0, 0.95, 0.9))
-                    )
-                    amount = round(total * discount)
+                    # 促销优惠只按活动品类的金额计算。
+                    promo = sum(g for p, g in gross if in_promo and category[p] == promo_category)
+                    if promo:
+                        amount = total - round(promo * 0.15)
+                    else:
+                        amount = round(total * rng.choice((1.0, 1.0, 0.95, 0.9)))
                     order_id = len(t["biz.orders"]) + 1
                     paid_at = _moment(rng, day) if paid else None
                     paid_date = day if paid else None
@@ -407,7 +411,8 @@ def generate(
                                 t["biz.refunds"].append((*head, "pending", None, None, value))
                         if rng.random() < feedback_rate:
                             seen = day + timedelta(days=rng.randint(0, 3))
-                            issue, text = ISSUES[2] if bad else rng.choice(ISSUES)
+                            defect = DEFECTS[category[p]]
+                            issue, text = defect if bad else rng.choice([*COMMON_ISSUES, defect])
                             rating = rng.randint(1, 2)
                             if seen <= end:
                                 t["biz.quality_feedback"].append(
