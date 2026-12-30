@@ -17,6 +17,84 @@
         "title": "AdminLoginBody",
         "type": "object"
       },
+      "Feedback": {
+        "properties": {
+          "comment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment"
+          },
+          "rating": {
+            "anyOf": [
+              {
+                "enum": [
+                  "up",
+                  "down"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rating"
+          },
+          "runId": {
+            "title": "Runid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "runId",
+          "rating",
+          "comment"
+        ],
+        "title": "Feedback",
+        "type": "object"
+      },
+      "FeedbackBody": {
+        "description": "rating 为空表示撤销。",
+        "properties": {
+          "comment": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment"
+          },
+          "rating": {
+            "anyOf": [
+              {
+                "enum": [
+                  "up",
+                  "down"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rating"
+          }
+        },
+        "required": [
+          "rating"
+        ],
+        "title": "FeedbackBody",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -516,6 +594,20 @@
         "title": "RunSummary",
         "type": "object"
       },
+      "StopResponse": {
+        "properties": {
+          "stopped": {
+            "description": "是否向进行中的执行发出了停止请求",
+            "title": "Stopped",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "stopped"
+        ],
+        "title": "StopResponse",
+        "type": "object"
+      },
       "StoredContentBlock": {
         "description": "已存库的内容块，带递增序号和所属轮次。",
         "properties": {
@@ -629,6 +721,22 @@
         "title": "StoredQuery",
         "type": "object"
       },
+      "ThreadActivity": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TurnRun"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "ThreadActivity",
+        "type": "object"
+      },
       "ThreadInterrupt": {
         "description": "会话当前等待恢复的中断及其所属轮次。",
         "properties": {
@@ -677,6 +785,37 @@
           "content"
         ],
         "title": "ThreadMessage",
+        "type": "object"
+      },
+      "ThreadPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ThreadSummary"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "pageSize": {
+            "title": "Pagesize",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ],
+        "title": "ThreadPage",
         "type": "object"
       },
       "ThreadRun": {
@@ -783,6 +922,137 @@
           "lastRun"
         ],
         "title": "ThreadSnapshot",
+        "type": "object"
+      },
+      "ThreadSummary": {
+        "properties": {
+          "threadId": {
+            "title": "Threadid",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "title": "Updatedat",
+            "type": "string"
+          }
+        },
+        "required": [
+          "threadId",
+          "title",
+          "updatedAt"
+        ],
+        "title": "ThreadSummary",
+        "type": "object"
+      },
+      "TurnRun": {
+        "description": "一轮里的一次执行。澄清前后是同一轮的两次执行。",
+        "properties": {
+          "durationMs": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Durationms"
+          },
+          "rating": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rating"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "runId": {
+            "title": "Runid",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "running",
+              "succeeded",
+              "interrupted",
+              "rejected",
+              "forbidden",
+              "invalid",
+              "failed",
+              "cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/TurnStep"
+            },
+            "title": "Steps",
+            "type": "array"
+          },
+          "turnId": {
+            "title": "Turnid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "runId",
+          "turnId",
+          "status",
+          "reason",
+          "durationMs",
+          "steps",
+          "rating"
+        ],
+        "title": "TurnRun",
+        "type": "object"
+      },
+      "TurnStep": {
+        "properties": {
+          "durationMs": {
+            "title": "Durationms",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "invalid",
+              "forbidden",
+              "error"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "status",
+          "durationMs"
+        ],
+        "title": "TurnStep",
         "type": "object"
       },
       "ValidationError": {
@@ -1201,6 +1471,113 @@
         "summary": "Get Run"
       }
     },
+    "/api/runs/{run_id}/feedback": {
+      "put": {
+        "description": "评价本人的一次回答，rating 为空时撤销。",
+        "operationId": "save_feedback_api_runs__run_id__feedback_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_.:-]+$",
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FeedbackBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Feedback"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save Feedback"
+      }
+    },
+    "/api/threads": {
+      "get": {
+        "description": "本人的问答会话，最近使用的在前。",
+        "operationId": "list_threads_api_threads_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 10000,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThreadPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Threads"
+      }
+    },
     "/api/threads/{thread_id}": {
       "get": {
         "operationId": "get_thread_api_threads__thread_id__get",
@@ -1240,6 +1617,90 @@
           }
         },
         "summary": "Get Thread"
+      }
+    },
+    "/api/threads/{thread_id}/stop": {
+      "post": {
+        "description": "终止会话里正在进行的问答，等它收尾后返回。",
+        "operationId": "stop_thread_api_threads__thread_id__stop_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "thread_id",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_.:-]+$",
+              "title": "Thread Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StopResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Stop Thread"
+      }
+    },
+    "/api/threads/{thread_id}/turns": {
+      "get": {
+        "description": "会话里每次执行的状态、步骤和评价。",
+        "operationId": "get_turns_api_threads__thread_id__turns_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "thread_id",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_.:-]+$",
+              "title": "Thread Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThreadActivity"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Turns"
       }
     }
   }

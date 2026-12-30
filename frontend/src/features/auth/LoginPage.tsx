@@ -1,13 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChartNoAxesCombined, Lock, UserRound } from "lucide-react";
 import { useState } from "react";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
 
 import { fetchIdentities, fetchMe, LoginError, loginAdmin, logout, selectIdentity } from "../../api/client";
 import type { IdentityResponse } from "../../api/generated";
 
 export function LoginPage() {
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const [password, setPassword] = useState("");
   const accounts = useQuery({ queryKey: ["identities"], queryFn: fetchIdentities });
   const me = useQuery({ queryKey: ["me"], queryFn: fetchMe, retry: false });
@@ -19,6 +20,7 @@ export function LoginPage() {
       queryClient.removeQueries({ predicate: (q) => !["me", "identities"].includes(String(q.queryKey[0])) });
       queryClient.setQueryData(["me"], identity);
       setPassword("");
+      if (identity) void navigate("/ask");
     },
   });
 
@@ -48,8 +50,11 @@ export function LoginPage() {
               已登录：<span className="font-medium">{current.displayName}</span>
             </p>
             <p className="text-zinc-600">数据范围：{current.scopeLabel}</p>
-            <div className="flex gap-2">
-              <Link to="/" className="rounded-lg bg-blue-600 px-3 py-1.5 text-white">
+            <div className="flex flex-wrap gap-2">
+              <Link to="/ask" className="rounded-lg bg-blue-600 px-3 py-1.5 text-white">
+                进入工作台
+              </Link>
+              <Link to="/" className="rounded-lg border border-zinc-300 bg-white px-3 py-1.5">
                 进入验证页
               </Link>
               <button

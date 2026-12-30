@@ -28,7 +28,8 @@ from app.infra.db import (
     ensure_restricted,
     role_url,
 )
-from app.infra.model import FakeChatModel, FakeModelClient, OpenAIChatModel, build_chat_model
+from app.infra.demo_model import DemoChatModel
+from app.infra.model import FakeModelClient, OpenAIChatModel, build_chat_model
 from app.infra.settings import Settings
 from app.infra.version import code_version
 from app.modules.identity.service import AuthService
@@ -69,7 +70,7 @@ def create_application(
         if settings.model_provider == "openai":
             chat_model = owned = build_chat_model(settings)
         else:
-            chat_model = FakeChatModel()
+            chat_model = DemoChatModel()
     ask_agent = AskAgent(
         chat_model,
         queries,

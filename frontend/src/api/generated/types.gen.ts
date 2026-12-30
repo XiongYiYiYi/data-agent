@@ -17,6 +17,40 @@ export type AdminLoginBody = {
 };
 
 /**
+ * Feedback
+ */
+export type Feedback = {
+    /**
+     * Comment
+     */
+    comment: string | null;
+    /**
+     * Rating
+     */
+    rating: 'up' | 'down' | null;
+    /**
+     * Runid
+     */
+    runId: string;
+};
+
+/**
+ * FeedbackBody
+ *
+ * rating 为空表示撤销。
+ */
+export type FeedbackBody = {
+    /**
+     * Comment
+     */
+    comment?: string | null;
+    /**
+     * Rating
+     */
+    rating: 'up' | 'down' | null;
+};
+
+/**
  * HTTPValidationError
  */
 export type HttpValidationError = {
@@ -323,6 +357,18 @@ export type RunSummary = {
 };
 
 /**
+ * StopResponse
+ */
+export type StopResponse = {
+    /**
+     * Stopped
+     *
+     * 是否向进行中的执行发出了停止请求
+     */
+    stopped: boolean;
+};
+
+/**
  * StoredContentBlock
  *
  * 已存库的内容块，带递增序号和所属轮次。
@@ -409,6 +455,16 @@ export type StoredQuery = {
 };
 
 /**
+ * ThreadActivity
+ */
+export type ThreadActivity = {
+    /**
+     * Items
+     */
+    items: Array<TurnRun>;
+};
+
+/**
  * ThreadInterrupt
  *
  * 会话当前等待恢复的中断及其所属轮次。
@@ -442,6 +498,28 @@ export type ThreadMessage = {
      * Role
      */
     role: 'user' | 'assistant';
+};
+
+/**
+ * ThreadPage
+ */
+export type ThreadPage = {
+    /**
+     * Items
+     */
+    items: Array<ThreadSummary>;
+    /**
+     * Page
+     */
+    page: number;
+    /**
+     * Pagesize
+     */
+    pageSize: number;
+    /**
+     * Total
+     */
+    total: number;
 };
 
 /**
@@ -496,6 +574,78 @@ export type ThreadSnapshot = {
      * Threadid
      */
     threadId: string;
+};
+
+/**
+ * ThreadSummary
+ */
+export type ThreadSummary = {
+    /**
+     * Threadid
+     */
+    threadId: string;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Updatedat
+     */
+    updatedAt: string;
+};
+
+/**
+ * TurnRun
+ *
+ * 一轮里的一次执行。澄清前后是同一轮的两次执行。
+ */
+export type TurnRun = {
+    /**
+     * Durationms
+     */
+    durationMs: number | null;
+    /**
+     * Rating
+     */
+    rating: string | null;
+    /**
+     * Reason
+     */
+    reason: string | null;
+    /**
+     * Runid
+     */
+    runId: string;
+    /**
+     * Status
+     */
+    status: 'running' | 'succeeded' | 'interrupted' | 'rejected' | 'forbidden' | 'invalid' | 'failed' | 'cancelled';
+    /**
+     * Steps
+     */
+    steps: Array<TurnStep>;
+    /**
+     * Turnid
+     */
+    turnId: string;
+};
+
+/**
+ * TurnStep
+ */
+export type TurnStep = {
+    /**
+     * Durationms
+     */
+    durationMs: number;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Status
+     */
+    status: 'ok' | 'invalid' | 'forbidden' | 'error';
 };
 
 /**
@@ -774,6 +924,70 @@ export type GetRunApiRunsRunIdGetResponses = {
 
 export type GetRunApiRunsRunIdGetResponse = GetRunApiRunsRunIdGetResponses[keyof GetRunApiRunsRunIdGetResponses];
 
+export type SaveFeedbackApiRunsRunIdFeedbackPutData = {
+    body: FeedbackBody;
+    path: {
+        /**
+         * Run Id
+         */
+        run_id: string;
+    };
+    query?: never;
+    url: '/api/runs/{run_id}/feedback';
+};
+
+export type SaveFeedbackApiRunsRunIdFeedbackPutErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type SaveFeedbackApiRunsRunIdFeedbackPutError = SaveFeedbackApiRunsRunIdFeedbackPutErrors[keyof SaveFeedbackApiRunsRunIdFeedbackPutErrors];
+
+export type SaveFeedbackApiRunsRunIdFeedbackPutResponses = {
+    /**
+     * Successful Response
+     */
+    200: Feedback;
+};
+
+export type SaveFeedbackApiRunsRunIdFeedbackPutResponse = SaveFeedbackApiRunsRunIdFeedbackPutResponses[keyof SaveFeedbackApiRunsRunIdFeedbackPutResponses];
+
+export type ListThreadsApiThreadsGetData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Page
+         */
+        page?: number;
+        /**
+         * Page Size
+         */
+        page_size?: number;
+    };
+    url: '/api/threads';
+};
+
+export type ListThreadsApiThreadsGetErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ListThreadsApiThreadsGetError = ListThreadsApiThreadsGetErrors[keyof ListThreadsApiThreadsGetErrors];
+
+export type ListThreadsApiThreadsGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: ThreadPage;
+};
+
+export type ListThreadsApiThreadsGetResponse = ListThreadsApiThreadsGetResponses[keyof ListThreadsApiThreadsGetResponses];
+
 export type GetThreadApiThreadsThreadIdGetData = {
     body?: never;
     path: {
@@ -803,3 +1017,63 @@ export type GetThreadApiThreadsThreadIdGetResponses = {
 };
 
 export type GetThreadApiThreadsThreadIdGetResponse = GetThreadApiThreadsThreadIdGetResponses[keyof GetThreadApiThreadsThreadIdGetResponses];
+
+export type StopThreadApiThreadsThreadIdStopPostData = {
+    body?: never;
+    path: {
+        /**
+         * Thread Id
+         */
+        thread_id: string;
+    };
+    query?: never;
+    url: '/api/threads/{thread_id}/stop';
+};
+
+export type StopThreadApiThreadsThreadIdStopPostErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type StopThreadApiThreadsThreadIdStopPostError = StopThreadApiThreadsThreadIdStopPostErrors[keyof StopThreadApiThreadsThreadIdStopPostErrors];
+
+export type StopThreadApiThreadsThreadIdStopPostResponses = {
+    /**
+     * Successful Response
+     */
+    200: StopResponse;
+};
+
+export type StopThreadApiThreadsThreadIdStopPostResponse = StopThreadApiThreadsThreadIdStopPostResponses[keyof StopThreadApiThreadsThreadIdStopPostResponses];
+
+export type GetTurnsApiThreadsThreadIdTurnsGetData = {
+    body?: never;
+    path: {
+        /**
+         * Thread Id
+         */
+        thread_id: string;
+    };
+    query?: never;
+    url: '/api/threads/{thread_id}/turns';
+};
+
+export type GetTurnsApiThreadsThreadIdTurnsGetErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetTurnsApiThreadsThreadIdTurnsGetError = GetTurnsApiThreadsThreadIdTurnsGetErrors[keyof GetTurnsApiThreadsThreadIdTurnsGetErrors];
+
+export type GetTurnsApiThreadsThreadIdTurnsGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: ThreadActivity;
+};
+
+export type GetTurnsApiThreadsThreadIdTurnsGetResponse = GetTurnsApiThreadsThreadIdTurnsGetResponses[keyof GetTurnsApiThreadsThreadIdTurnsGetResponses];

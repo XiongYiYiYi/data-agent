@@ -222,3 +222,28 @@ class QueryResultRecord(Base):
     data_as_of: Mapped[date] = mapped_column(Date)
     semantic_version: Mapped[str] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+FEEDBACK_RATINGS = ("up", "down")
+
+
+class FeedbackRecord(Base):
+    """对一次执行的赞踩。与执行记录共用元数据，才能用复合外键继承范围。"""
+
+    __tablename__ = "feedback"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["run_id", "scope"],
+            ["app.runs.run_id", "app.runs.scope"],
+            name="fk_feedback_run",
+        ),
+        CheckConstraint(_one_of("rating", FEEDBACK_RATINGS), name="ck_feedback_rating"),
+        {"schema": "app"},
+    )
+
+    run_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    user_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    scope: Mapped[str] = mapped_column(String(32))
+    rating: Mapped[str] = mapped_column(String(8))
+    comment: Mapped[str | None] = mapped_column(Text)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
