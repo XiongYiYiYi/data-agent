@@ -76,6 +76,10 @@
 - `PUT /api/runs/{run_id}/feedback`：`{"rating": "up" | "down" | null, "comment": "可选"}`，`null` 表示撤销。只有本人可评价 `succeeded` 或 `invalid` 的执行，存在 `app.feedback`。
 - `table` 块的 `extra.chart` 为 `{type, title, x, series, compare}` 或空，`conclusion` 块的 `extra.suggestions` 是追问建议，都由 `modules/report/present.py` 生成。
 
+## 指标字典
+
+`GET /api/metrics` 由 `modules/semantic/dictionary.py` 从语义层定义生成，返回口径版本、指标（定义、单位、公式、同义词、可拆维度）和维度说明。公式和可拆维度取自 `Catalog.formula` 与 `Catalog.allowed_dimensions`。所有已登录账号看到相同内容，不查业务数据，不返回 SQL 片段。区域账号的查询限制仍由查询时的范围检查执行。
+
 ## 登录与权限
 
 - 登录页在 `/login`，登录成功后进入 `/ask`。`POST /api/auth/demo` 一键登录演示账号，`POST /api/auth/admin` 用密码登录管理员，`POST /api/auth/logout` 退出。`/api/test-identity` 是演示登录的兼容路径。
@@ -101,6 +105,8 @@
 `src/App.tsx` 挂载路由和查询缓存，`src/features/verify` 是验证页，`src/api` 是接口调用和由 OpenAPI 生成的类型。依赖方向为入口 → 功能模块 → 接口层。`src/features/prototype` 是挂在 `/prototype` 的问数原型，只用前端假数据，按路由懒加载。
 
 `src/features/workbench` 是工作台，路由为 `/ask/:threadId?`，页面和图表都懒加载。它沿用 AG-UI 协议，但不使用 assistant-ui 运行时：事件流只提供步骤进度，内容一律取自服务端。每次运行结束后，无论成败都重新读取会话；会话在运行而本页没有事件流时每秒轮询一次。失败原因取自执行记录，所以刷新前后一致。
+
+`src/features/metrics` 是指标字典，路由为 `/metrics`。它与工作台共用顶部导航，由 `src/App.tsx` 组合，功能模块之间不互相导入。查看字典时工作台保持挂载，返回后仍是原来的会话。
 
 ## 一次运行
 

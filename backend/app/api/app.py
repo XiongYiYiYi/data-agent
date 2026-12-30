@@ -39,6 +39,8 @@ from app.modules.runtime.runlog import (
     StoredQuery,
 )
 from app.modules.runtime.service import ThreadAccessError, ThreadSnapshot
+from app.modules.semantic.catalog import load_catalog, semantic_version
+from app.modules.semantic.dictionary import Dictionary, build_dictionary
 
 MAX_BODY_BYTES = 256 * 1024
 IdPath = Annotated[str, Path(max_length=MAX_ID_LENGTH, pattern=ID_PATTERN)]
@@ -202,6 +204,13 @@ def create_app(
     @app.get("/api/me")
     async def me(request: Request) -> IdentityResponse:
         return _identity_response(await current_identity(request))
+
+    @app.get("/api/metrics")
+    async def get_metrics(request: Request) -> Dictionary:
+        """指标字典。口径对所有已登录账号相同。"""
+
+        await current_identity(request)
+        return build_dictionary(load_catalog(), semantic_version())
 
     @app.get("/api/threads")
     async def list_threads(

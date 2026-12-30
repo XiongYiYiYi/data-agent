@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BookOpen, ChartNoAxesCombined, Check, ChevronDown, History, LogOut, MessageSquare, UserRound } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import { Link, Navigate, NavLink, useNavigate, useParams } from "react-router";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Link, Navigate, NavLink, useMatch, useNavigate, useParams } from "react-router";
 
 import { fetchIdentities, fetchMe, logout, selectIdentity } from "../../api/client";
 import type { IdentityResponse } from "../../api/generated";
@@ -10,7 +10,7 @@ import { Workbench } from "./Workbench";
 /** 顶部导航。to 为空的是给后续页面预留的位置。 */
 const NAV = [
   { to: "/ask", label: "工作台", icon: MessageSquare },
-  { to: null, label: "指标字典", icon: BookOpen },
+  { to: "/metrics", label: "指标字典", icon: BookOpen },
   { to: null, label: "执行记录", icon: History },
 ];
 const navItem = "flex items-center gap-1.5 rounded-md px-1.5 py-1.5 text-sm whitespace-nowrap sm:px-3";
@@ -83,11 +83,16 @@ function AccountMenu({ identity, onLeave }: { identity: IdentityResponse; onLeav
   );
 }
 
-export default function WorkbenchApp() {
+export default function WorkbenchApp({ renderMetrics }: { renderMetrics: (regionOnly: boolean) => ReactNode }) {
   const me = useQuery({ queryKey: ["me"], queryFn: fetchMe, retry: false });
   const { threadId } = useParams();
   const [left, setLeft] = useState<string | null>(null);
+  const onMetrics = useMatch("/metrics") !== null;
+  // 去看指标字典时保留工作台，回来还是原来的会话。
+  const [kept, setKept] = useState<string | null>(null);
+  if (!onMetrics && kept !== (threadId ?? null)) setKept(threadId ?? null);
   if (left && left !== threadId) setLeft(null);
+  const current = (onMetrics ? kept : threadId) ?? null;
   if (me.isPending) return <p className="p-10 text-center text-sm text-zinc-400">正在加载…</p>;
   if (me.isError && me.data === undefined) {
     return (
@@ -108,7 +113,11 @@ export default function WorkbenchApp() {
         <nav aria-label="主导航" className="flex shrink-0 sm:gap-1">
           {NAV.map(({ to, label, icon: Icon }) =>
             to ? (
-              <NavLink key={label} to={to} className={`${navItem} bg-zinc-100 font-medium`}>
+              <NavLink
+                key={label}
+                to={to === "/ask" && onMetrics && kept ? `/ask/${encodeURIComponent(kept)}` : to}
+                className={({ isActive }) => `${navItem} ${isActive ? "bg-zinc-100 font-medium" : "text-zinc-500 hover:text-zinc-900"}`}
+              >
                 <Icon size={15} className="hidden sm:block" aria-hidden />{label}
               </NavLink>
             ) : (
@@ -118,11 +127,18 @@ export default function WorkbenchApp() {
             ),
           )}
         </nav>
-        <AccountMenu identity={me.data} onLeave={() => setLeft(threadId ?? null)} />
+        <AccountMenu
+          identity={me.data}
+          onLeave={() => {
+            setLeft(threadId ?? null);
+            setKept(null);
+          }}
+        />
       </header>
-      <div className="min-h-0 flex-1">
-        <Workbench key={me.data.id} identity={me.data} threadId={threadId && threadId !== left ? threadId : null} />
+      <div className={onMetrics ? "hidden" : "min-h-0 flex-1"}>
+        <Workbench key={me.data.id} identity={me.data} threadId={current !== left ? current : null} hidden={onMetrics} />
       </div>
+      {onMetrics && <div className="min-h-0 flex-1 overflow-y-auto">{renderMetrics(me.data.scope !== "all")}</div>}
     </div>
   );
 }

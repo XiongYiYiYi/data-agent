@@ -17,6 +17,58 @@
         "title": "AdminLoginBody",
         "type": "object"
       },
+      "Dictionary": {
+        "properties": {
+          "dimensions": {
+            "items": {
+              "$ref": "#/components/schemas/DimensionEntry"
+            },
+            "title": "Dimensions",
+            "type": "array"
+          },
+          "metrics": {
+            "items": {
+              "$ref": "#/components/schemas/MetricEntry"
+            },
+            "title": "Metrics",
+            "type": "array"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "metrics",
+          "dimensions"
+        ],
+        "title": "Dictionary",
+        "type": "object"
+      },
+      "DimensionEntry": {
+        "properties": {
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "description"
+        ],
+        "title": "DimensionEntry",
+        "type": "object"
+      },
       "Feedback": {
         "properties": {
           "comment": {
@@ -186,6 +238,66 @@
           "scopeLabel"
         ],
         "title": "IdentityResponse",
+        "type": "object"
+      },
+      "MetricEntry": {
+        "properties": {
+          "aliases": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Aliases",
+            "type": "array"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "dimensions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Dimensions",
+            "type": "array"
+          },
+          "formula": {
+            "title": "Formula",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "unit": {
+            "enum": [
+              "money",
+              "count",
+              "ratio",
+              "multiple"
+            ],
+            "title": "Unit",
+            "type": "string"
+          },
+          "unitLabel": {
+            "title": "Unitlabel",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "description",
+          "unit",
+          "unitLabel",
+          "formula",
+          "aliases",
+          "dimensions"
+        ],
+        "title": "MetricEntry",
         "type": "object"
       },
       "PendingInterrupt": {
@@ -1271,6 +1383,25 @@
           }
         },
         "summary": "Me"
+      }
+    },
+    "/api/metrics": {
+      "get": {
+        "description": "指标字典。口径对所有已登录账号相同。",
+        "operationId": "get_metrics_api_metrics_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Dictionary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Metrics"
       }
     },
     "/api/query-results/{query_id}": {

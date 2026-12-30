@@ -17,6 +17,42 @@ export type AdminLoginBody = {
 };
 
 /**
+ * Dictionary
+ */
+export type Dictionary = {
+    /**
+     * Dimensions
+     */
+    dimensions: Array<DimensionEntry>;
+    /**
+     * Metrics
+     */
+    metrics: Array<MetricEntry>;
+    /**
+     * Version
+     */
+    version: string;
+};
+
+/**
+ * DimensionEntry
+ */
+export type DimensionEntry = {
+    /**
+     * Description
+     */
+    description: string;
+    /**
+     * Key
+     */
+    key: string;
+    /**
+     * Name
+     */
+    name: string;
+};
+
+/**
  * Feedback
  */
 export type Feedback = {
@@ -118,6 +154,44 @@ export type IdentityResponse = {
      * Scopelabel
      */
     scopeLabel: string;
+};
+
+/**
+ * MetricEntry
+ */
+export type MetricEntry = {
+    /**
+     * Aliases
+     */
+    aliases: Array<string>;
+    /**
+     * Description
+     */
+    description: string;
+    /**
+     * Dimensions
+     */
+    dimensions: Array<string>;
+    /**
+     * Formula
+     */
+    formula: string;
+    /**
+     * Key
+     */
+    key: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Unit
+     */
+    unit: 'money' | 'count' | 'ratio' | 'multiple';
+    /**
+     * Unitlabel
+     */
+    unitLabel: string;
 };
 
 /**
@@ -817,6 +891,22 @@ export type MeApiMeGetResponses = {
 };
 
 export type MeApiMeGetResponse = MeApiMeGetResponses[keyof MeApiMeGetResponses];
+
+export type GetMetricsApiMetricsGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/metrics';
+};
+
+export type GetMetricsApiMetricsGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: Dictionary;
+};
+
+export type GetMetricsApiMetricsGetResponse = GetMetricsApiMetricsGetResponses[keyof GetMetricsApiMetricsGetResponses];
 
 export type GetQueryResultApiQueryResultsQueryIdGetData = {
     body?: never;

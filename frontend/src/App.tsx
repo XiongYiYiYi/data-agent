@@ -6,6 +6,7 @@ import { LoginPage } from "./features/auth/LoginPage";
 import { VerifyPage } from "./features/verify/VerifyPage";
 
 const WorkbenchApp = lazy(() => import("./features/workbench/WorkbenchApp"));
+const MetricsPage = lazy(() => import("./features/metrics/MetricsPage"));
 const PrototypeApp = lazy(() => import("./features/prototype/PrototypeApp"));
 
 const queryClient = new QueryClient();
@@ -17,13 +18,21 @@ export default function App() {
         <Routes>
           <Route path="/" element={<VerifyPage />} />
           <Route
-            path="/ask/:threadId?"
             element={
               <Suspense fallback={null}>
-                <WorkbenchApp />
+                <WorkbenchApp
+                  renderMetrics={(regionOnly) => (
+                    <Suspense fallback={null}>
+                      <MetricsPage regionOnly={regionOnly} />
+                    </Suspense>
+                  )}
+                />
               </Suspense>
             }
-          />
+          >
+            <Route path="/ask/:threadId?" />
+            <Route path="/metrics" />
+          </Route>
           <Route path="/login" element={<LoginPage />} />
           <Route
             path="/prototype/*"

@@ -60,7 +60,7 @@ function SessionList({ userId, activeId, onOpen }: { userId: string; activeId: s
   );
 }
 
-export function Workbench({ identity, threadId }: { identity: IdentityResponse; threadId: string | null }) {
+export function Workbench({ identity, threadId, hidden = false }: { identity: IdentityResponse; threadId: string | null; hidden?: boolean }) {
   const navigate = useNavigate();
   const chat = useConversation(identity.id, threadId);
   const { turns } = chat;
@@ -80,12 +80,16 @@ export function Workbench({ identity, threadId }: { identity: IdentityResponse; 
   const last = turns.at(-1);
   const examples = starters(identity.scope);
 
+  const scrolled = useRef<string | null>(null);
   useEffect(() => {
-    // 让最新一轮从顶部开始显示。
+    // 让最新一轮从顶部开始显示。隐藏期间无法滚动，留到重新显示时再定位。
+    const mark = JSON.stringify([threadId, turns.length, last?.kind]);
+    if (hidden || scrolled.current === mark) return;
+    scrolled.current = mark;
     const box = scroller.current;
     const node = box?.querySelector<HTMLElement>("[data-testid=turn]:last-of-type");
     if (box && node) box.scrollTop = node.offsetTop - 24;
-  }, [threadId, turns.length, last?.kind]);
+  }, [hidden, threadId, turns.length, last?.kind]);
 
   function open(id: string | null) {
     setDrawer(null);

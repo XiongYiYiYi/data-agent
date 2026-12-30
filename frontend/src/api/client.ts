@@ -1,5 +1,6 @@
 import type {
   AdminLoginBody,
+  Dictionary,
   IdentityBody,
   IdentityListResponse,
   IdentityResponse,
@@ -64,4 +65,11 @@ export async function logout(): Promise<void> {
   if (!response.ok) {
     throw new Error(`请求失败：${response.status}`);
   }
+}
+
+/** 读取指标字典。登录失效时返回 null。 */
+export async function fetchDictionary(): Promise<Dictionary | null> {
+  const response = await fetch("/api/metrics");
+  if (response.status === 401) return null;
+  return parseJson<Dictionary>(response);
 }
