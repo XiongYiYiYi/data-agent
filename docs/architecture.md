@@ -125,6 +125,13 @@
 - 巡检结果包含检查对象数、事件数、触发项数和被跳过的对象。`cause` 在接入归因前为空。
 - 模拟器重新灌数时清空 `app.anomalies` 和 `app.tasks`。
 
+## 拆解
+
+- `modules/analysis/decompose.py` 是纯计算：GMV 用 LMDI 加法分解，比率用中点权重法。比率的主维度排在维度列表首位。
+- `modules/analysis/attribution.py` 中，`parse_request` 把查询描述形式的条件转成归因请求；`open_dataset` 校验筛选值并按区域确定基期；`analyze` 取数并给出拆解或数据不足的说明。
+- `Dataset` 按（区域，维度）缓存两期合计。基期里权重相同的连续日期合并成一次聚合查询，段数过多时改为按天分段取数，再在内存里加权。基期相同的区域共用查询。
+- `Source` 绑定查询身份，可替换执行函数，供编排层记录查询。
+
 ## 前端
 
 `src/App.tsx` 挂载路由和查询缓存，`src/features/verify` 是验证页，`src/api` 是接口调用和由 OpenAPI 生成的类型。依赖方向为入口 → 功能模块 → 接口层。`src/features/prototype` 是挂在 `/prototype` 的问数原型，只用前端假数据，按路由懒加载。`src/features/prototype/attribution` 是挂在 `/prototype/attribution` 的归因原型。
