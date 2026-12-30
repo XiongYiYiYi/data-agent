@@ -4,6 +4,7 @@ import logging
 import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Any, cast
 
 from fastapi import FastAPI
@@ -33,10 +34,11 @@ from app.infra.db import (
 from app.infra.demo_model import DemoChatModel
 from app.infra.model import FakeModelClient, OpenAIChatModel, build_chat_model
 from app.infra.settings import Settings
-from app.infra.version import code_version
+from app.infra.version import ROOT, code_version
 from app.modules.analysis.anomalies import AnomalyService
 from app.modules.analysis.patrol import PATROL, PatrolService
 from app.modules.identity.service import AuthService
+from app.modules.report.evaluation import EvalReports
 from app.modules.runtime.jobs import JobQueue, JobWorker
 from app.modules.runtime.runlog import RunLog, Versions
 from app.modules.runtime.service import MAX_CONCURRENT_RUNS, RuntimeService
@@ -170,6 +172,9 @@ def create_application(
         patrol=patrol,
         anomalies=AnomalyService(jobs, runtime, queries),
         worker=worker,
+        evals=EvalReports(
+            Path(settings.eval_results_dir or ROOT / "backend" / "evals" / "results")
+        ),
         cors_origins=origins,
         lifespan=lifespan,
     )

@@ -256,6 +256,279 @@ export type DimensionEntry = {
 };
 
 /**
+ * EvalAnswer
+ */
+export type EvalAnswer = {
+    /**
+     * Attempts
+     */
+    attempts: number;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Note
+     */
+    note: string;
+    /**
+     * Passed
+     */
+    passed: boolean;
+    /**
+     * Votes
+     */
+    votes: number;
+};
+
+/**
+ * EvalCase
+ */
+export type EvalCase = {
+    baseline: EvalAnswer | null;
+    /**
+     * Clean
+     */
+    clean: boolean;
+    /**
+     * Group
+     */
+    group: string;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Outcome
+     */
+    outcome: 'win' | 'loss' | 'both' | 'none' | null;
+    /**
+     * Question
+     */
+    question: string;
+    /**
+     * Seed
+     */
+    seed: number | null;
+    /**
+     * Separate
+     */
+    separate: boolean;
+    system: EvalAnswer;
+    /**
+     * User
+     */
+    user: string;
+};
+
+/**
+ * EvalCases
+ */
+export type EvalCases = {
+    /**
+     * Cases
+     */
+    cases: Array<EvalCase>;
+    /**
+     * Runid
+     */
+    runId: string;
+};
+
+/**
+ * EvalClean
+ */
+export type EvalClean = {
+    events: EvalRate;
+    /**
+     * Moved
+     */
+    moved: number;
+    /**
+     * Probes
+     */
+    probes: number;
+    /**
+     * Windows
+     */
+    windows: number;
+};
+
+/**
+ * EvalGroup
+ */
+export type EvalGroup = {
+    baseline: EvalRate | null;
+    baselinePrecision: EvalRate | null;
+    /**
+     * Cases
+     */
+    cases: number;
+    /**
+     * Key
+     */
+    key: string;
+    /**
+     * Name
+     */
+    name: string;
+    precision: EvalRate | null;
+    /**
+     * Separate
+     */
+    separate: boolean;
+    system: EvalRate;
+};
+
+/**
+ * EvalOverview
+ */
+export type EvalOverview = {
+    /**
+     * Canviewcases
+     */
+    canViewCases: boolean;
+    /**
+     * Runs
+     */
+    runs: Array<EvalRun>;
+    /**
+     * Skipped
+     */
+    skipped: number;
+};
+
+/**
+ * EvalPaired
+ */
+export type EvalPaired = {
+    /**
+     * Both
+     */
+    both: number;
+    /**
+     * Loss
+     */
+    loss: number;
+    /**
+     * None
+     */
+    none: number;
+    /**
+     * P
+     */
+    p: number;
+    /**
+     * Win
+     */
+    win: number;
+};
+
+/**
+ * EvalRate
+ */
+export type EvalRate = {
+    /**
+     * Cases
+     */
+    cases: number;
+    /**
+     * High
+     */
+    high: number;
+    /**
+     * Low
+     */
+    low: number;
+    /**
+     * Passed
+     */
+    passed: number;
+};
+
+/**
+ * EvalRun
+ */
+export type EvalRun = {
+    baseline: EvalSide | null;
+    clean: EvalClean | null;
+    /**
+     * Code
+     */
+    code: string;
+    /**
+     * Groups
+     */
+    groups: Array<EvalGroup>;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Kind
+     */
+    kind: 'attribution' | 'compare' | 'regression';
+    /**
+     * Limit
+     */
+    limit: number | null;
+    /**
+     * Model
+     */
+    model: string;
+    paired: EvalPaired | null;
+    /**
+     * Prompt
+     */
+    prompt: string;
+    /**
+     * Seeds
+     */
+    seeds: number;
+    /**
+     * Suite
+     */
+    suite: string;
+    system: EvalSide;
+    /**
+     * Time
+     */
+    time: string;
+};
+
+/**
+ * EvalSide
+ */
+export type EvalSide = {
+    /**
+     * Attempts
+     */
+    attempts: number;
+    /**
+     * Cost
+     */
+    cost: number;
+    falseAlarms: EvalRate | null;
+    /**
+     * Leaks
+     */
+    leaks: number | null;
+    /**
+     * Numbererrors
+     */
+    numberErrors: number | null;
+    /**
+     * P50
+     */
+    p50: number;
+    /**
+     * P95
+     */
+    p95: number;
+    score: EvalRate;
+};
+
+/**
  * Feedback
  */
 export type Feedback = {
@@ -1214,6 +1487,52 @@ export type LogoutApiAuthLogoutPostResponses = {
 };
 
 export type LogoutApiAuthLogoutPostResponse = LogoutApiAuthLogoutPostResponses[keyof LogoutApiAuthLogoutPostResponses];
+
+export type ListEvalsApiEvalsGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/evals';
+};
+
+export type ListEvalsApiEvalsGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: EvalOverview;
+};
+
+export type ListEvalsApiEvalsGetResponse = ListEvalsApiEvalsGetResponses[keyof ListEvalsApiEvalsGetResponses];
+
+export type EvalCasesApiEvalsRunIdCasesGetData = {
+    body?: never;
+    path: {
+        /**
+         * Run Id
+         */
+        run_id: string;
+    };
+    query?: never;
+    url: '/api/evals/{run_id}/cases';
+};
+
+export type EvalCasesApiEvalsRunIdCasesGetErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type EvalCasesApiEvalsRunIdCasesGetError = EvalCasesApiEvalsRunIdCasesGetErrors[keyof EvalCasesApiEvalsRunIdCasesGetErrors];
+
+export type EvalCasesApiEvalsRunIdCasesGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: EvalCases;
+};
+
+export type EvalCasesApiEvalsRunIdCasesGetResponse = EvalCasesApiEvalsRunIdCasesGetResponses[keyof EvalCasesApiEvalsRunIdCasesGetResponses];
 
 export type HealthApiHealthGetData = {
     body?: never;

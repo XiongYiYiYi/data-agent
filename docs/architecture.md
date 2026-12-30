@@ -163,6 +163,13 @@
 
 `PYTHONPATH=backend uv run python -m evals.attribution --official` 用预留种子运行正式评测。`evals/attribution.py` 负责出题、校验、判分和报告，`evals/attr_baseline.py` 让同一模型多轮编写 SQL 并判断原因，只存在于评测代码中。两期值由 `oracle.py` 独立核对。结果在 `backend/evals/results/attribution*`，规则见 `docs/specs/step3-eval.md`。
 
+## 评测报告
+
+- `modules/report/evaluation.py` 在启动时读取 `backend/evals/results` 及其下一级目录中的 `attribution.json`、`compare.json`、`regression.json`，可用 `EVAL_RESULTS_DIR` 改目录。轮次编号为类型，子目录里的为 `类型.目录名`。无法解析、未跑完、只跑子集或属于调试的结果略过并计数，中断的进度文件不读。归因的越权和数字错误含无异常探测。
+- `GET /api/evals` 返回按时间排序的各轮汇总，所有登录账号可读，不含题目。
+- `GET /api/evals/{run_id}/cases` 返回逐题明细。非管理员一律 403，轮次不存在 404。
+- 前端 `src/features/evals` 挂在 `/evals`，方式与指标字典相同。趋势只画同类评测的真实运行。归因切片概览见 `docs/attribution-overview.md`。
+
 ## 前端
 
 `src/App.tsx` 挂载路由和查询缓存，`src/features/verify` 是验证页，`src/api` 是接口调用和由 OpenAPI 生成的类型。依赖方向为入口 → 功能模块 → 接口层。`src/features/prototype` 是挂在 `/prototype` 的问数原型，只用前端假数据，按路由懒加载。`src/features/prototype/attribution` 是挂在 `/prototype/attribution` 的归因原型。

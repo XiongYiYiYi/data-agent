@@ -2,6 +2,7 @@
 
 同一端口提供接口和已构建的前端。标准输入关闭后退出并删除临时库。
 用法：uv run python scripts/e2e_server.py（管理员密码从 E2E_ADMIN_PASSWORD 读取）
+设置 E2E_NO_DATA=1 时不生成模拟数据，也不巡检。
 """
 
 import os
@@ -42,6 +43,7 @@ def with_frontend(app: Any) -> Any:
 
 def main() -> None:
     base = os.environ.get("DATABASE_URL", DEFAULT_URL)
+    empty = os.environ.get("E2E_NO_DATA") == "1"
     name = f"e2e_{uuid4().hex[:10]}"
     url = make_url(base).set(database=name).render_as_string(hide_password=False)
     plain = url.replace("postgresql+psycopg://", "postgresql://")
@@ -53,7 +55,7 @@ def main() -> None:
                 DATABASE_URL=url,
                 CHECKPOINT_DATABASE_URL=plain,
                 MODEL_PROVIDER="fake",
-                PATROL_ON_STARTUP="true",
+                PATROL_ON_STARTUP="false" if empty else "true",
                 ADMIN_PASSWORD=os.environ["E2E_ADMIN_PASSWORD"],
             )
             # 迁移会修改整个实例共用的角色，多套环境同时启动时排队。
@@ -78,11 +80,12 @@ def main() -> None:
                 conn.execute("SELECT pg_advisory_unlock(hashtext('e2e-migrate'))")
             if done.returncode:
                 raise SystemExit(f"迁移失败：{done.stderr[-2000:]}")
-            from simulator.generate import generate
-            from simulator.load import load
+            if not empty:
+                from simulator.generate import generate
+                from simulator.load import load
 
-            with psycopg.connect(plain) as data:
-                load(data, generate())
+                with psycopg.connect(plain) as data:
+                    load(data, generate())
 
             from app.main import app
 

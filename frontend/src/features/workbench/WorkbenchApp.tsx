@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BookOpen, ChartNoAxesCombined, Check, ChevronDown, History, LogOut, MessageSquare, Siren, UserRound } from "lucide-react";
+import { BookOpen, ChartNoAxesCombined, Check, ChevronDown, ClipboardCheck, History, LogOut, MessageSquare, Siren, UserRound } from "lucide-react";
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, Navigate, NavLink, useLocation, useMatch, useNavigate, useParams } from "react-router";
 
@@ -16,8 +16,9 @@ const NAV = [
   { to: "/anomalies", label: "异常", icon: Siren },
   { to: "/metrics", label: "指标字典", icon: BookOpen },
   { to: "/runs", label: "执行记录", icon: History },
+  { to: "/evals", label: "评测", icon: ClipboardCheck },
 ];
-const navItem = "flex items-center gap-1.5 rounded-md px-1.5 py-1.5 text-[13px] whitespace-nowrap sm:px-3 sm:text-sm";
+const navItem = "flex items-center gap-1.5 rounded-md px-1 py-1.5 text-[13px] whitespace-nowrap sm:px-2 sm:text-sm lg:px-3";
 
 function AccountMenu({ identity, onLeave }: { identity: IdentityResponse; onLeave: () => void }) {
   const client = useQueryClient();
@@ -61,7 +62,7 @@ function AccountMenu({ identity, onLeave }: { identity: IdentityResponse; onLeav
       <button type="button" aria-label={`切换账号，当前为${identity.displayName}`} aria-expanded={open} onClick={() => setOpen(!open)} className="flex max-w-full items-center gap-1.5 rounded-md px-1.5 py-1.5 hover:bg-zinc-100 sm:px-2">
         <UserRound size={16} className="shrink-0 text-zinc-500" aria-hidden />
         <span className="truncate">{identity.displayName}</span>
-        <span className="hidden text-xs whitespace-nowrap text-zinc-400 md:inline">{identity.scopeLabel}</span>
+        <span className="hidden text-xs whitespace-nowrap text-zinc-400 lg:inline">{identity.scopeLabel}</span>
         <ChevronDown size={14} className="shrink-0 text-zinc-400" aria-hidden />
       </button>
       {open && (
@@ -87,7 +88,7 @@ function AccountMenu({ identity, onLeave }: { identity: IdentityResponse; onLeav
   );
 }
 
-type SidePage = "metrics" | "runs";
+type SidePage = "metrics" | "runs" | "evals";
 
 export default function WorkbenchApp({ renderPage }: { renderPage: (page: SidePage, identity: IdentityResponse) => ReactNode }) {
   const me = useQuery({ queryKey: ["me"], queryFn: fetchMe, retry: false });
@@ -99,7 +100,8 @@ export default function WorkbenchApp({ renderPage }: { renderPage: (page: SidePa
   const onMetrics = useMatch("/metrics") !== null;
   const { pathname } = useLocation();
   const onRuns = useMatch("/runs/:runId?") !== null;
-  const side: SidePage | null = onMetrics ? "metrics" : onRuns ? "runs" : null;
+  const onEvals = useMatch("/evals") !== null;
+  const side: SidePage | null = onMetrics ? "metrics" : onRuns ? "runs" : onEvals ? "evals" : null;
   // 去看其他页面时保留工作台，回来还是原来的会话。
   const [kept, setKept] = useState<string | null>(null);
   const away = side !== null || onAnomalies;
@@ -118,8 +120,8 @@ export default function WorkbenchApp({ renderPage }: { renderPage: (page: SidePa
 
   return (
     <div className="flex h-dvh flex-col bg-zinc-50 text-zinc-900">
-      <header className="flex h-13 shrink-0 items-center gap-1 border-b border-zinc-200 bg-white px-2 sm:gap-6 sm:px-4">
-        <div className="hidden items-center gap-2 font-semibold whitespace-nowrap sm:flex">
+      <header className="flex h-13 shrink-0 items-center gap-1 border-b border-zinc-200 bg-white px-2 sm:gap-3 sm:px-4 lg:gap-6">
+        <div className="hidden items-center gap-2 font-semibold whitespace-nowrap md:flex">
           <span className="rounded-md bg-blue-600 p-1 text-white"><ChartNoAxesCombined size={16} aria-hidden /></span>
           经营分析
         </div>
@@ -130,7 +132,7 @@ export default function WorkbenchApp({ renderPage }: { renderPage: (page: SidePa
               to={to === "/ask" && away && kept ? `/ask/${encodeURIComponent(kept)}` : to}
               className={({ isActive }) => `${navItem} ${isActive ? "bg-zinc-100 font-medium" : "text-zinc-500 hover:text-zinc-900"}`}
             >
-              <Icon size={15} className="hidden sm:block" aria-hidden />{label}
+              <Icon size={15} className="hidden md:block" aria-hidden />{label}
             </NavLink>
           ))}
         </nav>

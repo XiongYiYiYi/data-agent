@@ -7,6 +7,7 @@ import { VerifyPage } from "./features/verify/VerifyPage";
 
 const WorkbenchApp = lazy(() => import("./features/workbench/WorkbenchApp"));
 const MetricsPage = lazy(() => import("./features/metrics/MetricsPage"));
+const EvalsPage = lazy(() => import("./features/evals/EvalsPage"));
 const RunsPage = lazy(() => import("./features/runs/RunsPage"));
 const PrototypeApp = lazy(() => import("./features/prototype/PrototypeApp"));
 const AttributionApp = lazy(() => import("./features/prototype/attribution/AttributionApp"));
@@ -25,7 +26,7 @@ export default function App() {
                 <WorkbenchApp
                   renderPage={(page, identity) => (
                     <Suspense fallback={null}>
-                      {page === "metrics" ? <MetricsPage regionOnly={identity.scope !== "all"} /> : <RunsPage key={identity.id} identity={identity} />}
+                      {page === "evals" ? <EvalsPage key={identity.id} identityId={identity.id} /> : page === "metrics" ? <MetricsPage regionOnly={identity.scope !== "all"} /> : <RunsPage key={identity.id} identity={identity} />}
                     </Suspense>
                   )}
                 />
@@ -35,6 +36,7 @@ export default function App() {
             <Route path="/ask/:threadId?" />
             <Route path="/anomalies/:eventId?" />
             <Route path="/metrics" />
+            <Route path="/evals" />
             <Route path="/runs/:runId?" />
           </Route>
           <Route path="/login" element={<LoginPage />} />
