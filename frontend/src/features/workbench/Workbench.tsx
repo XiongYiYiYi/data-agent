@@ -1,7 +1,7 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { ArrowUp, PanelLeft, PanelRight, Plus, Square, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { useNavigate, useParams } from "react-router";
+import { useNavigate } from "react-router";
 
 import type { IdentityResponse } from "../../api/generated";
 import { fetchThreads } from "../../api/workbench";
@@ -60,8 +60,7 @@ function SessionList({ userId, activeId, onOpen }: { userId: string; activeId: s
   );
 }
 
-export function Workbench({ identity }: { identity: IdentityResponse }) {
-  const threadId = useParams().threadId ?? null;
+export function Workbench({ identity, threadId }: { identity: IdentityResponse; threadId: string | null }) {
   const navigate = useNavigate();
   const chat = useConversation(identity.id, threadId);
   const { turns } = chat;

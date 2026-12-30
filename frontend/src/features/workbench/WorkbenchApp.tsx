@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BookOpen, ChartNoAxesCombined, Check, ChevronDown, History, LogOut, MessageSquare, UserRound } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { Link, Navigate, NavLink, useNavigate } from "react-router";
+import { Link, Navigate, NavLink, useNavigate, useParams } from "react-router";
 
 import { fetchIdentities, fetchMe, logout, selectIdentity } from "../../api/client";
 import type { IdentityResponse } from "../../api/generated";
@@ -15,7 +15,7 @@ const NAV = [
 ];
 const navItem = "flex items-center gap-1.5 rounded-md px-1.5 py-1.5 text-sm whitespace-nowrap sm:px-3";
 
-function AccountMenu({ identity }: { identity: IdentityResponse }) {
+function AccountMenu({ identity, onLeave }: { identity: IdentityResponse; onLeave: () => void }) {
   const client = useQueryClient();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
@@ -30,8 +30,9 @@ function AccountMenu({ identity }: { identity: IdentityResponse }) {
     },
     onSuccess: (next) => {
       setOpen(false);
-      // 先离开旧会话，再换身份并丢弃上一个账号的缓存。
-      void navigate(next ? "/ask" : "/login", { replace: true, flushSync: true });
+      // 路由更新可能晚于身份更新，先记下旧会话，避免新身份去读它。
+      onLeave();
+      void navigate(next ? "/ask" : "/login", { replace: true });
       client.setQueryData(["me"], next);
       client.removeQueries({ predicate: (q) => !["me", "identities"].includes(String(q.queryKey[0])) });
     },
@@ -84,6 +85,9 @@ function AccountMenu({ identity }: { identity: IdentityResponse }) {
 
 export default function WorkbenchApp() {
   const me = useQuery({ queryKey: ["me"], queryFn: fetchMe, retry: false });
+  const { threadId } = useParams();
+  const [left, setLeft] = useState<string | null>(null);
+  if (left && left !== threadId) setLeft(null);
   if (me.isPending) return <p className="p-10 text-center text-sm text-zinc-400">正在加载…</p>;
   if (me.isError && me.data === undefined) {
     return (
@@ -114,10 +118,10 @@ export default function WorkbenchApp() {
             ),
           )}
         </nav>
-        <AccountMenu identity={me.data} />
+        <AccountMenu identity={me.data} onLeave={() => setLeft(threadId ?? null)} />
       </header>
       <div className="min-h-0 flex-1">
-        <Workbench key={me.data.id} identity={me.data} />
+        <Workbench key={me.data.id} identity={me.data} threadId={threadId && threadId !== left ? threadId : null} />
       </div>
     </div>
   );

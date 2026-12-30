@@ -248,6 +248,10 @@ test("会话列表分页、切换会话和切换账号", async ({ page }) => {
   await expect(page).toHaveURL(url);
   await expectKind(page, "answer");
 
+  const denied: string[] = [];
+  page.on("response", (r) => {
+    if (r.status() === 403) denied.push(r.url());
+  });
   await page.getByRole("button", { name: /切换账号/ }).click();
   await page.getByRole("group", { name: "账号菜单" }).getByRole("button", { name: /华东/ }).click();
   await expect(page).toHaveURL(/\/ask$/);
@@ -255,6 +259,8 @@ test("会话列表分页、切换会话和切换账号", async ({ page }) => {
   const others = await sessions(page);
   await expect(others.getByRole("listitem").or(others.getByText("还没有会话")).first()).toBeVisible();
   await expect(others.getByRole("button", { name: title })).toHaveCount(0);
+  // 切换账号时不能用新身份请求旧会话。
+  expect(denied).toEqual([]);
   await page.goto(url);
   await expect(chat(page).getByRole("alert")).toContainText("无权访问该会话");
 
@@ -324,4 +330,14 @@ test("连接中断后自动恢复并同步结果", async ({ page }) => {
   await expect(turns(page)).toHaveCount(2, { timeout: 15000 });
   await expect(await expectKind(page, "answer")).toContainText("昨天的销量");
   await expect(chat(page).getByRole("alert")).toBeHidden();
+});
+
+test("多指标概览的数值不溢出，依据列出全部指标", async ({ page }) => {
+  await signIn(page);
+  const turn = await ask(page, "近30天经营概览");
+  const figures = turn.getByTestId("figures");
+  await expect(figures.locator("> div")).toHaveCount(5);
+  expect(await figures.locator("> div").evaluateAll((tiles) => tiles.every((t) => t.scrollWidth <= t.clientWidth))).toBe(true);
+  const panel = await evidence(page, turn);
+  await expect(panel.getByRole("table").getByRole("row")).toHaveCount(5);
 });

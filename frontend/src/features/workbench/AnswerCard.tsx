@@ -148,18 +148,18 @@ function Figures({ table }: { table: TableData }) {
   const raw = table.rows[0];
   const metrics = table.columns.filter((c) => c.unit && !c.key.includes("__"));
   return (
-    <div className={`grid gap-3 ${metrics.length > 1 ? "grid-cols-2 sm:grid-cols-3" : ""}`}>
+    <div data-testid="figures" className={`grid gap-3 ${metrics.length > 1 ? "grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))]" : ""}`}>
       {metrics.map((c) => {
         const change = `${c.key}__change`;
         const before = `${c.key}__previous`;
         return (
-          <div key={c.key} className={metrics.length > 1 ? "rounded-lg border border-zinc-100 p-3" : ""}>
+          <div key={c.key} className={metrics.length > 1 ? "min-w-0 rounded-lg border border-zinc-100 p-3" : ""}>
             <div className="text-xs text-zinc-500">{c.label}</div>
-            <div className={`mt-1 font-semibold tracking-tight tabular-nums ${metrics.length > 1 ? "text-lg" : "text-2xl"}`}>{row[c.key]}</div>
+            <div className={`mt-1 font-semibold tracking-tight break-words tabular-nums ${metrics.length > 1 ? "text-lg" : "text-2xl"}`}>{row[c.key]}</div>
             {change in row && (
-              <div className="mt-0.5 text-xs tabular-nums">
+              <div className="mt-0.5 flex flex-wrap gap-x-1.5 text-xs tabular-nums">
                 <span className={`font-medium ${changeColor(raw[change])}`}>{row[change]}</span>
-                <span className="ml-1.5 text-zinc-400">上期 {row[before]}</span>
+                <span className="text-zinc-400">上期 {row[before]}</span>
               </div>
             )}
           </div>

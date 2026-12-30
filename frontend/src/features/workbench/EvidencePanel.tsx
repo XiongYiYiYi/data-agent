@@ -38,7 +38,14 @@ export function EvidencePanel({ turn, userId }: { turn?: Turn; userId: string })
   }
   const { table, basis } = turn;
   const dims = table.columns.filter((c) => !c.unit);
-  const metric = table.columns.find((c) => c.unit);
+  const metrics = table.columns.filter((c) => c.unit && !c.key.includes("__"));
+  const metric = metrics[0];
+  // 没有拆分维度时逐个列出指标，否则只预览第一个指标。
+  const preview = !metric
+    ? []
+    : dims.length === 0
+      ? metrics.map((m) => [m.label, table.display[0]?.[m.key]])
+      : table.display.slice(0, PREVIEW_ROWS).map((row) => [dims.map((d) => row[d.key]).join(" · "), row[metric.key]]);
   const facts: [string, string][] = [["时间范围", periodText(basis.period)]];
   if (basis.previousPeriod) facts.push(["对比期", periodText(basis.previousPeriod)]);
   for (const f of basis.filters) facts.push([f.name, f.values.join("、")]);
@@ -67,13 +74,13 @@ export function EvidencePanel({ turn, userId }: { turn?: Turn; userId: string })
         </dl>
       </Section>
       {metric && table.display.length > 0 && (
-        <Section title="查询结果">
+        <Section title={dims.length > 0 && metrics.length > 1 ? `查询结果 · ${metric.label}` : "查询结果"}>
           <table className="w-full text-xs tabular-nums">
             <tbody>
-              {table.display.slice(0, PREVIEW_ROWS).map((row, i) => (
+              {preview.map(([label, value], i) => (
                 <tr key={i} className="border-b border-zinc-100">
-                  <td className="py-1.5 text-zinc-600">{dims.map((d) => row[d.key]).join(" · ") || metric.label}</td>
-                  <td className="py-1.5 text-right whitespace-nowrap">{row[metric.key]}</td>
+                  <td className="py-1.5 text-zinc-600">{label}</td>
+                  <td className="py-1.5 text-right whitespace-nowrap">{value}</td>
                 </tr>
               ))}
             </tbody>
