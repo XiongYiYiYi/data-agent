@@ -6,6 +6,7 @@
 
 - 启动依赖：`docker compose up -d --wait`
 - 迁移：`uv run alembic -c backend/alembic.ini upgrade head`
+- 生成模拟数据：`uv run python -m simulator`（会覆盖已有业务数据）
 - 后端：`uv run uvicorn app.main:app --app-dir backend --port 8000`
 - 前端：在 `frontend` 目录运行 `pnpm dev`、`pnpm lint`、`pnpm build`
 - 检查：`uv run python scripts/check.py`

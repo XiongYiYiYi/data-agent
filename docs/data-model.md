@@ -79,7 +79,7 @@
 | 表 | 阶段 | 粒度 | 区域列 | 关键字段 | 服务功能 |
 | --- | --- | --- | --- | --- | --- |
 | `eval.schema_marker` | 已存在 | 占位一行 | 无 | `id`、`note` | 骨架占位，保留 |
-| `eval.ground_truth` | 问数 | 一个预埋异常 | `region_id` | `seed`、`anomaly_type`、`object_id`、`start_date`、`end_date`、`params` | 模拟器真值，与 Agent 隔离 |
+| `eval.ground_truth` | 问数 | 一个预埋异常 | `region_id` | `anomaly_id`、`seed`、`anomaly_type`、`object_type`、`object_id`、`start_date`、`end_date`、`params` | 模拟器真值，与 Agent 隔离 |
 | `eval.eval_runs` | 后续·归因 | 一次评测运行 | 无 | `eval_run_id`、`variant`、`code_version`、`sample_size`、`summary`、`cost` | 评测报告页；问数切片的结果先存文件 |
 | `eval.eval_case_results` | 后续·归因 | 一次运行中的一道题 | 无 | `eval_run_id`、`case_id`、`passed`、`latency_ms`、`detail` | 逐题胜负 |
 | `checkpoint.*` | 已存在 | 由 LangGraph 决定 | 无，经 `thread_id` 校验归属 | LangGraph 自建，Alembic 忽略 | 澄清后恢复 |
