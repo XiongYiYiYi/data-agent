@@ -10,6 +10,8 @@
 - 2026-12-30：完成第 1 步骨架。验证页用假数据走通 LangGraph、AG-UI 和 assistant-ui，包含一次中断和恢复；内容块存库，刷新后从接口读取。测试身份由服务端 Cookie 读取。
 - 2026-12-30：按评审修复。中断期间刷新后可继续恢复，增加新会话入口；内容块带递增序号和所属轮次；收紧请求校验、恢复校验和会话并发；补 Playwright 端到端测试、OpenAPI 类型生成、防造假门禁、pre-commit、任务卡和架构说明。
 - 2026-12-30：按独立评审修复三项。安装脚本非交互并提供 Node 24；限制并发运行数并隔离持锁连接；guard 改用 `pull_request_target` 并扩大配置文件覆盖，端到端测试禁止跳过。
+- 2026-12-30：作者已完成并验证 guard 的 Actions 策略（只为 `.github/workflows/guard.yml` 允许 `pull_request_target`）、分支保护（必需检查 `check`、`images`、`guard`）和 `gate-change-approved` 标签放行。
+- 2026-12-30：修复并发上限测试的偶发失败，读取会话前先等待消息写入。
 
 ## 留到问数阶段
 
@@ -26,9 +28,7 @@
 
 ## 待作者处理
 
-- 在 Settings → Actions → Policies 新建策略，只为 `.github/workflows/guard.yml` 允许 `pull_request_target`。GitHub 默认在公开仓库拦截该事件。
-- 在分支保护里把 `check`、`images`、`guard` 设为必需检查。
-- 合并后在新开的云端 Agent 上验证 `.cursor/environment.json` 自动生效，并验证 guard 的放行标签。
+- 保存云端环境配置，让新开的云端 Agent 自动执行 `.cursor/install.sh` 和 `.cursor/start.sh`。个人云端环境创建于 `.cursor/environment.json` 合入之前，不会自动读取该文件。
 
 ## 下一步
 
