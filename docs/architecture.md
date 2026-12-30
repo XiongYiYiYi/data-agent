@@ -159,6 +159,10 @@
 - 归因结果增加 `trace`、`maxSteps`、`problem`，证据增加 `details`、`table`，`baseline` 增加 `samples`。巡检保存的结果带 `basis`。
 - 前端 `/anomalies/:eventId?` 与归因卡片都在 `features/workbench`。`scripts/e2e_server.py` 为端到端测试提供独立环境。
 
+## 归因评测
+
+`PYTHONPATH=backend uv run python -m evals.attribution --official` 用预留种子运行正式评测。`evals/attribution.py` 负责出题、校验、判分和报告，`evals/attr_baseline.py` 让同一模型多轮编写 SQL 并判断原因，只存在于评测代码中。两期值由 `oracle.py` 独立核对。结果在 `backend/evals/results/attribution*`，规则见 `docs/specs/step3-eval.md`。
+
 ## 前端
 
 `src/App.tsx` 挂载路由和查询缓存，`src/features/verify` 是验证页，`src/api` 是接口调用和由 OpenAPI 生成的类型。依赖方向为入口 → 功能模块 → 接口层。`src/features/prototype` 是挂在 `/prototype` 的问数原型，只用前端假数据，按路由懒加载。`src/features/prototype/attribution` 是挂在 `/prototype/attribution` 的归因原型。
