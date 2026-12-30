@@ -155,8 +155,8 @@ class RuntimeService:
     async def business_date(self) -> date | None:
         """读取业务时钟的日期，尚未初始化时为空。"""
 
-        async with self._session_factory() as session:
-            return await session.scalar(select(ClockRecord.current_date_cn))
+        clock = await self.business_clock()
+        return clock[0] if clock else None
 
     async def business_clock(self) -> tuple[date, int] | None:
         """业务日期和时钟版本。重新灌数或推进时钟都会增加版本。"""

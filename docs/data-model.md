@@ -58,9 +58,9 @@
 | `run_events` | 问数 | 一次执行中的一个步骤或工具调用 | `scope` | `run_id`、`step_no`、`kind`、`name`、`status`、`duration_ms`、`detail` | 执行步骤、依据面板 |
 | `query_results` | 问数 | 一次查询 | `scope` | `query_id`、`run_id`、`query_spec`、`sql_text`、`result`、`data_as_of`、`semantic_version` | 数字校验、依据面板、对账后补写内容块 |
 | `clock` | 问数 | 全表一行 | 无 | `id = 1`、`current_date_cn`、`version`、`last_advance_key`、`updated_at` | 相对日期换算；推进在行动闭环实现 |
-| `anomalies` | 后续·归因 | 一个对象、指标、日期上的一次异常 | `region_id` | `anomaly_id`、`object_type`、`object_id`、`metric`、`anomaly_date`、`baseline`、`impact_amount`、`cause`、`evidence` | 巡检、异常列表、剔除已知异常日 |
-| `tasks` | 后续·归因 | 一个待处理任务 | `region_id`（兼作范围） | `task_id`、`anomaly_id`、`object_id`、`metric`、`action`、`time_window`、`status`、`version`、`idempotency_key`、`attempt`（0 或 1）；唯一 `(region_id, object_id, metric, action, time_window, attempt)` | 任务、确认与驳回 |
-| `jobs` | 后续·归因 | 一个后台任务 | `scope` | `job_id`、`kind`、`initiator_id`、`payload`、`status`、`attempts`、`run_after`、`locked_until`、`dedupe_key` | 巡检、推进时间、效果验证 |
+| `anomalies` | 已存在·归因 | 一个对象、指标、日期上的一次异常 | `region_id` | `anomaly_id`、`object_type`、`object_id`、`metric`、`anomaly_date`、`baseline`、`impact_amount`、`cause`、`evidence` | 巡检、异常列表、剔除已知异常日 |
+| `tasks` | 已存在·归因 | 一个待处理任务 | `region_id`（兼作范围） | `task_id`、`anomaly_id`、`object_id`、`metric`、`action`、`time_window`、`status`、`version`、`idempotency_key`、`attempt`（0 或 1）；唯一 `(region_id, object_id, metric, action, time_window, attempt)` | 任务、确认与驳回 |
+| `jobs` | 已存在·归因 | 一个后台任务 | `scope` | `job_id`、`kind`、`initiator_id`、`payload`、`status`、`attempts`、`run_after`、`locked_until`、`dedupe_key` | 巡检、推进时间、效果验证 |
 | `intervention_events` | 后续·行动闭环 | 一次已确认的干预 | `region_id` | `event_id`、`task_id`（唯一）、`object_type`、`object_id`、`action`、`params`、`effective_date` | 后端与模拟器的唯一约定 |
 | `effect_checks` | 后续·行动闭环 | 一次效果验证 | `region_id` | `task_id`、`control_object_id`、`window_days`、`diff_in_diff`、`verdict`、`reviewed_by` | 效果验证、审核存档 |
 | `feedback` | 问数 | 一次赞踩 | `scope` | `run_id`、`user_id`、`rating`、`comment` | 回答反馈 |
@@ -71,6 +71,7 @@
 | `user_memories` | 后续·扩展 | 一个用户的一项偏好 | 无，按 `user_id` | `user_id`、`key`、`value` | 用户记忆 |
 
 - `users` 约束：`role = 'region'` 时 `region_id` 必填，其余角色为空；`admin` 必须有 `password_hash` 且 `is_demo = false`。现有 `hq`、`east` 两行保留并补齐字段。
+- 归因阶段为这三张表补充了租约、结果、事件分组等字段，见 `docs/architecture.md` 的“后台任务与巡检”。
 - 澄清恢复会产生新的 `runId`，同一次问答用 `(thread_id, turn_id)` 串起来。
 - `query_results` 先于内容块落库，内容块在 `extra` 里记录 `query_id`，用于处理 `docs/progress.md` 提到的结论丢失和补写。
 

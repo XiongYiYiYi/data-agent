@@ -81,10 +81,14 @@ class JobQueue:
         payload: Mapping[str, Any],
         *,
         dedupe_key: str | None = None,
-        exclusive: bool = False,
+        exclusive: str | None = None,
         max_attempts: int = 3,
     ) -> tuple[Job, bool]:
-        """返回任务和是否新建。dedupe_key 永久去重；exclusive 时同类任务只允许一个未完成。"""
+        """返回任务和是否新建。
+
+        dedupe_key 永久去重，但已失败的任务会让出去重键。exclusive 给出 payload 中的字段名：
+        同类任务同时只允许一个未完成，该字段不同的旧任务会被作废。
+        """
 
         async with self._sessions() as session, session.begin():
             # 同类任务的入队串行执行。
@@ -92,27 +96,35 @@ class JobQueue:
                 text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
                 {"key": f"jobs:{kind}"},
             )
+            now = self.clock.now()
+            body = to_json(dict(payload))
+            if exclusive is not None:
+                active = await session.scalars(
+                    select(JobRecord)
+                    .where(JobRecord.kind == kind, JobRecord.status.in_(ACTIVE))
+                    .with_for_update()
+                )
+                for old in active:
+                    if old.payload.get(exclusive) == body.get(exclusive):
+                        return _job(old), False
+                    old.status, old.last_error, old.finished_at = "failed", "Superseded", now
+                    old.locked_until = old.lease_token = None
+                await session.flush()
             if dedupe_key is not None:
                 found = await session.scalar(
                     select(JobRecord).where(JobRecord.dedupe_key == dedupe_key)
                 )
-                if found:
+                if found and found.status != "failed":
                     return _job(found), False
-            if exclusive:
-                found = await session.scalar(
-                    select(JobRecord)
-                    .where(JobRecord.kind == kind, JobRecord.status.in_(ACTIVE))
-                    .limit(1)
-                )
                 if found:
-                    return _job(found), False
-            now = self.clock.now()
+                    found.dedupe_key = None
+                    await session.flush()
             record = JobRecord(
                 job_id=uuid4().hex,
                 kind=kind,
                 initiator_id=initiator_id,
                 scope=scope,
-                payload=to_json(dict(payload)),
+                payload=body,
                 status="queued",
                 attempts=0,
                 max_attempts=max_attempts,
@@ -248,14 +260,13 @@ class JobWorker:
         self._closed = True
         if self._loop:
             self._loop.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await self._loop
+            await asyncio.wait({self._loop})
 
     async def _run(self) -> None:
-        while True:
+        while not self._closed:
             self._wake.clear()
             try:
-                while await self.run_once():
+                while not self._closed and await self.run_once():
                     pass
             except Exception:
                 logger.exception("后台任务轮询失败")
@@ -276,7 +287,11 @@ class JobWorker:
         except asyncio.CancelledError:
             current = asyncio.current_task()
             if current and current.cancelling():
-                await asyncio.shield(self.queue.release(job))
+                try:
+                    await asyncio.shield(self.queue.release(job))
+                except Exception:
+                    # 放回失败时等租约过期后由别人接手。
+                    logger.exception("后台任务 %s 放回队列失败", job.job_id)
                 raise
             if keeper.done():
                 # 租约已被别人接手。
@@ -291,22 +306,28 @@ class JobWorker:
             retry = not isinstance(exc, PermanentJobError)
             await self.queue.fail(job, type(exc).__name__, retry=retry)
         else:
-            await self.queue.succeed(job, result)
+            try:
+                await self.queue.succeed(job, result)
+            except Exception as exc:
+                logger.exception("后台任务 %s 写回结果失败", job.job_id)
+                await self.queue.fail(job, type(exc).__name__)
         finally:
             keeper.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await keeper
+            await asyncio.wait({keeper})
         return True
 
     async def _keep(self, job: Job, work: asyncio.Future[Any]) -> None:
-        interval = self.queue.policy.lease.total_seconds() / 3
+        lease = self.queue.policy.lease.total_seconds()
+        loop = asyncio.get_running_loop()
+        renewed = loop.time()
         while True:
-            await asyncio.sleep(interval)
+            await asyncio.sleep(lease / 3)
             try:
                 held = await self.queue.renew(job)
+                renewed = loop.time()
             except Exception:
                 logger.exception("后台任务 %s 续租失败", job.job_id)
-                continue
+                held = loop.time() - renewed < lease
             if not held:
                 work.cancel()
                 return

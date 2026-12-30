@@ -7,7 +7,7 @@
 - `main.py` 组装数据库、模型、假时钟和检查点连接池。
 - `api` 负责身份、请求清洗、参数校验和 SSE 编码。
 - `agent` 定义验证图（`ingest` → `clarify` → `finish`），封装 `ag-ui-langgraph` 的事件转换；另有问答图 `ask.py`，见“问答流程”。`turns.py` 编排一轮运行：归属校验、会话锁、执行日志、后台执行、落库和停机等待。
-- `modules/identity` 负责登录会话和数据范围；`modules/runtime` 负责会话归属、会话锁和历史存取；`modules/semantic` 见下节；`retrieval` 负责召回，`analysis` 负责意图解析、追问合并和澄清候选，`report` 负责生成和校验结论、决定图表和追问建议，`feedback` 负责赞踩。其余业务模块只有空目录。
+- `modules/identity` 负责登录会话和数据范围；`modules/runtime` 负责会话归属、会话锁、历史存取和后台任务队列；`modules/semantic` 见下节；`retrieval` 负责召回，`analysis` 负责意图解析、追问合并、澄清候选和巡检，`report` 负责生成和校验结论、决定图表和追问建议，`feedback` 负责赞踩。其余业务模块只有空目录。
 - `infra` 放具体实现，`core` 放模型、时钟接口和内容块结构。
 
 数据库分四个 schema：`biz`、`app`、`eval`、`checkpoint`。`checkpoint` 里的表由 LangGraph 启动时创建，Alembic 忽略。表设计见 `docs/data-model.md`。
@@ -107,7 +107,7 @@
 - `modules/runtime/jobs.py` 用 `app.jobs` 实现任务队列，处理器由 `main` 注册。每个任务记录 `initiator_id` 和 `scope`。
 - 领取用 `FOR UPDATE SKIP LOCKED`，租约 60 秒，执行期间每 20 秒续租。每次领取生成新令牌，失去租约的执行者不能写回结果。租约过期的任务可被接手。
 - 失败后按 5 秒、10 秒退避重试，默认最多 3 次，单次最长 300 秒。`PermanentJobError` 不重试。`last_error` 只记异常类型。停机时把执行中的任务放回队列，不计次数。
-- `dedupe_key` 永久去重；`exclusive` 保证同类任务同时只有一个未完成。
+- `dedupe_key` 永久去重，失败的任务除外。`exclusive` 保证同类任务同时只有一个未完成；巡检以时钟版本区分，旧版本的未完成任务在新任务入队时作废。
 - 执行循环在后端进程内逐个执行任务，首次有任务时才启动。
 - `modules/analysis/patrol.py` 负责巡检。`PATROL_ON_STARTUP=true` 时启动后登记一次自动巡检，发起人 `system`，范围 `all`，按业务日期和时钟版本去重。该开关默认关闭，`.cursor/start.sh` 和 `backend/Dockerfile` 已开启。
 - 巡检按任务的 `scope` 构造查询身份，经 `ScopedQueries` 取数。执行前发现时钟版本已变则直接失败。

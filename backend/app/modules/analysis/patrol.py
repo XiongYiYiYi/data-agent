@@ -92,7 +92,7 @@ class PatrolService:
         }
         key = f"{PATROL}:{PATROL_VERSION}:{today}:{version}" if trigger == "auto" else None
         return await self._queue.enqueue(
-            PATROL, initiator, scope, payload, dedupe_key=key, exclusive=True
+            PATROL, initiator, scope, payload, dedupe_key=key, exclusive="clock_version"
         )
 
     async def schedule_auto(self) -> Job | None:

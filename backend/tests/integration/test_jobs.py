@@ -22,6 +22,7 @@ from app.modules.semantic.access import ScopedQueries
 from tests.db_support import connect_as, plain, temp_database
 from tests.integration.conftest import login
 from tests.integration.test_auth import PASSWORD
+from tests.integration.test_clarify import sql
 from tests.integration.test_semantic_query import FIXTURE
 
 pytestmark = pytest.mark.integration
@@ -44,12 +45,6 @@ def shared_url() -> Iterator[str]:
         with psycopg.connect(plain(url)) as conn:
             conn.execute(FIXTURE.encode())
         yield url
-
-
-def sql(url: str, query: str, *params: Any) -> list[tuple[Any, ...]]:
-    with psycopg.connect(plain(url), autocommit=True) as conn:
-        cur = conn.execute(query.encode(), params or None)
-        return cur.fetchall() if cur.description else []
 
 
 @pytest.fixture()
@@ -107,13 +102,26 @@ async def test_dedupe(queue: JobQueue) -> None:
     assert not created and again.job_id == claimed.job_id
 
     made = await asyncio.gather(
-        *(queue.enqueue("solo", "admin", "all", {}, exclusive=True) for _ in range(5))
+        *(queue.enqueue("solo", "admin", "all", {}, exclusive="v") for _ in range(5))
     )
     assert sum(created for _, created in made) == 1
     claimed = await queue.claim(["solo"])
     assert claimed and await queue.succeed(claimed, {})
-    _, created = await queue.enqueue("solo", "admin", "all", {}, exclusive=True)
+    old, created = await queue.enqueue("solo", "admin", "all", {}, exclusive="v")
     assert created
+    held = await queue.claim(["solo"])
+    new, created = await queue.enqueue("solo", "admin", "all", {"v": 2}, exclusive="v")
+    assert created and (await load(queue, old)).last_error == "Superseded"
+    assert held and not await queue.succeed(held, {})
+    assert (await load(queue, new)).status == "queued"
+
+
+async def test_failed_job_frees_dedupe_key(queue: JobQueue) -> None:
+    job, _ = await queue.enqueue("demo", "system", "all", {}, dedupe_key="k")
+    claimed = await queue.claim(["demo"])
+    assert claimed and await queue.fail(claimed, "x", retry=False)
+    again, created = await queue.enqueue("demo", "system", "all", {}, dedupe_key="k")
+    assert created and again.job_id != job.job_id
 
 
 async def test_retry_with_backoff(queue: JobQueue) -> None:
@@ -198,10 +206,12 @@ async def test_worker_renews_and_stops_when_lease_lost(queue: JobQueue, db_url: 
 
     job, _ = await queue.enqueue("demo", "system", "all", {})
     running = asyncio.create_task(JobWorker(queue, {"demo": slow}).run_once())
-    await started.wait()
+    await asyncio.wait_for(started.wait(), 5)
     before = (await load(queue, job)).locked_until
     tick(queue, 0.2)
-    await asyncio.sleep(0.4)
+    async with asyncio.timeout(5):
+        while (await load(queue, job)).locked_until == before:
+            await asyncio.sleep(0.05)
     after = (await load(queue, job)).locked_until
     assert before and after and after > before
     sql(db_url, "UPDATE app.jobs SET lease_token = 'other'")
@@ -299,11 +309,21 @@ def test_auto_patrol_once_per_clock_version(db_url: str) -> None:
     with client_for(db_url, True) as client:
         admin(client)
         assert wait_done(client)["jobId"] == first["jobId"]
+    # 旧版本遗留的任务不能挡住新版本的巡检。
+    sql(
+        db_url,
+        "INSERT INTO app.jobs (job_id, kind, initiator_id, scope, payload, status,"
+        " attempts, max_attempts, run_after, created_at)"
+        " SELECT 'stale', kind, 'admin', 'all', payload, 'queued', 0, 3,"
+        " now() + interval '1 day', now() FROM app.jobs",
+    )
     sql(db_url, "UPDATE app.clock SET version = 2")
     with client_for(db_url, True) as client:
         admin(client)
-        assert wait_done(client)["jobId"] != first["jobId"]
-    assert sql(db_url, "SELECT count(*) FROM app.jobs") == [(2,)]
+        latest = wait_done(client)
+        assert latest["jobId"] not in (first["jobId"], "stale")
+        assert latest["status"] == "succeeded"
+    assert sql(db_url, "SELECT count(*) FROM app.jobs") == [(3,)]
 
 
 def test_manual_patrol_admin_only(db_url: str) -> None:
@@ -339,6 +359,24 @@ def test_manual_patrol_admin_only(db_url: str) -> None:
         assert client.post("/api/patrols").status_code == 409
 
 
+def test_leftover_job_resumes_only_when_enabled(db_url: str) -> None:
+    sql(
+        db_url,
+        "INSERT INTO app.jobs (job_id, kind, initiator_id, scope, payload, status,"
+        " attempts, max_attempts, run_after, created_at) VALUES ('left', 'patrol', 'admin',"
+        " 'all', %s, 'queued', 0, 3, now(), now())",
+        '{"trigger": "manual", "start": "2026-12-23", "end": "2026-12-29", "clock_version": 1}',
+    )
+    with client_for(db_url, False) as client:
+        admin(client)
+        time.sleep(0.3)
+        assert client.get("/api/patrols/latest").json()["patrol"]["status"] == "queued"
+    with client_for(db_url, True) as client:
+        admin(client)
+        done = wait_done(client)
+        assert (done["jobId"], done["status"]) == ("left", "succeeded")
+
+
 ANOMALY = (
     "INSERT INTO app.anomalies (anomaly_id, event_id, region_id, object_type, object_id,"
     " metric, period_start, anomaly_date, baseline, current_value, impact_amount, is_lead,"
@@ -346,7 +384,9 @@ ANOMALY = (
     " '2026-12-23', '2026-12-29', 40000, 20000, 20000, true, '{}', now())"
 )
 TASK = (
-    "INSERT INTO app.tasks VALUES (%s, 'a1', %s, '口红', 'gmv', 'restock',"
+    "INSERT INTO app.tasks (task_id, anomaly_id, region_id, object_id, metric, action,"
+    " time_window, status, version, idempotency_key, attempt, created_at, updated_at)"
+    " VALUES (%s, 'a1', %s, '口红', 'gmv', 'restock',"
     " '2026-12-23/2026-12-29', 'pending', 1, %s, %s, now(), now())"
 )
 
