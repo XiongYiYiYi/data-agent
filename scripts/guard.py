@@ -202,3 +202,5 @@ def main() -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
+
+# 临时验证门禁
