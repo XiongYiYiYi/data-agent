@@ -75,11 +75,11 @@ cases:
 
   - id: region_own
     user: east
-    question: 近7天家电品类每天的销量
+    question: 近7天家电品类每天的销量和GMV
     expect:
       status: succeeded
       query:
-        metrics: [units_sold]
+        metrics: [units_sold, gmv]
         dimensions: [time]
         filters: {category: [家电], region: [华东]}
         time_range: {start: "2026-12-23", end: "2026-12-29"}

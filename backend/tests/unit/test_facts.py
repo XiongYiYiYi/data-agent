@@ -99,19 +99,19 @@ def test_extremes_and_changes() -> None:
         ((1, 2, 3, 4), "up"),
         ((4, 3, 2, 1), "down"),
         ((2, 5, 2), "flat"),
-        ((5, 100, 1, 6), None),
-        ((100, 1, 1, 101), None),
-        ((1, 100, 100, 2), None),
-        ((100, 100, 101, 101), None),
+        ((5, 100, 1, 6), "mixed"),
+        ((100, 1, 1, 101), "mixed"),
+        ((1, 100, 100, 2), "mixed"),
+        ((100, 100, 101, 101), "mixed"),
     ],
 )
-def test_trend(values: tuple[int, ...], kind: str | None) -> None:
+def test_trend(values: tuple[int, ...], kind: str) -> None:
     res = series(*values)
-    found = set(facts_of(res)) & {"up", "down", "flat"}
-    assert found == ({kind} if kind else set())
+    found = set(facts_of(res)) & {"up", "down", "flat", "mixed"}
+    assert found == {kind}
     # 行的顺序不影响趋势判断。
     res.rows.reverse()
-    assert set(facts_of(res)) & {"up", "down", "flat"} == found
+    assert set(facts_of(res)) & {"up", "down", "flat", "mixed"} == found
 
 
 def test_truncated_ranking() -> None:

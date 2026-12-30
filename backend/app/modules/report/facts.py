@@ -14,7 +14,7 @@ from app.modules.report.answer import CheckError, format_value, period_text, sco
 from app.modules.semantic.catalog import TIME, Catalog
 from app.modules.semantic.service import QueryResult
 
-Kind = Literal["value", "max", "min", "rise", "drop", "up", "down", "flat"]
+Kind = Literal["value", "max", "min", "rise", "drop", "up", "down", "flat", "mixed"]
 
 MAX_FACTS = 24
 MAX_PICKS = 6
@@ -33,8 +33,9 @@ WORDS: dict[str, str] = {
     "up": "整体上升",
     "down": "整体下降",
     "flat": "首尾持平",
+    "mixed": "无明显趋势",
 }
-TRENDS = ("up", "down", "flat")
+TRENDS = ("up", "down", "flat", "mixed")
 
 
 @dataclass(frozen=True)
@@ -156,7 +157,7 @@ def _clear_shift(line: Sequence[tuple[int, Decimal]]) -> Decimal:
 
 def _direction(
     catalog: Catalog, result: QueryResult, line: Sequence[tuple[int, Decimal]], metric: str
-) -> Kind | None:
+) -> Kind:
     """首尾方向与前后两半的均值方向一致且幅度明显时才给出趋势。"""
 
     (a, first), (b, last) = line[0], line[-1]
@@ -167,7 +168,7 @@ def _direction(
         return "up"
     if last < first and shift < 0:
         return "down"
-    return None
+    return "mixed"
 
 
 def _column(kind: str, metric: str) -> str:
@@ -253,9 +254,7 @@ def _claims(
     ranked = _ranked(result, metric, rows)
     if _has_timeline(result) and len(ranked) >= 2:
         line = _timeline(result, metric, rows)
-        direction = _direction(catalog, result, line, metric)
-        if direction:
-            claims.append((direction, line[-1][0], line[0][0]))
+        claims.append((_direction(catalog, result, line, metric), line[-1][0], line[0][0]))
 
     top = _top(result, metric)
     if top:
@@ -407,6 +406,7 @@ def check_fact(
             "up": not same and last > first and shift > 0,
             "down": not same and last < first and shift < 0,
         }
+        holds["mixed"] = not any(holds.values())
         _expect(holds[fact.kind], wrong)
         begin = f"{re.escape(_subject(catalog, result, a))} 的 {re.escape(opening)}"
         _expect(matches(f"{where}{name}{word}，从 {begin} 到 {who} 的 {value}"), mismatch)
