@@ -54,22 +54,28 @@ def upgrade() -> None:
     op.create_index("ix_app_messages_thread_id", "messages", ["thread_id"], schema="app")
     op.create_table(
         "content_blocks",
-        sa.Column("id", sa.String(length=128), primary_key=True),
+        sa.Column("seq", sa.BigInteger(), sa.Identity(), primary_key=True),
+        sa.Column("block_id", sa.String(length=160), nullable=False),
         sa.Column("thread_id", sa.String(length=128), nullable=False),
+        sa.Column("turn_id", sa.String(length=128), nullable=False),
         sa.Column("kind", sa.String(length=32), nullable=False),
         sa.Column("title", sa.String(length=256), nullable=False),
         sa.Column("body", sa.Text(), nullable=False),
         sa.Column("extra", postgresql.JSONB(astext_type=sa.Text()), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.ForeignKeyConstraint(["thread_id"], ["app.threads.id"]),
+        sa.ForeignKeyConstraint(
+            ["thread_id", "turn_id"],
+            ["app.messages.thread_id", "app.messages.message_id"],
+            name="fk_content_blocks_turn",
+        ),
+        sa.UniqueConstraint("thread_id", "block_id", name="uq_thread_block"),
         schema="app",
-    )
-    op.create_index(
-        "ix_app_content_blocks_thread_id", "content_blocks", ["thread_id"], schema="app"
     )
     op.create_table(
         "interrupts",
         sa.Column("thread_id", sa.String(length=128), primary_key=True),
+        sa.Column("turn_id", sa.String(length=128), nullable=False),
         sa.Column("payload", postgresql.JSONB(astext_type=sa.Text()), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
         sa.ForeignKeyConstraint(["thread_id"], ["app.threads.id"]),

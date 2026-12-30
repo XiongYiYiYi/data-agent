@@ -13,6 +13,8 @@ from psycopg_pool import AsyncConnectionPool
 
 from app.agent.graph import build_verify_graph
 from app.api.app import create_app
+from app.core.clock import Clock
+from app.core.model import ModelClient
 from app.infra.clock import FakeClock
 from app.infra.db import create_engine, create_session_factory
 from app.infra.model import FakeModelClient
@@ -23,15 +25,15 @@ from app.modules.runtime.service import RuntimeService
 os.environ.setdefault("LANGGRAPH_STRICT_MSGPACK", "true")
 
 
-def create_application() -> FastAPI:
+def create_application(model: ModelClient | None = None, clock: Clock | None = None) -> FastAPI:
     """创建可运行的应用，并在生命周期内打开检查点连接池。"""
 
     settings = Settings()
     engine = create_engine(settings)
     session_factory = create_session_factory(engine)
     runtime = RuntimeService(session_factory)
-    clock = FakeClock()
-    model = FakeModelClient()
+    app_clock = clock or FakeClock()
+    app_model = model or FakeModelClient()
     holder: dict[str, Any] = {}
     pool = AsyncConnectionPool(
         conninfo=settings.checkpoint_database_url,
@@ -50,7 +52,7 @@ def create_application() -> FastAPI:
         await pool.open()
         checkpointer = AsyncPostgresSaver(cast(AsyncConnectionPool[AsyncConnection[DictRow]], pool))
         await checkpointer.setup()
-        holder["graph"] = build_verify_graph(model, clock, checkpointer)
+        holder["graph"] = build_verify_graph(app_model, app_clock, checkpointer)
         try:
             yield
         finally:
@@ -67,7 +69,7 @@ def create_application() -> FastAPI:
     origins = [item.strip() for item in settings.cors_origins.split(",") if item.strip()]
     return create_app(
         runtime=runtime,
-        clock=clock,
+        clock=app_clock,
         get_graph=get_graph,
         cors_origins=origins,
         lifespan=lifespan,

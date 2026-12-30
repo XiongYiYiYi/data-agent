@@ -1,4 +1,4 @@
-import type { ContentBlock } from "./types";
+import type { StoredContentBlock as ContentBlock } from "../../api/generated";
 
 const KIND_LABEL: Record<ContentBlock["kind"], string> = {
   conclusion: "结论",
@@ -11,6 +11,7 @@ export function ContentBlockCard({ block }: { block: ContentBlock }) {
   return (
     <article
       data-testid={`content-block-${block.kind}`}
+      data-turn-id={block.turnId}
       className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm"
     >
       <p className="text-xs tracking-wide text-slate-500">{KIND_LABEL[block.kind]}</p>

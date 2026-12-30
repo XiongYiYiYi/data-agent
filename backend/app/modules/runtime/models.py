@@ -3,7 +3,16 @@
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import DateTime, ForeignKey, String, Text, UniqueConstraint
+from sqlalchemy import (
+    BigInteger,
+    DateTime,
+    ForeignKey,
+    ForeignKeyConstraint,
+    Identity,
+    String,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -41,13 +50,23 @@ class MessageRecord(Base):
 
 
 class ContentBlockRecord(Base):
-    """自定义内容块。"""
+    """自定义内容块。序号保证稳定顺序，编号只在同一会话内唯一。"""
 
     __tablename__ = "content_blocks"
-    __table_args__ = {"schema": "app"}
+    __table_args__ = (
+        UniqueConstraint("thread_id", "block_id", name="uq_thread_block"),
+        ForeignKeyConstraint(
+            ["thread_id", "turn_id"],
+            ["app.messages.thread_id", "app.messages.message_id"],
+            name="fk_content_blocks_turn",
+        ),
+        {"schema": "app"},
+    )
 
-    id: Mapped[str] = mapped_column(String(128), primary_key=True)
-    thread_id: Mapped[str] = mapped_column(String(128), ForeignKey("app.threads.id"), index=True)
+    seq: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    block_id: Mapped[str] = mapped_column(String(160))
+    thread_id: Mapped[str] = mapped_column(String(128), ForeignKey("app.threads.id"))
+    turn_id: Mapped[str] = mapped_column(String(128))
     kind: Mapped[str] = mapped_column(String(32))
     title: Mapped[str] = mapped_column(String(256))
     body: Mapped[str] = mapped_column(Text)
@@ -64,5 +83,6 @@ class InterruptRecord(Base):
     thread_id: Mapped[str] = mapped_column(
         String(128), ForeignKey("app.threads.id"), primary_key=True
     )
+    turn_id: Mapped[str] = mapped_column(String(128))
     payload: Mapped[dict[str, Any]] = mapped_column(JSONB)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

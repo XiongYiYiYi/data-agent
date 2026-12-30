@@ -15,7 +15,10 @@ from app.infra.settings import Settings
 def create_engine(settings: Settings) -> AsyncEngine:
     """创建异步引擎。"""
 
-    return create_async_engine(settings.database_url, pool_pre_ping=True)
+    # 每个运行会占用一个连接持有会话锁。
+    return create_async_engine(
+        settings.database_url, pool_pre_ping=True, pool_size=10, max_overflow=20
+    )
 
 
 def create_session_factory(engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:

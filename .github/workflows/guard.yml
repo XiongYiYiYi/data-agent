@@ -1,0 +1,55 @@
+name: Guard
+
+# 单独成一个工作流，加标签时只重跑这一项。
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+
+jobs:
+  guard:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: 检查已有测试、门禁配置和 CI 的改动
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          PR: ${{ github.event.pull_request.number }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          LABEL: gate-change-approved
+        run: |
+          set -euo pipefail
+          # 优先使用基线分支上的脚本，避免 PR 自己放宽判定。
+          script="$RUNNER_TEMP/guard.py"
+          if git cat-file -e "$BASE:scripts/guard.py" 2>/dev/null; then
+            git show "$BASE:scripts/guard.py" > "$script"
+          else
+            cp scripts/guard.py "$script"
+          fi
+
+          approved=()
+          labels=$(gh api "repos/$REPO/issues/$PR/labels" --jq '.[].name')
+          if grep -qx "$LABEL" <<< "$labels"; then
+            event=$(gh api --paginate "repos/$REPO/issues/$PR/events" \
+              --jq ".[] | select(.event == \"labeled\" and .label.name == \"$LABEL\") | \"\(.actor.login) \(.created_at)\"" | tail -n 1)
+            actor=${event%% *}
+            labeled_at=${event##* }
+            # 放行只对打标签时的提交有效，之后再推送需要重新打标签。
+            pushed_at=$(gh api "repos/$REPO/actions/runs?head_sha=$HEAD&event=pull_request" \
+              --jq '[.workflow_runs[].created_at] | min')
+            if [ "$actor" = "$OWNER" ] && [[ ! "$labeled_at" < "$pushed_at" ]]; then
+              approved=(--approved)
+            else
+              echo "::warning::标签 $LABEL 无效：需由 $OWNER 在最新提交推送后重新添加。"
+            fi
+          fi
+          python3 "$script" --base "$BASE" --head "$HEAD" "${approved[@]}"

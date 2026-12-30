@@ -33,7 +33,7 @@ CHECKPOINT_TABLES = {
 }
 
 
-def include_object(object_, name, type_, reflected, compare_to):  # noqa: ARG001
+def include_object(object_, name, type_, reflected, compare_to):
     """忽略 LangGraph 自己维护的检查点表。"""
 
     if type_ == "table" and name in CHECKPOINT_TABLES:

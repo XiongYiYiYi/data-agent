@@ -86,13 +86,18 @@ def main() -> None:
     run(["uv", "run", "alembic", "-c", "backend/alembic.ini", "upgrade", "head"])
     run(["uv", "run", "alembic", "-c", "backend/alembic.ini", "check"])
     run(["uv", "run", "pytest", "backend/tests/unit", "-q"])
-    run(["uv", "run", "pytest", "backend/tests/integration", "-q", "-m", "integration"])
+    # 不加 -m 过滤，漏标的用例也会执行；出现 skip 时由 backend/tests/conftest.py 判失败。
+    run(["uv", "run", "pytest", "backend/tests/integration", "-q", "-rs"])
     if not (FRONTEND / "node_modules").exists():
         run(["pnpm", "install", "--frozen-lockfile"], cwd=FRONTEND)
+    run(["uv", "run", "python", "scripts/gen_api.py", "--check"])
     run(["pnpm", "typecheck"], cwd=FRONTEND)
     run(["pnpm", "lint"], cwd=FRONTEND)
     run(["pnpm", "depcruise"], cwd=FRONTEND)
     run(["pnpm", "build"], cwd=FRONTEND)
+    # 浏览器已安装时这一步很快返回。
+    run(["pnpm", "exec", "playwright", "install", "chromium"], cwd=FRONTEND)
+    run(["pnpm", "test:e2e"], cwd=FRONTEND)
     print("\n全部检查通过。")
 
 

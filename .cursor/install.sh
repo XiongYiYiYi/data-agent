@@ -34,3 +34,4 @@ uv sync --frozen
 cd "$ROOT/frontend"
 corepack enable || true
 pnpm install --frozen-lockfile
+pnpm exec playwright install chromium

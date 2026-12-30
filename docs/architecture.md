@@ -1,0 +1,63 @@
+# 架构
+
+记录当前已实现的结构和接口约定。整体方案见 `docs/plan.md`。
+
+## 后端
+
+- `main.py` 组装数据库、假模型、假时钟和检查点连接池。
+- `api` 负责身份、请求清洗、校验和事件落库。
+- `agent` 定义验证图（`ingest` → `clarify` → `finish`），并封装 `ag-ui-langgraph` 的事件转换。
+- `modules/identity` 提供两个测试身份；`modules/runtime` 负责会话归属、会话锁和历史存取。其余业务模块只有空目录。
+- `infra` 放具体实现，`core` 放模型、时钟接口和内容块结构。
+
+数据库分四个 schema：`biz`、`app`、`eval`、`checkpoint`。`checkpoint` 里的表由 LangGraph 启动时创建，Alembic 忽略。
+
+## 前端
+
+`src/App.tsx` 挂载路由和查询缓存，`src/features/verify` 是验证页，`src/api` 是接口调用和由 OpenAPI 生成的类型。依赖方向为入口 → 功能模块 → 接口层。
+
+## 一次运行
+
+1. 浏览器 `POST /api/agui`，身份取自服务端写入的 Cookie。
+2. 后端只取 `threadId`、`runId`、最后一条用户消息和 `resume`，其余字段丢弃。
+3. 校验会话归属，用 PostgreSQL 咨询锁保证同一会话只有一个运行。
+4. 内容块先写入 `app.content_blocks`，再以 `CUSTOM`（`name = content_block`）推送。`seq` 是递增序号，`turnId` 是发起该轮的用户消息号，内容块编号在同一会话内唯一。
+5. 对外只放行运行、步骤、内容块和裁剪后的状态快照。不转发 `MESSAGES_SNAPSHOT`，历史以 `GET /api/threads/{thread_id}` 为准。
+6. 前端用 `fromAgUiMessages` 按轮次还原历史，运行结束或中断后刷新侧栏。
+
+编号限 128 个字符（字母、数字和 `_.:-`），消息限 2000 字，请求体限 256 KB。重复的消息号返回 409，首版不支持编辑和重新生成。
+
+## 澄清恢复接口
+
+暂停时，`RUN_FINISHED.outcome` 为 `{"type": "interrupt", "interrupts": [{"id", "reason", "message", "responseSchema"}]}`，同一份中断也出现在会话接口的 `interrupt` 字段。
+
+恢复仍走 `POST /api/agui`：
+
+```json
+{
+  "threadId": "t1",
+  "runId": "r2",
+  "messages": [],
+  "resume": [{"interruptId": "i1", "status": "resolved", "payload": {"metric": "GMV"}}]
+}
+```
+
+- `status` 为 `resolved` 或 `cancelled`。`payload.metric` 可省略，省略时使用默认指标。
+- 会话不存在或不属于当前用户返回 403；没有待处理中断或编号不匹配返回 409。
+- 有待处理中断时不能发起新提问，返回 409。
+- 只有运行成功结束才清除中断；失败时返回 `RUN_ERROR`，中断保留，可再次恢复。
+- 不接受 `forwardedProps.command.resume`。
+
+## 任务确认接口（约定，尚未实现）
+
+行动确认走独立的任务接口，不占用分析流程的中断。
+
+- `POST /api/tasks/{task_id}/confirm`：待确认 → 执行中，同一事务写入干预事件。
+- `POST /api/tasks/{task_id}/reject`：待确认 → 已驳回，不产生干预事件。
+- 请求体 `{"version": 3, "reason": "可选说明"}`，请求头带 `Idempotency-Key`。
+- 响应 200，返回更新后的任务。
+- 身份取自登录态；无权操作或不存在返回 403，版本冲突或状态不允许返回 409。相同幂等键重复提交返回首次结果。
+
+## 防造假门禁
+
+`scripts/guard.py` 在 PR 上检查：已有测试被修改或删除，门禁配置或 CI 被改动。命中时 `Guard / guard` 失败。仓库所有者核对后给 PR 加标签 `gate-change-approved` 放行。放行只对当前提交有效，再推送后要去掉标签重新添加。新增测试和首次创建门禁文件不拦截。需要在分支保护里把 `guard` 设为必需检查才能阻止合并。

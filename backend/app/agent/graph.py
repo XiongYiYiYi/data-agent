@@ -1,7 +1,6 @@
 """骨架验证图：假数据、一次中断和恢复。"""
 
-from typing import Annotated, Any, TypedDict
-from uuid import uuid4
+from typing import Annotated, Any, NotRequired, TypedDict
 
 from langchain_core.callbacks.manager import adispatch_custom_event
 from langchain_core.runnables import RunnableConfig
@@ -13,22 +12,31 @@ from langgraph.types import interrupt
 from app.core.clock import Clock
 from app.core.model import ModelClient
 
+DEFAULT_METRIC = "GMV"
+# 只有这些字段可以出现在发给浏览器的状态快照里。
+PUBLIC_STATE_KEYS = ("question", "metric")
+
 
 class VerifyState(TypedDict):
     """图状态保持最小，不放身份和提示词。"""
 
     messages: Annotated[list[Any], add_messages]
-    question: str
-    metric: str
+    question: NotRequired[str]
+    metric: NotRequired[str]
 
 
-def _last_user_text(messages: list[Any]) -> str:
+def _last_user_message(messages: list[Any]) -> tuple[str, str]:
     for message in reversed(messages):
         content = getattr(message, "content", None)
-        role = getattr(message, "type", None) or getattr(message, "role", None)
-        if role in {"human", "user"} and isinstance(content, str) and content.strip():
-            return content.strip()
-    return "验证骨架"
+        if getattr(message, "type", None) == "human" and isinstance(content, str):
+            return str(getattr(message, "id", "") or ""), content.strip()
+    raise ValueError("缺少用户消息")
+
+
+def _block_id(kind: str, state: VerifyState) -> str:
+    # 同一轮同类内容块编号固定，失败重试时按编号幂等写入。
+    turn_id, _ = _last_user_message(state["messages"])
+    return f"{turn_id}:{kind}"
 
 
 def build_verify_graph(
@@ -39,12 +47,12 @@ def build_verify_graph(
     """编译验证图。节点直接调用 core 模型接口，不走聊天模型封装。"""
 
     async def ingest(state: VerifyState, config: RunnableConfig) -> dict[str, str]:
-        question = _last_user_text(state.get("messages") or [])
+        _, question = _last_user_message(state["messages"])
         summary = await model.complete(question)
         await adispatch_custom_event(
             "content_block",
             {
-                "id": f"evidence-{uuid4()}",
+                "id": _block_id("evidence", state),
                 "kind": "evidence",
                 "title": "假数据依据",
                 "body": summary,
@@ -54,7 +62,7 @@ def build_verify_graph(
         )
         return {"question": question}
 
-    async def clarify(state: VerifyState, config: RunnableConfig) -> dict[str, str]:
+    async def clarify(state: VerifyState) -> dict[str, str]:
         # 澄清节点只做中断，写操作放到后续节点，避免恢复时重复执行。
         answer = interrupt(
             {
@@ -69,26 +77,22 @@ def build_verify_graph(
                 },
             }
         )
-        metric = "GMV"
         if isinstance(answer, dict):
             if answer.get("__agui_cancelled__"):
-                metric = "已取消"
-            else:
-                raw = answer.get("metric")
-                if isinstance(raw, str) and raw.strip():
-                    metric = raw.strip()
-        elif isinstance(answer, str) and answer.strip():
-            metric = answer.strip()
-        return {"metric": metric}
+                return {"metric": "已取消"}
+            raw = answer.get("metric")
+            if isinstance(raw, str) and raw.strip():
+                return {"metric": raw.strip()}
+        return {}
 
     async def finish(state: VerifyState, config: RunnableConfig) -> dict[str, str]:
         now = clock.now().isoformat()
-        metric = state.get("metric") or "GMV"
-        question = state.get("question") or "验证骨架"
+        metric = state.get("metric") or DEFAULT_METRIC
+        question = state.get("question", "")
         await adispatch_custom_event(
             "content_block",
             {
-                "id": f"conclusion-{uuid4()}",
+                "id": _block_id("conclusion", state),
                 "kind": "conclusion",
                 "title": "验证结论",
                 "body": f"已根据「{question}」完成骨架验证，确认指标为 {metric}。",
@@ -96,7 +100,8 @@ def build_verify_graph(
             },
             config=config,
         )
-        return {}
+        # 清空本轮指标，避免带入下一轮。
+        return {"metric": ""}
 
     builder = StateGraph(VerifyState)
     builder.add_node("ingest", ingest)
