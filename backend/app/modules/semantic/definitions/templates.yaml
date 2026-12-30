@@ -1,0 +1,60 @@
+# 参数化查询模板。{参数} 由调用方填入，生成的查询同样经过权限检查。
+
+templates:
+  metric_trend:
+    name: 指标趋势
+    examples: [最近 7 天 GMV 走势, 近 30 天转化率趋势]
+    params:
+      metric: {type: metric, default: gmv}
+      period: {type: period, default: last_7_days}
+    query:
+      metrics: ["{metric}"]
+      dimensions: [time]
+      time_range: {preset: "{period}"}
+      compare: previous_period
+  metric_by_dimension:
+    name: 按维度对比
+    examples: [各渠道客单价对比, 上周各品类销量排名]
+    params:
+      metric: {type: metric, default: gmv}
+      dimension: {type: dimension, default: channel}
+      period: {type: period, default: last_7_days}
+    query:
+      metrics: ["{metric}"]
+      dimensions: ["{dimension}"]
+      time_range: {preset: "{period}"}
+      compare: previous_period
+      order_by: [{field: "{metric}", direction: desc}]
+  overview:
+    name: 经营概览
+    examples: [昨天经营情况怎么样, 上周整体数据]
+    params:
+      period: {type: period, default: yesterday}
+    query:
+      metrics: [gmv, paid_orders, aov, visitors, conversion_rate]
+      time_range: {preset: "{period}"}
+      compare: previous_period
+  region_compare:
+    name: 区域对比
+    examples: [各区域 GMV 对比, 哪个区域卖得最好]
+    params:
+      metric: {type: metric, default: gmv}
+      period: {type: period, default: last_7_days}
+    query:
+      metrics: ["{metric}"]
+      dimensions: [region]
+      time_range: {preset: "{period}"}
+      compare: previous_period
+      order_by: [{field: "{metric}", direction: desc}]
+  top_products:
+    name: 商品排行
+    examples: [近 30 天销量前 10 的商品, 卖得最好的商品]
+    params:
+      metric: {type: metric, default: gmv}
+      period: {type: period, default: last_30_days}
+    query:
+      metrics: ["{metric}"]
+      dimensions: [product]
+      time_range: {preset: "{period}"}
+      order_by: [{field: "{metric}", direction: desc}]
+      limit: 10

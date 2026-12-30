@@ -7,12 +7,30 @@
 - `main.py` 组装数据库、假模型、假时钟和检查点连接池。
 - `api` 负责身份、请求清洗、校验和事件落库。
 - `agent` 定义验证图（`ingest` → `clarify` → `finish`），并封装 `ag-ui-langgraph` 的事件转换。
-- `modules/identity` 提供两个测试身份；`modules/runtime` 负责会话归属、会话锁和历史存取。其余业务模块只有空目录。
+- `modules/identity` 提供两个测试身份；`modules/runtime` 负责会话归属、会话锁和历史存取；`modules/semantic` 见下节。其余业务模块只有空目录。
 - `infra` 放具体实现，`core` 放模型、时钟接口和内容块结构。
 
 数据库分四个 schema：`biz`、`app`、`eval`、`checkpoint`。`checkpoint` 里的表由 LangGraph 启动时创建，Alembic 忽略。表设计见 `docs/data-model.md`。
 
 `simulator` 独立于后端，负责生成 `biz` 业务数据和 `eval.ground_truth` 真值，并初始化 `app.clock`。说明见 `simulator/README.md`。
+
+## 语义层
+
+`modules/semantic/definitions` 下的 YAML 定义指标、维度和查询模板。调用入口是 `SemanticService.run(query, scope)`，`render_template` 只负责把模板参数变成同样的查询描述。
+
+1. 先检查数据范围。区域范围下请求其他区域或按区域拆分，抛出 `ScopeError`，调用方应直接拒答；未指定区域时自动限定为本区域。
+2. 再校验指标、维度、筛选值、排序和时间范围。出错抛出 `QueryError`，`code` 供程序判断，`message` 可交给模型修正。
+3. 每张事实表各自聚合后全外连接，缺失的加总指标记 0，分母为 0 的比率指标为空。SQL 片段只来自 YAML，筛选值和日期一律绑定参数。
+4. 查询在只读事务中执行。结果带实际时间范围、筛选条件、SQL 和是否截断。
+
+约定：
+
+- 时间范围首尾都包含，最长 366 天，最晚到昨天。相对日期按时钟的北京时间换算。
+- 对比期是紧邻的等长区间，每个指标多出 `__previous` 和 `__change` 两列。`ratio` 类指标的变化是差值，其余是相对变化。按时间拆分时，对比期的日期先平移到本期再分桶，两期每个桶覆盖相同天数。只在对比期出现的分组也会返回，本期加总指标记 0。
+- 只按时间拆分时补齐没有数据的时间桶。没有数据的日期一律按 0 处理，包括早于数据起点的日期。
+- 默认返回 100 行，最多 500 行。未指定排序的时间趋势被截断时保留最近的数据。
+- 同名商品的名称后附编号，例如 `空气炸锅 (#1)`。
+- 语义层尚未接入 `main`。只读角色建好后，由组装处按身份提供连接和对应的 `Scope`。
 
 ## 前端
 
