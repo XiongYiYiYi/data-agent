@@ -6,7 +6,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 from uuid import uuid4
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 
 from app.modules.analysis.baseline import BASE_DAYS, KnownAnomaly
 from app.modules.analysis.detection import Event, ObjectSeries
@@ -156,8 +156,9 @@ async def save_events(
                 record.event_id = event_id
                 record.job_id = job.job_id
                 record.period_start = window.start
-                record.baseline = _round(s.baseline, "0.000001")
-                record.current_value = _round(s.current, "0.000001")
+                places = "0.01" if s.metric == "gmv" else "0.000001"
+                record.baseline = _round(s.baseline, places)
+                record.current_value = _round(s.current, places)
                 record.impact_amount = _round(s.impact, "0.01")
                 record.is_lead = s == event.lead
                 record.cause = None
@@ -170,4 +171,9 @@ async def save_events(
                 delete(AnomalyRecord).where(
                     AnomalyRecord.anomaly_id.in_(stale), AnomalyRecord.anomaly_id.not_in(linked)
                 )
+            )
+            await session.execute(
+                update(AnomalyRecord)
+                .where(AnomalyRecord.anomaly_id.in_(stale))
+                .values(is_lead=False)
             )

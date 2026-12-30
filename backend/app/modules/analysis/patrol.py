@@ -99,7 +99,11 @@ class PatrolService:
             "end": window.end,
             "clock_version": version,
         }
-        key = f"{PATROL}:{PATROL_VERSION}:{today}:{version}" if trigger == "auto" else None
+        key = (
+            f"{PATROL}:{PATROL_VERSION}:{self._config.version}:{today}:{version}"
+            if trigger == "auto"
+            else None
+        )
         return await self._queue.enqueue(
             PATROL, initiator, scope, payload, dedupe_key=key, exclusive="clock_version"
         )

@@ -99,6 +99,19 @@ def test_rules(case: dict[str, Any]) -> None:
         assert hit.impact == case["impact"]
 
 
+def test_amount_floor_and_name_order() -> None:
+    config = load_config()
+    assert (
+        evaluate(config, "east", "channel_gmv", "app", Totals.of(100000), Totals.of(75000)) is None
+    )
+    assert evaluate(config, "east", "product_gmv", "x", Totals.of(20000), Totals.of(11000)) is None
+    pair = [
+        Signal("east", "product_gmv", name, Decimal(0), Decimal(0), Decimal(20000))
+        for name in ("b", "a")
+    ]
+    assert merge(pair)[0].lead.object_id == "a"
+
+
 @cases("merge")
 def test_merge(case: dict[str, Any]) -> None:
     signals = [
@@ -177,6 +190,7 @@ def test_config(tmp_path: Path) -> None:
     head = f"rules:\n{rules}known_anomalies:\n  - {{start: 2026-12-16, end: 2026-12-16, "
     path.write_text(head + "regions: [east]}\n")
     config = read_config(path)
+    assert config.version != load_config().version
     gmv = flat(400000, 250000)
     gmv[date(2026, 12, 16)] = Decimal(2000000)
     series = {("east", "region", "east"): ObjectSeries(gmv)}

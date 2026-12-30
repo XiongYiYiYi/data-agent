@@ -32,6 +32,8 @@ def test_scenarios() -> None:
     assert gen.generate(days=42, scale=0.1, scenario="clean").anomalies == []
     with pytest.raises(ValueError):
         gen.generate(scenario="other")
+    with pytest.raises(ValueError):
+        gen.generate(scenario="campaign", with_anomalies=False)
 
 
 @pytest.mark.parametrize("seed", SEEDS)

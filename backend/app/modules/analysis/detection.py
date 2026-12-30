@@ -1,5 +1,6 @@
 """异常检测：阈值判定和同区域合并。"""
 
+import hashlib
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
@@ -69,6 +70,10 @@ class DetectionConfig(_Strict):
         if missing := [r for r in RULES if r not in rules]:
             raise ValueError(f"缺少检测规则：{'、'.join(missing)}")
         return rules
+
+    @property
+    def version(self) -> str:
+        return hashlib.sha256(self.model_dump_json().encode()).hexdigest()[:8]
 
     def known(self) -> list[KnownAnomaly]:
         return [

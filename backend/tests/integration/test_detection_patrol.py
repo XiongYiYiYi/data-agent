@@ -124,6 +124,22 @@ async def test_patrol_matches_independent_totals(env: Env, db_url: str, data: An
         for s in e.signals
     }
     assert got == want
+    values = {
+        tuple(r[:4]): tuple(r[4:])
+        for r in sql(
+            db_url,
+            "SELECT region_id, object_type, object_id, metric, baseline, current_value,"
+            " period_start FROM app.anomalies",
+        )
+    }
+    for e in expected.events:
+        for s in e.signals:
+            places = Decimal("0.01" if s.metric == "gmv" else "0.000001")
+            assert values[s.region_id, s.object_type, s.object_id, s.metric] == (
+                s.baseline.quantize(places, ROUND_HALF_UP),
+                s.current.quantize(places, ROUND_HALF_UP),
+                WINDOW.start,
+            )
     assert len({(r[1], r[2]) for r in rows}) == len({r[1] for r in rows}) == 4
     for a in data.anomalies:
         assert (a.region, *target_of(a)) in {k[:3] for k in got}
@@ -140,8 +156,10 @@ async def test_patrol_matches_independent_totals(env: Env, db_url: str, data: An
         WINDOW.start,
         WINDOW.end,
     )
+    sql(db_url, "UPDATE app.anomalies SET cause = 'unknown', evidence = '{\"a\": 1}'")
     again = await patrol(env, db_url)
     assert stored(db_url) == rows
+    assert sql(db_url, "SELECT DISTINCT evidence FROM app.anomalies") == [({},)]
     assert sql(db_url, "SELECT DISTINCT job_id, cause FROM app.anomalies") == [(again.job_id, None)]
 
 
@@ -150,6 +168,10 @@ async def test_scoped_patrol_and_history(env: Env, db_url: str, data: Any) -> No
     job = await patrol(env, db_url, region)
     assert job.result and job.result["checked"] == 19
     assert {r[2] for r in stored(db_url)} == {region}
+    await patrol(env, db_url)
+    everyone = stored(db_url)
+    await patrol(env, db_url, region)
+    assert stored(db_url) == everyone
 
     # 该区域此前三周都有已记录的区域级异常，基期样本不足。
     sql(

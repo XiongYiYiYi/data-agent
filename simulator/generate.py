@@ -274,6 +274,8 @@ def generate(
     start, end = today - timedelta(days=days), today - timedelta(days=1)
     if scenario not in SCENARIOS:
         raise ValueError(f"未知场景 {scenario}，可选：{'、'.join(SCENARIOS)}")
+    if scenario == "campaign" and not with_anomalies:
+        raise ValueError("campaign 场景不能关闭异常")
     anomalies: list[Anomaly] = []
     if with_anomalies and scenario == "default":
         anomalies = plan_anomalies(seed, today)

@@ -118,7 +118,7 @@
 
 规则见 `docs/attribution-spec.md`。
 
-- `modules/analysis/baseline.py` 计算基期和剔除日。`detection.py` 判定阈值并合并事件，阈值和登记的已知异常日在 `detection.yaml`。比较使用分数运算，避免舍入影响边界。
+- `modules/analysis/baseline.py` 计算基期和剔除日。`detection.py` 判定阈值并合并事件，阈值和登记的已知异常日在 `detection.yaml`，配置变化后下次启动会重新自动巡检。比较使用分数运算，避免舍入影响边界。
 - `anomaly_store.py` 按区域经 `ScopedQueries` 读取 35 天的逐日 GMV 和退款金额，按对象分批，保证单次不超过 500 行。区域 GMV 由各渠道相加。
 - 写入在 `JobQueue.holding` 的事务里进行，同时核对租约和时钟版本。同一窗口重跑时沿用原有编号，删除不再成立且没有关联任务的记录。
 - `object_id`：区域和渠道存编号，商品存语义层使用的名称。事件影响金额可由触发项重新算出，不单独存储。
