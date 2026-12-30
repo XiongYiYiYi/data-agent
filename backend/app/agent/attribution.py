@@ -203,7 +203,8 @@ class Investigation:
         """校验模型选的工具。选择无效时按假设顺序取下一个没查过的工具。"""
 
         name = reply.get("tool")
-        if name is None and "tool" in reply and self.calls:
+        # 还没有可用证据时不停下，继续查完其余工具。
+        if name is None and "tool" in reply and self.passing:
             return None
         tool: Tool | None = next((t for t in self.tools if t == name), None)
         if tool is not None:
@@ -220,10 +221,10 @@ class Investigation:
                 return tool, target
         if self.passing:
             return None
-        used = {c["tool"] for c in self.calls}
+        left = self._open_tools()
         order: list[Tool] = [*(TOOL_OF[c] for c in self.hypotheses), *self.tools]
         for t in order:
-            if t not in used:
+            if t in left:
                 return t, {}
         return None
 
@@ -244,13 +245,17 @@ class Investigation:
                 ids.append(e.id)
             cause = TOOLS[tool]
             h = self.hypotheses.setdefault(cause, Hypothesis(cause, f"排查{CAUSE_NAMES[cause]}"))
-            # 状态以代码判定为准。
-            h.status = "supported" if any(e.cause == cause for e in self.passing) else "excluded"
+            # 状态以代码判定为准。只查了局部对象不能排除整类原因。
             self.calls.append({"tool": tool, "target": target, "evidence": ids})
+            if any(e.cause == cause for e in self.passing):
+                h.status = "supported"
+            elif tool not in self._open_tools():
+                h.status = "excluded"
+            state = HYPOTHESIS[h.status] if h.status != "untested" else "局部核查未通过"
             step.detail |= {
                 "evidence": ids,
-                "passed": [e.id for e in found if e.passed and e.id],
-                "message": f"{TOOL_NAMES[tool]}：{len(ids)} 条证据，{HYPOTHESIS[h.status]}",
+                "passed": [i for i in ids if any(e.id == i for e in self.passing)],
+                "message": f"{TOOL_NAMES[tool]}：{len(ids)} 条证据，{state}",
             }
 
     async def hypothesize(self) -> tuple[Tool, dict[str, str]] | None:
@@ -482,11 +487,15 @@ class PatrolAnalyst:
     ) -> tuple[str | None, dict[str, Any]]:
         thread, turn = f"patrol-{job_id}", uuid4().hex
         now = self._clock.now()
-        await self._runtime.ensure_thread(thread, identity.id, identity.scope, now)
         where = " ".join(request.filters.values()) or identity.region_name or ""
         name = load_catalog().metrics[request.metric].name
-        await self._runtime.add_user_message(thread, turn, f"巡检归因：{where} {name}", now)
-        recorder = await self._log.start(thread, turn, identity.id, identity.scope)
+        try:
+            await self._runtime.ensure_thread(thread, identity.id, identity.scope, now)
+            await self._runtime.add_user_message(thread, turn, f"巡检归因：{where} {name}", now)
+            recorder = await self._log.start(thread, turn, identity.id, identity.scope)
+        except Exception:
+            logger.exception("无法登记巡检归因")
+            recorder = None
         if recorder is None:
             return None, {"status": "failed", "error": "log_unavailable"}
         recorder.set_intent("attribution")

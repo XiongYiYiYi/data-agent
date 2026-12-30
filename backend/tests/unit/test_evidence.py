@@ -76,6 +76,15 @@ def test_feedback_base_uses_median() -> None:
     assert feedback_base(cut, counts) == Fraction(43, 2)
 
 
+@pytest.mark.parametrize("days", [1, 3])
+def test_feedback_base_short_period(days: int) -> None:
+    start = date(2026, 12, 23)
+    base = build_baseline(start, start + timedelta(days - 1), date(2026, 10, 1))
+    # 反馈落在本期没有出现的星期几，同样计入。
+    counts = {start - timedelta(days=28 - 7 * i - 5): 7 for i in range(4)}
+    assert feedback_base(base, counts) == days
+
+
 def test_daily_budget() -> None:
     d = date(2026, 12, 1)
     got = daily_budget(

@@ -56,6 +56,7 @@ query 的结构：
     query 只写 metrics（用户问的那个指标，照实填写）、filters 和 time_range，
     不要写 dimensions、compare、order_by、limit。用户问的指标不在列表中时用 unsupported。
     归因的追问（如“那华南呢”“换成退款率呢”）同样用 attribution 并写 follow_up。
+    要求解释同比（与去年同期相比）的变化时用 unsupported。
     只问变化了多少、是否上涨时仍用 query。"""
 
 _REPAIR = """上面的输出无法执行：{error}

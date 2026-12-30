@@ -32,6 +32,8 @@ class Baseline:
     samples: dict[int, tuple[date, ...]]
     excluded: tuple[date, ...]
     covered: bool
+    # 整个窗口内的有效日，不限本期出现的星期几。
+    valid: tuple[date, ...] = ()
 
     @property
     def counts(self) -> dict[int, int]:
@@ -89,6 +91,7 @@ def build_baseline(
         {w: tuple(days) for w, days in samples.items()},
         tuple(d for d in window if d in excluded),
         data_start is not None and start >= data_start,
+        tuple(d for d in window if data_start and d >= data_start and d not in excluded),
     )
 
 

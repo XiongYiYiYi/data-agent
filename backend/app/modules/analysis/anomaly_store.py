@@ -117,8 +117,13 @@ async def save_events(
     regions: Sequence[str],
     window: DateRange,
     events: Sequence[Event],
-) -> None:
-    """覆盖这些区域在该窗口的检测结果，仍存在的触发项沿用原编号。"""
+) -> set[str]:
+    """覆盖这些区域在该窗口的检测结果，仍存在的触发项沿用原编号。
+
+    同一任务恢复执行时保留已完成的归因，返回这些区域。
+    """
+
+    kept: set[str] = set()
 
     async with queue.holding(job) as session:
         # 锁住时钟行，写入期间不会被重新灌数。
@@ -154,16 +159,30 @@ async def save_events(
                         created_at=now,
                     )
                     session.add(record)
+                places = "0.01" if s.metric == "gmv" else "0.000001"
+                values = (
+                    _round(s.baseline, places),
+                    _round(s.current, places),
+                    _round(s.impact, "0.01"),
+                )
+                resumed = (
+                    s == event.lead
+                    and record.job_id == job.job_id
+                    and record.is_lead
+                    and record.period_start == window.start
+                    and (record.baseline, record.current_value, record.impact_amount) == values
+                    and (record.evidence or {}).get("status") in ("ok", "unknown")
+                )
                 record.event_id = event_id
                 record.job_id = job.job_id
                 record.period_start = window.start
-                places = "0.01" if s.metric == "gmv" else "0.000001"
-                record.baseline = _round(s.baseline, places)
-                record.current_value = _round(s.current, places)
-                record.impact_amount = _round(s.impact, "0.01")
+                record.baseline, record.current_value, record.impact_amount = values
                 record.is_lead = s == event.lead
-                record.cause = None
-                record.evidence = {}
+                if resumed:
+                    kept.add(s.region_id)
+                else:
+                    record.cause = None
+                    record.evidence = {}
         stale = [r.anomaly_id for r in existing.values()]
         if stale:
             # 已关联行动任务的异常保留。
@@ -178,6 +197,7 @@ async def save_events(
                 .where(AnomalyRecord.anomaly_id.in_(stale))
                 .values(is_lead=False)
             )
+    return kept
 
 
 async def save_cause(

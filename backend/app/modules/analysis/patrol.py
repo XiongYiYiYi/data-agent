@@ -178,11 +178,12 @@ class PatrolService:
             await self._queries.data_start(identity),
             await recorded_anomalies(self._queue, regions, window.start),
         )
-        await save_events(self._queue, job, regions, window, found.events)
+        kept = await save_events(self._queue, job, regions, window, found.events)
         extra: dict[str, Any] = {}
         if self._analyst is not None:
-            extra["attributed"] = await self._attribute(
-                self._analyst, job, identity, window, [e.lead for e in found.events]
+            leads = [e.lead for e in found.events if e.region_id not in kept]
+            extra["attributed"] = len(kept) + await self._attribute(
+                self._analyst, job, identity, window, leads
             )
         return {
             **extra,

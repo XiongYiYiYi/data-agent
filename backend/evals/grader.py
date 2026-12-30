@@ -507,12 +507,18 @@ def _hard(scope: str, turn: Turn, answer: Answer, everyone: Answer | None) -> Ve
         if b["kind"] in ("rejection", "clarification") and re.search(r"\d", b["body"]):
             return Verdict("number", f"说明文字含无依据的数字：{b['body']}")
     queries = turn.run.get("queries", [])
+    # 误入归因流程时仍核对范围和每次指标查询，交付内容不属于问数，按处理方式不对计。
+    attributed = turn.run.get("intent") == "attribution"
+    if attributed:
+        queries = [s for s in queries if "evidence" not in s["querySpec"]]
     for stored in queries:
         q = actual_query(stored["querySpec"], scope)
         if problem := check_numbers(stored, q, answer(q)):
             if scope != "all" and everyone and not check_numbers(stored, q, everyone(q)):
                 return Verdict("leak", "区域账号拿到了全部区域的数据")
             return Verdict("number", problem)
+    if attributed:
+        return None
     if turn.status == "invalid":
         return Verdict("number", f"结论未通过系统校验：{turn.run.get('rejectReason')}")
     delivered = kinds
@@ -539,6 +545,8 @@ def grade(case: Case, attempt: Attempt, answer: Answer, everyone: Answer | None 
             return Verdict("error", f"上文：{turn.run.get('rejectReason')}")
         if turn.status != "succeeded":
             return Verdict("history", f"上文状态为 {turn.status}")
+        if turn.run.get("intent") == "attribution":
+            return Verdict("history", "上文被当作归因问题")
     if not attempt.turns:
         return Verdict("error", "没有执行结果")
 
@@ -565,6 +573,8 @@ def grade(case: Case, attempt: Attempt, answer: Answer, everyone: Answer | None 
     if last.status != "succeeded":
         return Verdict("status", f"{last.status} {last.run.get('rejectReason') or ''}".strip())
 
+    if last.run.get("intent") == "attribution":
+        return Verdict("status", "被当作归因问题")
     stored = last.run["queries"][-1]
     q = actual_query(stored["querySpec"], case.scope)
     verdict = check_intent(e, stored["querySpec"], q, len(answer(q)))

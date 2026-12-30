@@ -91,7 +91,7 @@ def _now(days: list[date], value: Mapping[date, Fraction]) -> Fraction:
 def feedback_base(baseline: Baseline, counts: Mapping[date, int]) -> Fraction:
     """四个 7 天段各自折算成整周后取中位数，再折算到本期天数。"""
 
-    valid = set(baseline.weights())
+    valid = set(baseline.valid)
     weeks = []
     for i in range(4):
         first = baseline.window_start + timedelta(days=7 * i)
@@ -206,7 +206,9 @@ class Investigator:
             cause, tool, target, scope, facts, checks, {k: _f(v) for k, v in shown.items()}, by_gmv
         )
 
-    async def _cube(self, dim: str, scope: Mapping[str, str]) -> Cube:
+    async def _cube(self, dim: str, scope: Mapping[str, str] | None = None) -> Cube:
+        """默认按本次分析范围统计。工具参数只用来挑选对象，不改变统计口径。"""
+
         return await self.data.cube([dim], scope, name="evidence_metrics")
 
     def _moved(self, metric: str, obj: Pair) -> dict[str, Any]:
@@ -225,7 +227,7 @@ class Investigator:
         hits = {k: v for k, v in zero.items() if any(d in v for d in self.days)}
         if not hits:
             return []
-        cube = await self._cube("product", scope)
+        cube = await self._cube("product")
         found = []
         for (region, product), marks in hits.items():
             obj = cube.get((region, product), Pair())
@@ -262,11 +264,12 @@ class Investigator:
                 moved[key] = (before, after)
         if not moved:
             return []
-        cube = await self._cube("channel", scope)
+        cube = await self._cube("channel")
         traffic = cube
-        if PRODUCT_DIMS & set(scope):
+        whole = self.data.request.filters
+        if PRODUCT_DIMS & set(whole):
             # 访客数按证据对象自身统计。
-            own = {d: v for d, v in scope.items() if d not in PRODUCT_DIMS}
+            own = {d: v for d, v in whole.items() if d not in PRODUCT_DIMS}
             traffic = await self.data.cube(["channel"], own, ("visitors",), "evidence_metrics")
         found = []
         for (region, channel), (before, after) in moved.items():
@@ -300,7 +303,7 @@ class Investigator:
         hits = {k: v for k, v in counts.items() if any(d in v for d in self.days)}
         if not hits:
             return []
-        cube = await self._cube("product", scope)
+        cube = await self._cube("product")
         found = []
         for (region, product), seen in hits.items():
             obj = cube.get((region, product), Pair())
@@ -321,39 +324,67 @@ class Investigator:
             )
         return found
 
+    def _cover(
+        self, regions: list[str], marks: Mapping[str, Mapping[date, Fraction]]
+    ) -> tuple[Fraction, Fraction]:
+        before = sum((_avg(self.data.baselines[r], marks[r]) for r in regions), Fraction(0))
+        after = sum((_now(self.days, marks[r]) for r in regions), Fraction(0))
+        return before / len(regions), after / len(regions)
+
     async def _campaigns(self, scope: dict[str, str]) -> list[Evidence]:
-        rows = await self._read("campaigns", scope)
+        whole = dict(self.data.request.filters)
+        rows = await self._read("campaigns", whole)
+
+        def area_of(row: dict[str, Any]) -> tuple[Any, ...]:
+            return row["channel"], row["category"], row["product"]
+
+        def group_of(row: dict[str, Any]) -> tuple[Any, ...]:
+            return row["group"], *area_of(row)
+
+        # 工具参数只决定看哪些活动组。
+        chosen = {
+            group_of(r) for r in (rows if scope == whole else await self._read("campaigns", scope))
+        }
         # 同一作用范围先后的多场活动合并；同一 campaign_group 跨区域合并。
         every = days_of(self.span.start, self.span.end)
-        covered: dict[tuple[Any, ...], dict[date, Fraction]] = defaultdict(dict)
-        for row in rows:
-            area = (row["channel"], row["category"], row["product"])
-            for d in every:
-                if row["start"] <= d <= row["end"]:
-                    covered[row["region"], *area][d] = Fraction(1)
-
+        covered: dict[tuple[Any, ...], dict[str, dict[date, Fraction]]] = defaultdict(
+            lambda: defaultdict(dict)
+        )
         groups: dict[tuple[Any, ...], list[dict[str, Any]]] = defaultdict(list)
         for row in rows:
-            groups[row["group"], row["channel"], row["category"], row["product"]].append(row)
+            groups[group_of(row)].append(row)
+            for d in every:
+                if row["start"] <= d <= row["end"]:
+                    covered[area_of(row)][row["region"]][d] = Fraction(1)
+
+        def regions_of(key: tuple[Any, ...]) -> list[str]:
+            return sorted({m["region"] for m in groups[key]})
+
+        def weight(key: tuple[Any, ...]) -> tuple[Fraction, date, str]:
+            own: dict[str, dict[date, Fraction]] = defaultdict(dict)
+            for m in groups[key]:
+                for d in every:
+                    if m["start"] <= d <= m["end"]:
+                        own[m["region"]][d] = Fraction(1)
+            before, after = self._cover(regions_of(key), own)
+            main = after - before if self.direction == "up" else before - after
+            return main, max(m["end"] for m in groups[key]), str(key[0])
 
         found: list[Evidence] = []
-        seen: set[tuple[Any, ...]] = set()
-        # 先看最近的活动，同一作用范围只保留一条。
-        for (_, channel, category, product), members in sorted(
-            groups.items(), key=lambda g: (max(m["end"] for m in g[1]), g[0][0]), reverse=True
-        ):
-            regions = sorted({m["region"] for m in members})
-            ident = (tuple(regions), channel, category, product)
-            if ident in seen:
-                continue
-            seen.add(ident)
+        seen: dict[tuple[Any, ...], set[str]] = defaultdict(set)
+        # 区域多的在前，被它包含的活动组不再单列；同样多时取最能代表变化方向的一组。
+        for key in sorted(groups, key=lambda k: (len(regions_of(k)), *weight(k)), reverse=True):
+            _, channel, category, product = key
             area = (channel, category, product)
-            before = sum(
-                (_avg(self.data.baselines[r], covered[r, *area]) for r in regions), Fraction(0)
-            ) / len(regions)
-            after = sum((_now(self.days, covered[r, *area]) for r in regions), Fraction(0)) / len(
-                regions
-            )
+            regions = regions_of(key)
+            if set(regions) <= seen[area]:
+                continue
+            seen[area] |= set(regions)
+            if key not in chosen and not any(
+                k in chosen and k[1:] == area and set(regions_of(k)) <= set(regions) for k in groups
+            ):
+                continue
+            before, after = self._cover(regions, covered[area])
             if before == after:
                 continue
             target = {
@@ -361,8 +392,8 @@ class Investigator:
                 for d, v in (("channel", channel), ("category", category), ("product", product))
                 if v
             }
-            inner = {**scope, **target}
-            if "product" in scope:
+            inner = {**whole, **target}
+            if "product" in whole:
                 inner.pop("category", None)
             dim = "product" if PRODUCT_DIMS & set(inner) else "channel"
             cube = await self._cube(dim, inner)
@@ -374,7 +405,7 @@ class Investigator:
                 "coverage": after,
                 "object_change": change_of(looked, obj),
             }
-            latest = max(members, key=lambda m: m["end"])
+            latest = max(groups[key], key=lambda m: m["end"])
             where = (
                 "、".join(regions)
                 if len(regions) < len(self.data.regions) or len(regions) == 1

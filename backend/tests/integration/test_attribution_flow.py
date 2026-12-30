@@ -23,6 +23,10 @@ from app.modules.runtime.jobs import JobQueue, JobWorker
 from app.modules.runtime.runlog import RunLog, Versions
 from app.modules.runtime.service import RuntimeService
 from app.modules.semantic.access import ScopedQueries
+from evals.grader import Attempt, grade
+from evals.oracle import open_oracle
+from evals.runner import Session
+from evals.suite import load_suite
 from tests.db_support import temp_database
 from tests.evidence_support import WINDOW, Scripted, request_for, trimmed
 from tests.integration.conftest import login
@@ -166,6 +170,33 @@ def test_step_limit(db_url: str) -> None:
     with app(db_url, model) as client:
         found = detail(Turn(client, new_thread(), "为什么", "u1"))
     assert len(found["calls"]) == 6 and found["cause"] == "unknown"
+    assert {h["cause"]: h["status"] for h in found["hypotheses"]}["quality_issue"] == "untested"
+
+
+def test_partial_check_does_not_exclude(db_url: str) -> None:
+    model = Scripted(
+        parse=[attr(region="西南")],
+        hypothesize={"tool": "budget", "target": {"channel": "小程序"}},
+        investigate={"tool": None},
+    )
+    with app(db_url, model) as client:
+        found = detail(Turn(client, new_thread(), "为什么", "u1"))
+    assert ("budget", {}) in [(c["tool"], c["target"]) for c in found["calls"]]
+    assert found["cause"] == "ad_cut"
+
+
+def test_regression_grader_tolerates_attribution(db_url: str) -> None:
+    cases = {c.id: c for c in load_suite().cases}
+    model = Scripted(parse=[attr(region="西南"), attr(product="空气炸锅")])
+    with app(db_url, model) as client, open_oracle(Settings(database_url=db_url)) as oracle:
+        for cid, user in (("compare-01", "hq"), ("basic-12", "south")):
+            case = cases[cid]
+            turn = Session(client, user).ask(new_thread(), "为什么")
+            assert [b["kind"] for b in turn.blocks] == ["evidence", "table", "conclusion"]
+            verdict = grade(
+                case, Attempt(turns=[turn]), lambda q, c=case: oracle.answer(c.scope, q)
+            )
+            assert verdict.kind == "status", verdict
 
 
 def test_bad_inference_and_limits(db_url: str) -> None:
@@ -267,6 +298,27 @@ async def test_patrol_attributes_leads(db_url: str, data: Any) -> None:
             db_url, "SELECT count(*) FROM app.anomalies WHERE NOT is_lead AND cause IS NOT NULL"
         ) == [(0,)]
 
+        # 同一任务中断后恢复，不重复已完成的归因。
+        ((version,),) = sql(db_url, "SELECT version FROM app.clock")
+        payload = {"trigger": "manual", "start": WINDOW.start, "end": WINDOW.end}
+        await env.queue.enqueue(PATROL, "system", "all", payload | {"clock_version": version})
+        job = await env.queue.claim([PATROL])
+        assert job
+        seen: list[AttrRequest] = []
+
+        async def flaky(_: Any, request: AttrRequest, __: str) -> tuple[str | None, dict[str, Any]]:
+            seen.append(request)
+            if len(seen) == 2:
+                raise RuntimeError("中断")
+            return "unknown", {"status": "unknown"}
+
+        service = PatrolService(env.queue, env.runtime, env.queries, analyst=flaky)
+        with pytest.raises(RuntimeError):
+            await service.run(job)
+        assert (await service.run(job))["attributed"] == 4
+        assert len(seen) == 5 and seen.count(seen[0]) == 1
+        await env.queue.succeed(job, {})
+
         result = await env.patrol(db_url, Scripted(hypothesize=ModelError("x")), "south")
         assert result["attributed"] == 0
         ((cause, evidence),) = sql(
@@ -292,6 +344,23 @@ async def test_campaign_evidence() -> None:
                 (e,) = await Investigator(ds, res.total, "down").call("campaigns")
                 assert e.passed and e.facts["base_coverage"] == 0.5 and e.facts["coverage"] == 0
 
+            # 工具参数只挑选对象；本期新开的短活动不改变标签。
+            ds = await open_dataset(Source(env.queries, HQ), request_for(a, "conversion_rate"))
+            res = await analyze(ds)
+            (e,) = await Investigator(ds, res.total, "down").call("campaigns", {"product": "口红"})
+            assert e.passed and not e.by_gmv
+            sql(
+                url,
+                "INSERT INTO biz.campaigns SELECT 99, 'late', region_id, '新活动', kind,"
+                " %s, %s, channel, category, product_id FROM biz.campaigns"
+                " WHERE campaign_group = 'promo-2'",
+                WINDOW.end,
+                WINDOW.end,
+            )
+            (late,) = await Investigator(ds, res.total, "down").call("campaigns")
+            assert late.target == e.target
+            sql(url, "DELETE FROM biz.campaigns WHERE campaign_id = 99")
+
             # 同一活动组跨区域合并为一个对象。
             sql(
                 url,
@@ -306,5 +375,9 @@ async def test_campaign_evidence() -> None:
             found = await Investigator(ds, res.total, "down").call("campaigns")
             assert len(found) == 1 and found[0].target.startswith("全部区域")
             assert REGIONS[a.region] not in found[0].target
+            narrowed = await Investigator(ds, res.total, "down").call(
+                "campaigns", {"region": REGIONS[a.region]}
+            )
+            assert [x.target for x in narrowed] == [found[0].target]
         finally:
             await env.close()

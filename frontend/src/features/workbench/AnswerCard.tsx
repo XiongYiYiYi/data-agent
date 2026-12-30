@@ -339,6 +339,7 @@ function Body(props: Props) {
             <div className={card}>
               {caution}
               <ResultTable table={table} />
+              {basis?.baseline && <Definition basis={basis} />}
               <Actions {...props} />
             </div>
           )}

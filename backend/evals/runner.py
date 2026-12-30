@@ -101,7 +101,9 @@ class Session:
         response.raise_for_status()
         # 只按换行切分，正文里可能有其他分行字符。
         events = [json.loads(x[5:]) for x in response.text.split("\n") if x.startswith("data:")]
-        blocks = [e["value"] for e in events if e["type"] == "CUSTOM"]
+        blocks = [
+            e["value"] for e in events if e["type"] == "CUSTOM" and e.get("name") == "content_block"
+        ]
         found = self._client.get(
             "/api/runs", params={"client_run_id": run_id}, headers=self._headers
         )

@@ -135,13 +135,14 @@
 ## 取证
 
 - `modules/semantic/evidence.py` 定义取证用的固定查询，经 `ScopedQueries.evidence` 以当前身份执行，不开放为问数指标，不读成本。每次查询都记入 `app.query_results`，`query_spec.evidence` 标明类型。
-- `modules/analysis/evidence.py` 用分数运算判定最低证据条件。`gather.py` 的 `Investigator` 每次调用一个工具，最多返回 3 个对象，满足条件的在前。工具参数只能在本次范围内收窄，无效参数按未指定处理。
-- `agent/attribution.py` 的 `Attributor` 编排拆解、假设、取证、推断和校验。模型只选择工具、主因和证据编号，假设状态以代码判定为准。模型给出无效选择且还没有可用证据时，按假设顺序继续。
+- `modules/analysis/evidence.py` 用分数运算判定最低证据条件。`gather.py` 的 `Investigator` 每次调用一个工具，最多返回 3 个对象，满足条件的在前。工具参数只用来挑选本次范围内的对象，事实和贡献仍按证据对象与分析范围的交集计算，无效参数按未指定处理。
+- `agent/attribution.py` 的 `Attributor` 编排拆解、假设、取证、推断和校验。模型只选择工具、主因和证据编号，假设状态以代码判定为准。还没有可用证据时，即使模型想停下或给出无效选择，也按假设顺序查完其余工具。只查了局部对象不能排除一类原因。
 - 推理说明里的事实用占位符引用，由 `modules/report/attribution.py` 填入；模型自己写的数字会让校验失败。
 - 质量反馈原文只取每条证据最常见的 3 条，去掉控制字符和标记符号并截断到 40 字，放在 `untrusted_feedback` 字段交给模型，不进入回答。反馈类型只认固定映射。
 - 上限由 `ATTRIBUTION_MAX_STEPS`（最多 6）、`ATTRIBUTION_TIMEOUT_SECONDS`、`ATTRIBUTION_MAX_COST` 配置。步数用完后用已有证据推断；时间和成本超限与问数一样中止。问答入口的成本包含解析问题的费用。
 - `/api/ask`：`parse` 输出 `attribution` 意图后进入 `attribute` 和 `investigate`。`attribute` 在取分析指标前推送 `CUSTOM` 事件 `attribution_basis`，内容与随后落库的 `evidence` 块相同。内容块依次为 `evidence`（多出 `baseline`）、`table`、`conclusion` 或 `error`，后者的 `extra.attribution` 包含状态（`ok`、`unknown`、`insufficient`、`invalid`）、主因、拆解、证据、假设和调用记录。`last_query` 带 `attribution` 标记。
-- 巡检保存检测结果后，经 `PatrolAnalyst` 逐个归因主触发项并写入 `cause` 和 `evidence`。每个事件一条执行记录，会话为 `patrol-{job_id}`，提示词版本以 `patrol-` 开头，不出现在问答会话列表。失败时 `cause` 为空，`evidence.status` 为 `failed` 或 `invalid`。
+- 巡检保存检测结果后，经 `PatrolAnalyst` 逐个归因主触发项并写入 `cause` 和 `evidence`。每个事件一条执行记录，会话为 `patrol-{job_id}`，提示词版本以 `patrol-` 开头，不出现在问答会话列表。失败时 `cause` 为空，`evidence.status` 为 `failed` 或 `invalid`。同一任务中断后恢复时跳过已完成的归因。
+- 问数回归评测中若某题误入归因流程，仍核对范围和每次指标查询的数值，结果记为处理方式不对。
 
 ## 前端
 
