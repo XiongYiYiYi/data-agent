@@ -31,6 +31,7 @@ from app.modules.identity.catalog import REGIONS, Identity
 from app.modules.semantic.access import ScopedQueries
 from app.modules.semantic.catalog import REGION, TIME, Catalog, load_catalog
 from app.modules.semantic.compiler import Scope, plan_query
+from app.modules.semantic.evidence import EvidenceQuery, EvidenceRows
 from app.modules.semantic.guard import check_raw_scope
 from app.modules.semantic.query import MAX_LIMIT, DateRange, QueryError, ScopeError, parse_query
 from app.modules.semantic.service import QueryResult
@@ -53,6 +54,7 @@ Filters = Mapping[str, str]
 Key = tuple[str, ...]
 Cube = dict[Key, Pair]
 Runner = Callable[[dict[str, Any], str], Awaitable[tuple[str, QueryResult]]]
+EvidenceRunner = Callable[[EvidenceQuery], Awaitable[tuple[str, EvidenceRows]]]
 
 
 class UnsupportedError(Exception):
@@ -128,6 +130,14 @@ class Source:
     identity: Identity
     runner: Runner | None = None
     used: list[str] = field(default_factory=list)
+    evidence_runner: EvidenceRunner | None = None
+
+    async def evidence(self, query: EvidenceQuery) -> EvidenceRows:
+        if self.evidence_runner is None:
+            return await self.queries.evidence(self.identity, query)
+        query_id, result = await self.evidence_runner(query)
+        self.used.append(query_id)
+        return result
 
     async def run(self, spec: dict[str, Any], name: str) -> QueryResult:
         if self.runner is None:
@@ -170,6 +180,9 @@ class Dataset:
         self.baselines = baselines
         self._sizes = sizes
         self._cache: dict[Any, Cube] = {}
+        self._origin: dict[Any, list[str]] = {}
+        # 各维度的已知取值。
+        self.values: dict[str, set[str]] = {}
 
     @property
     def regions(self) -> list[str]:
@@ -269,7 +282,10 @@ class Dataset:
             metrics = SALES if product else (*SALES, *TRAFFIC)
         key = (tuple(inner), tuple(sorted(scope.items())), metrics)
         if key in self._cache:
+            # 复用缓存时也记下数据来自哪些查询。
+            self.source.used += self._origin[key]
             return self._cache[key]
+        mark = len(self.source.used)
 
         regions = [r for r in self.regions if scope.get(REGION, r) == r]
         shared: dict[tuple[tuple[date, Fraction], ...], list[str]] = {}
@@ -292,6 +308,7 @@ class Dataset:
             for k in sorted({*base, *current})
         }
         self._cache[key] = cube
+        self._origin[key] = self.source.used[mark:]
         return cube
 
     async def total(self, filters: Filters | None = None, name: str = "attribution") -> Pair:
@@ -361,7 +378,9 @@ async def open_dataset(
         )
         for r in regions
     }
-    return Dataset(source, request, baselines, {d: len(v) for d, v in sizes.items()})
+    data = Dataset(source, request, baselines, {d: len(v) for d, v in sizes.items()})
+    data.values = {d: set(v) for d, v in sizes.items()}
+    return data
 
 
 @dataclass(frozen=True)

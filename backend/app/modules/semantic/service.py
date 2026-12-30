@@ -20,6 +20,12 @@ from app.modules.semantic.compiler import (
     plan_query,
     values_query,
 )
+from app.modules.semantic.evidence import (
+    EvidenceQuery,
+    EvidenceRows,
+    compile_evidence,
+    label_rows,
+)
 from app.modules.semantic.query import QueryError, QuerySpec, parse_query, today_of
 
 Value = Decimal | int | None
@@ -131,3 +137,8 @@ class SemanticService:
             rows.append({c: found[c] for c in columns})
         as_of = today - timedelta(days=1)
         return QueryResult(plan, tuple(columns), rows, truncated, compiled.sql, as_of, tied)
+
+    async def evidence(self, query: EvidenceQuery, scope: Scope) -> EvidenceRows:
+        today = today_of(self._clock)
+        compiled = compile_evidence(self.catalog, query, scope, today)
+        return label_rows(self.catalog, query, compiled, await self._fetch(compiled), today)

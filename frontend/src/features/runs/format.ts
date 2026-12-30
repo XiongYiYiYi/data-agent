@@ -43,10 +43,29 @@ const EVENTS: Record<string, string> = {
   backfill: "补写上次结果",
   stop: "用户停止",
   abort: "中止执行",
+  attribute: "确定基期并拆解",
+  investigate: "取证并推断原因",
+  decompose: "拆解指标变化",
+  attribution: "归因取数",
+  evidence_metrics: "读取证据对象指标",
+  evidence_query: "取证查询",
+  hypothesize: "提出假设",
+  hypotheses: "假设清单",
+  tool_inventory: "核查库存",
+  tool_budget: "核查预算",
+  tool_feedback: "核查质量反馈",
+  tool_campaigns: "核查活动",
+  next_tool: "选择下一步取证",
+  infer_cause: "推断主因",
+  check_evidence: "检查证据条件",
+  attribution_result: "归因结果",
 };
+
+const EVIDENCE: Record<string, string> = { inventory: "断货记录", budget: "广告预算", feedback: "质量反馈数", feedback_text: "质量反馈内容", campaigns: "活动" };
 
 const INTENTS: Record<string, string> = {
   query: "查询",
+  attribution: "归因",
   template: "模板查询",
   clarify: "澄清",
   unsupported: "不支持",
@@ -155,6 +174,7 @@ export function queryFacts(spec: Dict, result: Dict, name: Names, value: (dim: s
     ["拆分维度", dims.length ? names(dims) + (dims.includes("time") ? `（${pick(GRAINS, spec.time_grain ?? "day")}）` : "") : "不拆分"],
     ["时间范围", period(spec.time_range)],
   ];
+  if (typeof spec.evidence === "string") facts.splice(0, 2, ["取证数据", pick(EVIDENCE, spec.evidence)]);
   if (result.previous) facts.push(["对比期", period(result.previous)]);
   for (const f of list(spec.filters).map(dict)) facts.push([name(String(f.dimension)), list(f.value).map((v) => value(String(f.dimension), String(v))).join("、")]);
   const order = list(spec.order_by).map(dict);

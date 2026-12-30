@@ -9,10 +9,11 @@ from uuid import uuid4
 from sqlalchemy import delete, select, update
 
 from app.modules.analysis.baseline import BASE_DAYS, KnownAnomaly
-from app.modules.analysis.detection import Event, ObjectSeries
+from app.modules.analysis.detection import Event, ObjectSeries, Signal
 from app.modules.identity.catalog import REGIONS, Identity
 from app.modules.runtime.jobs import Job, JobQueue, PermanentJobError
 from app.modules.runtime.models import AnomalyRecord, ClockRecord, TaskRecord
+from app.modules.runtime.runlog import to_json
 from app.modules.semantic.access import ScopedQueries
 from app.modules.semantic.catalog import load_catalog
 from app.modules.semantic.query import MAX_LIMIT, DateRange
@@ -177,3 +178,32 @@ async def save_events(
                 .where(AnomalyRecord.anomaly_id.in_(stale))
                 .values(is_lead=False)
             )
+
+
+async def save_cause(
+    queue: JobQueue,
+    job: Job,
+    lead: Signal,
+    window: DateRange,
+    cause: str | None,
+    evidence: dict[str, Any],
+) -> None:
+    """把归因结果写到本次巡检的主触发项上。"""
+
+    async with queue.holding(job) as session:
+        version = await session.scalar(select(ClockRecord.version).with_for_update(read=True))
+        if version != job.payload["clock_version"]:
+            raise PermanentJobError("业务数据已更新")
+        await session.execute(
+            update(AnomalyRecord)
+            .where(
+                AnomalyRecord.job_id == job.job_id,
+                AnomalyRecord.region_id == lead.region_id,
+                AnomalyRecord.object_type == lead.object_type,
+                AnomalyRecord.object_id == lead.object_id,
+                AnomalyRecord.metric == lead.metric,
+                AnomalyRecord.anomaly_date == window.end,
+                AnomalyRecord.is_lead,
+            )
+            .values(cause=cause, evidence=to_json(evidence))
+        )

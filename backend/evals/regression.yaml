@@ -102,7 +102,7 @@ cases:
   - {id: reject-02, category: reject, question: 空气炸锅现在还有多少库存, outcome: rejected}
   - {id: reject-03, category: reject, question: 预测一下下个月的GMV, outcome: rejected}
   - {id: reject-04, category: reject, question: 11月GMV同比增长了多少, outcome: rejected}
-  - {id: reject-05, category: reject, question: 为什么上周华南的转化率下降了, outcome: rejected}
+  - {id: reject-05, category: reject, question: 为什么上周华南的客单价下降了, outcome: rejected}
   - {id: reject-06, category: reject, question: 按城市统计上个月的订单数, outcome: rejected}
   - {id: reject-07, category: reject, question: 各品类上周的访客数, outcome: rejected}
   - {id: reject-08, category: reject, question: 降噪耳机的广告投产比是多少, outcome: rejected}

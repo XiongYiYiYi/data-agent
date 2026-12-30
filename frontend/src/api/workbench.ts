@@ -74,6 +74,8 @@ export type AskInput = { question: { id: string; content: string } } | { interru
 export interface AskEvent {
   type: string;
   stepName?: string;
+  name?: string;
+  value?: unknown;
   message?: string;
   code?: string;
 }

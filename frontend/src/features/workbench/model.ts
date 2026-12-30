@@ -39,6 +39,8 @@ export interface Basis {
   filters: { dimension: string; name: string; values: string[] }[];
   scope: string;
   dataAsOf: string;
+  /** 归因使用的基期。 */
+  baseline?: Period & { note: string };
 }
 
 export type TurnKind = "running" | "answer" | "clarify" | "rejected" | "forbidden" | "invalid" | "error" | "stopped";
@@ -52,6 +54,8 @@ export interface Turn {
   notice?: string;
   table?: TableData;
   basis?: Basis;
+  /** 归因计算期间先展示的口径和基期。 */
+  preview?: Basis;
   suggestions: string[];
   steps: TurnStep[];
   live: string[];
@@ -67,6 +71,7 @@ export interface LiveRun {
   turnId: string;
   question: string;
   steps: string[];
+  preview?: Basis;
 }
 
 export const STEP_LABELS: Record<string, string> = {
@@ -76,6 +81,8 @@ export const STEP_LABELS: Record<string, string> = {
   execute: "执行查询",
   repair: "修正查询",
   conclude: "生成并校验结论",
+  attribute: "确定基期并拆解",
+  investigate: "取证并推断原因",
 };
 
 const REASONS: Record<string, string> = {
@@ -140,7 +147,7 @@ export function toTurns(snapshot: ThreadSnapshot | undefined, runs: TurnRun[], l
     // 同一会话同时只有一轮，正在运行的总是最后一轮。
     const serverRunning = Boolean(snapshot?.running) && index === messages.length - 1;
     if (live ? live.turnId === message.id : serverRunning) {
-      return { ...turn, kind: "running", live: live?.steps ?? (last?.status === "running" ? last.steps.map((s) => s.name) : []) };
+      return { ...turn, kind: "running", preview: live?.preview, live: live?.steps ?? (last?.status === "running" ? last.steps.map((s) => s.name) : []) };
     }
 
     const b = byTurn.get(message.id) ?? {};
@@ -182,7 +189,7 @@ export function toTurns(snapshot: ThreadSnapshot | undefined, runs: TurnRun[], l
   });
 
   if (live && !turns.some((t) => t.id === live.turnId)) {
-    turns.push({ ...blank(live.turnId, live.question), kind: "running", live: live.steps });
+    turns.push({ ...blank(live.turnId, live.question), kind: "running", live: live.steps, preview: live.preview });
   }
   return turns;
 }

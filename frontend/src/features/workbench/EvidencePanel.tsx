@@ -48,6 +48,7 @@ export function EvidencePanel({ turn, userId }: { turn?: Turn; userId: string })
       : table.display.slice(0, PREVIEW_ROWS).map((row) => [dims.map((d) => row[d.key]).join(" · "), row[metric.key]]);
   const facts: [string, string][] = [["时间范围", periodText(basis.period)]];
   if (basis.previousPeriod) facts.push(["对比期", periodText(basis.previousPeriod)]);
+  if (basis.baseline) facts.push(["基期", periodText(basis.baseline)]);
   for (const f of basis.filters) facts.push([f.name, f.values.join("、")]);
   facts.push(["数据权限", basis.scope], ["数据截至", basis.dataAsOf]);
 

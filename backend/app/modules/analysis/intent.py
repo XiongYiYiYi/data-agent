@@ -15,7 +15,7 @@ from pydantic import (
 
 from app.modules.semantic.catalog import TIME
 
-Intent = Literal["query", "template", "clarify", "unsupported", "forbidden"]
+Intent = Literal["query", "attribution", "template", "clarify", "unsupported", "forbidden"]
 # 模型可以声明需要总部口径，区域账号下由代码拒绝。
 Coverage = Literal["default", "headquarters"]
 # 合法的查询描述最多四层：query → filters → 条件 → 取值列表。
@@ -72,8 +72,8 @@ class ParsedIntent(_Strict):
 
     @model_validator(mode="after")
     def _complete(self) -> Self:
-        if self.intent == "query" and self.query is None:
-            raise ValueError("intent 为 query 时必须给出 query")
+        if self.intent in ("query", "attribution") and self.query is None:
+            raise ValueError(f"intent 为 {self.intent} 时必须给出 query")
         if self.intent == "template" and self.template is None:
             raise ValueError("intent 为 template 时必须给出 template")
         return self

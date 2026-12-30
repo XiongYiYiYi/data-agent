@@ -71,6 +71,7 @@ function Definition({ basis }: { basis: Basis }) {
     ["指标口径", basis.metrics.map((m) => <div key={m.key}>{m.name}：{m.description}</div>)],
     ["时间范围", periodText(basis.period) + (basis.previousPeriod ? `（对比 ${periodText(basis.previousPeriod)}）` : "")],
   ];
+  if (basis.baseline) rows.push(["基期", `${periodText(basis.baseline)}（${basis.baseline.note}）`]);
   if (basis.filters.length) rows.push(["筛选条件", basis.filters.map((f) => `${f.name}：${f.values.join("、")}`).join("；")]);
   rows.push(["数据权限", `${basis.scope}，数据截至 ${basis.dataAsOf}`]);
   return (
@@ -249,15 +250,18 @@ function Body(props: Props) {
   switch (turn.kind) {
     case "running":
       return (
-        <ol className="space-y-2 rounded-xl border border-zinc-200 bg-white p-4 text-sm" aria-live="polite">
-          {turn.live.map((name, i) => (
-            <li key={i} className={`flex items-center gap-2 ${i < turn.live.length - 1 ? "text-zinc-500" : "text-zinc-900"}`}>
-              {i < turn.live.length - 1 ? <Check size={14} className="text-blue-600" aria-hidden /> : <Spinner />}
-              {stepLabel(name)}
-            </li>
-          ))}
-          {turn.live.length === 0 && <li className="flex items-center gap-2"><Spinner />正在分析</li>}
-        </ol>
+        <>
+          {turn.preview && <Definition basis={turn.preview} />}
+          <ol className="space-y-2 rounded-xl border border-zinc-200 bg-white p-4 text-sm" aria-live="polite">
+            {turn.live.map((name, i) => (
+              <li key={i} className={`flex items-center gap-2 ${i < turn.live.length - 1 ? "text-zinc-500" : "text-zinc-900"}`}>
+                {i < turn.live.length - 1 ? <Check size={14} className="text-blue-600" aria-hidden /> : <Spinner />}
+                {stepLabel(name)}
+              </li>
+            ))}
+            {turn.live.length === 0 && <li className="flex items-center gap-2"><Spinner />正在分析</li>}
+          </ol>
+        </>
       );
     case "answer":
       return (

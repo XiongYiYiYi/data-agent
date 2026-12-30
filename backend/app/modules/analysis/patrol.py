@@ -1,20 +1,45 @@
 """巡检：以固定参数在后台检查近 7 天的数据。"""
 
+import asyncio
+import time
+from collections.abc import Awaitable, Callable
 from datetime import date, datetime
 from typing import Any
 
 from app.core.content import ApiModel
-from app.modules.analysis.anomaly_store import load_series, recorded_anomalies, save_events
-from app.modules.analysis.detection import DetectionConfig, detect, load_config
+from app.modules.analysis.anomaly_store import (
+    load_series,
+    recorded_anomalies,
+    save_cause,
+    save_events,
+)
+from app.modules.analysis.attribution import AttrRequest
+from app.modules.analysis.detection import DetectionConfig, Signal, detect, load_config
 from app.modules.identity.catalog import ALL_SCOPE, REGIONS, Identity
 from app.modules.runtime.jobs import SYSTEM, Job, JobQueue, JobStatus, PermanentJobError
 from app.modules.runtime.service import RuntimeService
 from app.modules.semantic.access import ScopedQueries
+from app.modules.semantic.catalog import load_catalog
 from app.modules.semantic.query import DateRange, TimeRange, resolve_range
 
 PATROL = "patrol"
 # 巡检规则变化时递增，让同一份数据重新自动巡检。
-PATROL_VERSION = "2"
+PATROL_VERSION = "3"
+# 一次巡检里自动归因的总时长，留出余量以免整个任务超时。
+ANALYSIS_BUDGET = 240.0
+
+# 对主触发项做归因，返回 (原因, 证据)。
+Analyst = Callable[[Identity, AttrRequest, str], Awaitable[tuple[str | None, dict[str, Any]]]]
+
+
+def lead_request(identity: Identity, lead: Signal, window: DateRange) -> AttrRequest:
+    filters = {} if identity.region_name else {"region": REGIONS[lead.region_id]}
+    if lead.object_type == "channel":
+        labels = load_catalog().dimensions["channel"].values or {}
+        filters["channel"] = labels.get(lead.object_id, lead.object_id)
+    elif lead.object_type == "product":
+        filters["product"] = lead.object_id
+    return AttrRequest("gmv" if lead.metric == "gmv" else "refund_rate", window, filters)
 
 
 class PatrolForbiddenError(Exception):
@@ -83,7 +108,9 @@ class PatrolService:
         runtime: RuntimeService,
         queries: ScopedQueries,
         config: DetectionConfig | None = None,
+        analyst: Analyst | None = None,
     ) -> None:
+        self._analyst = analyst
         self._config = config or load_config()
         self._queue = queue
         self._runtime = runtime
@@ -152,7 +179,13 @@ class PatrolService:
             await recorded_anomalies(self._queue, regions, window.start),
         )
         await save_events(self._queue, job, regions, window, found.events)
+        extra: dict[str, Any] = {}
+        if self._analyst is not None:
+            extra["attributed"] = await self._attribute(
+                self._analyst, job, identity, window, [e.lead for e in found.events]
+            )
         return {
+            **extra,
             "start": window.start,
             "end": window.end,
             "regions": regions,
@@ -164,3 +197,31 @@ class PatrolService:
                 for s in found.skipped
             ],
         }
+
+    async def _attribute(
+        self,
+        analyst: Analyst,
+        job: Job,
+        identity: Identity,
+        window: DateRange,
+        leads: list[Signal],
+    ) -> int:
+        """逐个归因并立即保存。单个失败不影响检测结果。"""
+
+        deadline = time.monotonic() + ANALYSIS_BUDGET
+        done = 0
+        for lead in leads:
+            cause: str | None = None
+            evidence: dict[str, Any] = {"status": "failed", "error": "timeout"}
+            left = deadline - time.monotonic()
+            if left > 0:
+                try:
+                    async with asyncio.timeout(left):
+                        cause, evidence = await analyst(
+                            identity, lead_request(identity, lead, window), job.job_id
+                        )
+                except TimeoutError:
+                    pass
+            await save_cause(self._queue, job, lead, window, cause, evidence)
+            done += cause is not None
+        return done

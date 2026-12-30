@@ -122,7 +122,7 @@
 - `anomaly_store.py` 按区域经 `ScopedQueries` 读取 35 天的逐日 GMV 和退款金额，按对象分批，保证单次不超过 500 行。区域 GMV 由各渠道相加。
 - 写入在 `JobQueue.holding` 的事务里进行，同时核对租约和时钟版本。同一窗口重跑时沿用原有编号，删除不再成立且没有关联任务的记录。
 - `object_id`：区域和渠道存编号，商品存语义层使用的名称。事件影响金额可由触发项重新算出，不单独存储。
-- 巡检结果包含检查对象数、事件数、触发项数和被跳过的对象。`cause` 在接入归因前为空。
+- 巡检结果包含检查对象数、事件数、触发项数和被跳过的对象。`cause` 由自动归因填写，见“取证”。
 - 模拟器重新灌数时清空 `app.anomalies` 和 `app.tasks`。
 
 ## 拆解
@@ -132,11 +132,22 @@
 - `Dataset` 按（区域，维度）缓存两期合计。基期里权重相同的连续日期合并成一次聚合查询，段数过多时改为按天分段取数，再在内存里加权。基期相同的区域共用查询。
 - `Source` 绑定查询身份，可替换执行函数，供编排层记录查询。
 
+## 取证
+
+- `modules/semantic/evidence.py` 定义取证用的固定查询，经 `ScopedQueries.evidence` 以当前身份执行，不开放为问数指标，不读成本。每次查询都记入 `app.query_results`，`query_spec.evidence` 标明类型。
+- `modules/analysis/evidence.py` 用分数运算判定最低证据条件。`gather.py` 的 `Investigator` 每次调用一个工具，最多返回 3 个对象，满足条件的在前。工具参数只能在本次范围内收窄，无效参数按未指定处理。
+- `agent/attribution.py` 的 `Attributor` 编排拆解、假设、取证、推断和校验。模型只选择工具、主因和证据编号，假设状态以代码判定为准。模型给出无效选择且还没有可用证据时，按假设顺序继续。
+- 推理说明里的事实用占位符引用，由 `modules/report/attribution.py` 填入；模型自己写的数字会让校验失败。
+- 质量反馈原文只取每条证据最常见的 3 条，去掉控制字符和标记符号并截断到 40 字，放在 `untrusted_feedback` 字段交给模型，不进入回答。反馈类型只认固定映射。
+- 上限由 `ATTRIBUTION_MAX_STEPS`（最多 6）、`ATTRIBUTION_TIMEOUT_SECONDS`、`ATTRIBUTION_MAX_COST` 配置。步数用完后用已有证据推断；时间和成本超限与问数一样中止。问答入口的成本包含解析问题的费用。
+- `/api/ask`：`parse` 输出 `attribution` 意图后进入 `attribute` 和 `investigate`。`attribute` 在取分析指标前推送 `CUSTOM` 事件 `attribution_basis`，内容与随后落库的 `evidence` 块相同。内容块依次为 `evidence`（多出 `baseline`）、`table`、`conclusion` 或 `error`，后者的 `extra.attribution` 包含状态（`ok`、`unknown`、`insufficient`、`invalid`）、主因、拆解、证据、假设和调用记录。`last_query` 带 `attribution` 标记。
+- 巡检保存检测结果后，经 `PatrolAnalyst` 逐个归因主触发项并写入 `cause` 和 `evidence`。每个事件一条执行记录，会话为 `patrol-{job_id}`，提示词版本以 `patrol-` 开头，不出现在问答会话列表。失败时 `cause` 为空，`evidence.status` 为 `failed` 或 `invalid`。
+
 ## 前端
 
 `src/App.tsx` 挂载路由和查询缓存，`src/features/verify` 是验证页，`src/api` 是接口调用和由 OpenAPI 生成的类型。依赖方向为入口 → 功能模块 → 接口层。`src/features/prototype` 是挂在 `/prototype` 的问数原型，只用前端假数据，按路由懒加载。`src/features/prototype/attribution` 是挂在 `/prototype/attribution` 的归因原型。
 
-`src/features/workbench` 是工作台，路由为 `/ask/:threadId?`，页面和图表都懒加载。它沿用 AG-UI 协议，但不使用 assistant-ui 运行时：事件流只提供步骤进度，内容一律取自服务端。每次运行结束后，无论成败都重新读取会话；会话在运行而本页没有事件流时每秒轮询一次。失败原因取自执行记录，所以刷新前后一致。
+`src/features/workbench` 是工作台，路由为 `/ask/:threadId?`，页面和图表都懒加载。它沿用 AG-UI 协议，但不使用 assistant-ui 运行时：事件流只提供步骤进度和归因开始前的口径预览，其余内容一律取自服务端。每次运行结束后，无论成败都重新读取会话；会话在运行而本页没有事件流时每秒轮询一次。失败原因取自执行记录，所以刷新前后一致。
 
 `src/features/metrics` 是指标字典，路由为 `/metrics`。它与工作台共用顶部导航，由 `src/App.tsx` 组合，功能模块之间不互相导入。查看字典时工作台保持挂载，返回后仍是原来的会话。
 

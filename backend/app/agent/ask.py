@@ -1,4 +1,5 @@
 """问答流程：召回 → 解析 →（澄清）→ 查询（失败时修正）→ 结论与校验。
+归因问题走 解析 → 拆解 → 取证推断。
 
 待恢复的中断以业务库为准。图跑完后先把待交付内容写进检查点，再在一个事务里落库。
 落库失败时，下次运行前对账补写。
@@ -34,12 +35,20 @@ from langgraph.runtime import Runtime
 from langgraph.types import Command, interrupt
 from pydantic import ValidationError
 
+from app.agent.attribution import Attributor
+from app.agent.limits import LimitError, Limits, recorded_chat
 from app.agent.prompts import chosen_prompt, conclude_prompt, parse_prompt, repair_prompt
 from app.agent.recorded_query import recorded_query
 from app.agent.runner import CONTENT_BLOCK_EVENT
 from app.core.clock import Clock
 from app.core.content import ContentBlock, ContentKind
 from app.core.model import ChatMessage, ChatModel, ModelError
+from app.modules.analysis.attribution import (
+    Analysis,
+    Dataset,
+    UnsupportedError,
+    parse_request,
+)
 from app.modules.analysis.clarify import candidates, compatible, executable, fill, pin_time
 from app.modules.analysis.intent import ParsedIntent, load_json, merge_query
 from app.modules.identity.catalog import Identity
@@ -50,6 +59,7 @@ from app.modules.report.answer import (
     safe_text,
     table,
 )
+from app.modules.report.attribution import breakdown_table
 from app.modules.report.facts import build_facts, compose, default_picks, needs_choice, pick
 from app.modules.report.present import chart, suggestions
 from app.modules.retrieval.recall import Recall, Retriever
@@ -71,27 +81,22 @@ from app.modules.semantic.templates import render_template
 logger = logging.getLogger(__name__)
 
 MAX_REPAIRS = 2
-STEP_NAMES = ("recall", "parse", "apply", "execute", "repair", "conclude")
+STEP_NAMES = (
+    "recall",
+    "parse",
+    "apply",
+    "execute",
+    "repair",
+    "conclude",
+    "attribute",
+    "investigate",
+)
+# 归因开始计算前推送的口径和基期，不落库。
+BASIS_EVENT = "attribution_basis"
 UNSUPPORTED = "这个问题超出了当前支持的指标和维度范围，暂时无法回答。"
 UNPARSED = "没能把这个问题转换成可执行的查询，请换个说法或调整条件后再试。"
 CLARIFY = "你想查看哪个指标？"
 EXPIRED = "这次澄清已失效，请重新提问。"
-
-
-@dataclass(frozen=True)
-class Limits:
-    """单次执行的上限。"""
-
-    max_steps: int = 12
-    timeout: float = 45.0
-    max_cost: Decimal = Decimal("0.1")
-
-
-class LimitError(Exception):
-    def __init__(self, code: str, message: str) -> None:
-        super().__init__(message)
-        self.code = code
-        self.message = message
 
 
 class TurnError(Exception):
@@ -181,6 +186,14 @@ class AskContext:
     resumed: str | None = None
     chosen: str | None = None
     draft: dict[str, Any] = field(default_factory=dict)
+    dataset: Dataset | None = None
+    analysis: Analysis | None = None
+    timer: asyncio.Timeout | None = None
+
+    def extend(self, seconds: float) -> None:
+        self.deadline = time.monotonic() + seconds
+        if self.timer is not None:
+            self.timer.reschedule(asyncio.get_running_loop().time() + seconds)
 
     def spend_step(self) -> None:
         self.steps += 1
@@ -237,7 +250,9 @@ class AskAgent:
         run_log: RunLog,
         clock: Clock,
         limits: Limits | None = None,
+        attributor: Attributor | None = None,
     ) -> None:
+        self._attributor = attributor
         self._model = model
         self._queries = queries
         self._runtime = runtime
@@ -263,6 +278,8 @@ class AskAgent:
             "execute": self._execute,
             "repair": self._repair,
             "conclude": self._conclude,
+            "attribute": self._attribute,
+            "investigate": self._investigate,
         }
         builder = StateGraph(AskState, context_schema=AskContext)
         targets = [*nodes, "clarify", "deliver"]
@@ -283,7 +300,8 @@ class AskAgent:
             ctx.spend_step()
             runtime.stream_writer({"start": name})
             async with ctx.recorder.step("step", name) as step:
-                async with asyncio.timeout(ctx.deadline - time.monotonic()):
+                async with asyncio.timeout(ctx.deadline - time.monotonic()) as timer:
+                    ctx.timer = timer
                     target = await node(state, runtime)
                 step.detail["next"] = "end" if target == END else target
             runtime.stream_writer({"end": name})
@@ -432,7 +450,7 @@ class AskAgent:
         config["recursion_limit"] = self._limits.max_steps + 5
         failure: tuple[str, str] | None = None
         stop = stop or StopSignal()
-        progress: asyncio.Queue[dict[str, str] | None] = asyncio.Queue()
+        progress: asyncio.Queue[dict[str, Any] | None] = asyncio.Queue()
 
         async def drive() -> None:
             events = self._graph.astream(
@@ -454,6 +472,8 @@ class AskAgent:
                     yield StepStartedEvent(step_name=event["start"])
                 elif "end" in event:
                     yield StepFinishedEvent(step_name=event["end"])
+                elif "basis" in event:
+                    yield CustomEvent(name=BASIS_EVENT, value=event["basis"])
             await task
             # 图在停止请求到达的同时跑完，结果尚未交付，仍按停止处理。
             stopped = stop.requested
@@ -578,19 +598,10 @@ class AskAgent:
         ]
 
     async def _chat(self, ctx: AskContext, name: str, messages: list[ChatMessage]) -> str:
-        if ctx.cost >= ctx.limits.max_cost:
-            raise LimitError("max_cost", "本次分析的费用已达上限，已停止。请简化问题后重试。")
-        async with ctx.recorder.step("model", name, model=self._model.name) as step:
-            reply = await self._model.chat(messages)
-            ctx.cost += reply.cost
-            ctx.recorder.add_usage(reply.tokens, reply.cost)
-            step.detail |= {
-                "input_tokens": reply.input_tokens,
-                "cached_tokens": reply.cached_tokens,
-                "output_tokens": reply.output_tokens,
-                "cost": reply.cost,
-                "attempts": reply.attempts,
-            }
+        reply = await recorded_chat(
+            self._model, ctx.recorder, name, messages, ctx.cost, ctx.limits.max_cost
+        )
+        ctx.cost += reply.cost
         return reply.text
 
     def _reject(
@@ -642,6 +653,9 @@ class AskAgent:
     async def _open_dialog(self, ctx: AskContext, question: str) -> None:
         who = ctx.identity
         ctx.previous = await self._runtime.last_query(ctx.thread_id, who.id, who.scope)
+        previous = ctx.previous
+        if previous and previous.get("attribution"):
+            ctx.previous = {k: v for k, v in previous.items() if k != "attribution"}
         values = {
             d: await self._queries.dimension_values(who, d)
             for d in self._catalog.dimensions
@@ -654,7 +668,7 @@ class AskAgent:
             ctx.today,
             who.region_name,
             values,
-            ctx.previous,
+            previous,
         )
         ctx.messages = [ChatMessage("system", prompt), ChatMessage("user", question)]
         if ctx.chosen:
@@ -803,6 +817,16 @@ class AskAgent:
                         shape["dimensions"] = [parsed.template.args["dimension"]]
                     return await self._retry_checked(runtime, shape, exc.message)
                 ctx.query = spec.model_dump(mode="json", exclude_none=True)
+            case "attribution":
+                assert parsed.query is not None
+                if self._attributor is None:
+                    return self._reject(runtime, "rejected", UNSUPPORTED, "归因未启用")
+                if ctx.chosen:
+                    return self._retry(runtime, "用户已选定指标，请输出 intent 为 query 的结果")
+                ctx.query = parsed.query
+                if parsed.follow_up and ctx.previous:
+                    ctx.query = merge_query(ctx.previous, parsed.query)
+                return "attribute"
             case "query":
                 assert parsed.query is not None
                 ctx.query = parsed.query
@@ -898,5 +922,91 @@ class AskAgent:
             conclusion,
             verified=True,
             suggestions=suggestions(self._catalog, result),
+        )
+        return END
+
+    async def _attribute(self, state: AskState, runtime: Runtime[AskContext]) -> str:
+        """校验归因条件，先推送口径和基期，再拆解。"""
+
+        ctx, attributor = runtime.context, self._attributor
+        assert attributor is not None
+        try:
+            request = parse_request(self._catalog, ctx.query, ctx.identity, ctx.today)
+            data = await attributor.open(ctx.identity, ctx.recorder, request)
+        except ScopeError as exc:
+            await ctx.recorder.event("step", "scope_check", "forbidden", 0, {"code": exc.code})
+            return self._forbid(runtime, exc.message)
+        except UnsupportedError as exc:
+            return self._reject(runtime, "rejected", str(exc), str(exc))
+        except QueryError as exc:
+            await ctx.recorder.event(
+                "step", "validate_intent", "invalid", 0, {"code": exc.code, "message": exc.message}
+            )
+            return await self._retry_checked(runtime, ctx.query, exc.message)
+
+        # 归因使用自己的时间和成本上限。
+        ctx.extend(attributor.limits.timeout)
+        text, detail = attributor.basis(data, ctx.today)
+        ctx.block("evidence", "口径与基期", text, **detail)
+        runtime.stream_writer({"basis": {**ctx.blocks[-1], "turnId": ctx.turn_id}})
+        ctx.dataset = data
+        ctx.last_query = {**request.as_query(), "attribution": True}
+        result = ctx.analysis = await attributor.decompose(data, ctx.recorder)
+        ctx.query_id = data.source.used[0] if data.source.used else ""
+        if result.breakdown is None:
+            ctx.block(
+                "table",
+                "拆解结果",
+                "数据不足",
+                columns=[],
+                rows=[],
+                display=[],
+                truncated=False,
+                chart=None,
+            )
+        else:
+            ctx.block(
+                "table",
+                "拆解结果",
+                result.breakdown.method,
+                **breakdown_table(self._catalog, result.breakdown),
+            )
+        return "investigate"
+
+    async def _investigate(self, state: AskState, runtime: Runtime[AskContext]) -> str:
+        ctx, attributor = runtime.context, self._attributor
+        assert attributor is not None and ctx.dataset is not None and ctx.analysis is not None
+        budget = attributor.budget(ctx.cost)
+        finding = await attributor.explain(
+            ctx.dataset, ctx.analysis, ctx.recorder, budget, state["question"]
+        )
+        ctx.cost = budget.cost
+        await ctx.recorder.event(
+            "step",
+            "attribution_result",
+            "ok",
+            0,
+            {"status": finding.status, "cause": finding.cause},
+        )
+        if finding.status == "invalid":
+            ctx.settle("invalid", finding.detail.get("failure"))
+            ctx.block(
+                "error",
+                "归因结论未通过校验",
+                finding.text,
+                code="check_failed",
+                attribution=finding.detail,
+            )
+            return END
+        title = {"ok": "归因结论", "unknown": "原因未确认", "insufficient": "数据不足"}[
+            finding.status
+        ]
+        ctx.block(
+            "conclusion",
+            title,
+            finding.text,
+            verified=True,
+            suggestions=[],
+            attribution=finding.detail,
         )
         return END

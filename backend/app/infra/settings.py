@@ -44,3 +44,8 @@ class Settings(BaseSettings):
     ask_max_steps: int = Field(default=12, gt=0)
     ask_timeout_seconds: float = Field(default=45, gt=0)
     ask_max_cost: Decimal = Field(default=Decimal("0.1"), ge=0)
+
+    # 单次归因的取证步数、时间和成本上限。
+    attribution_max_steps: int = Field(default=6, gt=0, le=6)
+    attribution_timeout_seconds: float = Field(default=60, gt=0)
+    attribution_max_cost: Decimal = Field(default=Decimal("0.1"), ge=0)

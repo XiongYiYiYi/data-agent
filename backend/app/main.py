@@ -13,6 +13,7 @@ from psycopg.rows import DictRow, dict_row
 from psycopg_pool import AsyncConnectionPool
 
 from app.agent.ask import AskAgent, Limits
+from app.agent.attribution import PATROL_PROMPTS, Attributor, PatrolAnalyst
 from app.agent.graph import build_verify_graph
 from app.agent.prompts import PROMPT_VERSION
 from app.agent.turns import TurnRunner
@@ -74,6 +75,17 @@ def create_application(
             chat_model = owned = build_chat_model(settings)
         else:
             chat_model = DemoChatModel()
+    jobs = JobQueue(session_factory, SystemClock())
+    attributor = Attributor(
+        chat_model,
+        queries,
+        jobs,
+        Limits(
+            settings.attribution_max_steps,
+            settings.attribution_timeout_seconds,
+            settings.attribution_max_cost,
+        ),
+    )
     ask_agent = AskAgent(
         chat_model,
         queries,
@@ -83,6 +95,7 @@ def create_application(
         ),
         app_clock,
         Limits(settings.ask_max_steps, settings.ask_timeout_seconds, settings.ask_max_cost),
+        attributor,
     )
     checkpoint_url = role_url(settings, APP_ROLE, settings.checkpoint_database_url)
     holder: dict[str, Any] = {}
@@ -105,8 +118,14 @@ def create_application(
         return graph
 
     turns = TurnRunner(runtime, run_log, app_clock, get_graph, ask_agent)
-    jobs = JobQueue(session_factory, SystemClock())
-    patrol = PatrolService(jobs, runtime, queries)
+    patrol_log = RunLog(
+        session_factory,
+        SystemClock(),
+        Versions(versions.code, PATROL_PROMPTS + PROMPT_VERSION, chat_model.name),
+    )
+    patrol = PatrolService(
+        jobs, runtime, queries, analyst=PatrolAnalyst(attributor, runtime, patrol_log, app_clock)
+    )
     worker = JobWorker(jobs, {PATROL: patrol.run})
 
     @asynccontextmanager
