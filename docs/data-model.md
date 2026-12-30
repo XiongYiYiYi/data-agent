@@ -63,7 +63,7 @@
 | `jobs` | 后续·归因 | 一个后台任务 | `scope` | `job_id`、`kind`、`initiator_id`、`payload`、`status`、`attempts`、`run_after`、`locked_until`、`dedupe_key` | 巡检、推进时间、效果验证 |
 | `intervention_events` | 后续·行动闭环 | 一次已确认的干预 | `region_id` | `event_id`、`task_id`（唯一）、`object_type`、`object_id`、`action`、`params`、`effective_date` | 后端与模拟器的唯一约定 |
 | `effect_checks` | 后续·行动闭环 | 一次效果验证 | `region_id` | `task_id`、`control_object_id`、`window_days`、`diff_in_diff`、`verdict`、`reviewed_by` | 效果验证、审核存档 |
-| `feedback` | 后续·质量闭环 | 一次赞踩 | `scope` | `run_id`、`user_id`、`rating`、`comment` | 回答反馈 |
+| `feedback` | 问数 | 一次赞踩 | `scope` | `run_id`、`user_id`、`rating`、`comment` | 回答反馈 |
 | `failure_cases` | 后续·质量闭环 | 一个失败案例 | `scope` | `case_id`、`run_id`、`source`、`confirmed_cause`、`status`；扩展阶段加 `suggested_cause` | 失败收集、人工标注 |
 | `change_drafts` | 后续·质量闭环 | 一份变更草稿 | 无（仅管理员） | `draft_id`、`case_id`、`kind`、`patch`、`status`、`pr_url`、`commit_sha`、`fail_count` | 变更审批、发布历史 |
 | `weekly_reports` | 后续·扩展 | 一周 × 一个范围 | `scope` | `week_start`、`content`、`generated_at` | 经营周报 |
@@ -115,8 +115,8 @@
 | --- | --- | --- |
 | `ro_hq` | 总部、管理员的分析查询 | `biz` 全部区域只读，含 `unit_cost` |
 | `ro_east`、`ro_south`、`ro_north`、`ro_southwest` | 对应区域负责人 | `biz` 本区域只读，不含 `unit_cost` |
-| `biz_writer` | 模拟器、业务写入 | 读写 `biz` |
-| `app_rw` | 后端应用 | 读写 `app` 和 `checkpoint`，不访问 `biz` |
+| `biz_writer` | 模拟器、业务写入 | 读写 `biz`，只读 `app.clock`；行动闭环时再授予 `app.intervention_events` 的只读权限 |
+| `app_rw` | 后端应用 | 读写 `app`，拥有 `checkpoint` schema 以便 LangGraph 启动时建表，不访问 `biz` |
 | `eval_rw` | 评测程序、模拟器写真值 | 读写 `eval` |
 | 迁移账号 | Alembic | 拥有表结构，不用于运行时 |
 
@@ -126,7 +126,7 @@
 
 | 要求 | 落地方式 |
 | --- | --- |
-| 行级默认拒绝 | 每张 `biz` 表 `ENABLE` 并 `FORCE ROW LEVEL SECURITY`。每个区域角色一条 `FOR SELECT TO ro_east USING (region_id = 'east')`，`ro_hq` 为 `USING (true)`，`biz_writer` 单独放行。没有策略的角色读不到任何行。`regions` 同样按区域过滤，`products` 对五个只读角色放行全部行 |
+| 行级默认拒绝 | 每张 `biz` 表 `ENABLE` 并 `FORCE ROW LEVEL SECURITY`。每个区域角色一条 `FOR SELECT TO ro_east USING (region_id = 'east')`，`ro_hq` 为 `USING (true)`，`biz_writer` 单独放行。区域等初始数据由迁移写入时，临时放开表所有者或由 `biz_writer` 灌入。没有策略的角色读不到任何行。`regions` 同样按区域过滤，`products` 对五个只读角色放行全部行 |
 | 只读 | 只授予 `SELECT`，并设 `default_transaction_read_only` 和 `statement_timeout`。收回 `PUBLIC` 的默认权限，只读角色无权访问 `app`、`eval`、`checkpoint` |
 | 越权拒答 | 语义层在执行前检查：区域负责人请求其他区域、跨区域对比、总部汇总或占全国比例时直接拒答。未指定区域时自动限定为本区域，并在口径说明中展示 |
 | 会话与执行记录 | 由 `runtime` 校验 `owner_id` / `user_id`。管理员的读取路径单独放开，提问、恢复等写路径仍只认本人。读取历史时同时核对 `scope` 未超出当前权限 |
