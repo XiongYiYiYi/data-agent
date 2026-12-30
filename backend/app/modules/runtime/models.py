@@ -1,6 +1,7 @@
 """会话、消息和内容块表。"""
 
 from datetime import date, datetime
+from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import (
@@ -11,6 +12,8 @@ from sqlalchemy import (
     ForeignKey,
     ForeignKeyConstraint,
     Identity,
+    Index,
+    Numeric,
     String,
     Text,
     UniqueConstraint,
@@ -107,3 +110,111 @@ class ClockRecord(Base):
     version: Mapped[int]
     last_advance_key: Mapped[str | None] = mapped_column(String(128))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+RUN_STATUSES = (
+    "running",
+    "succeeded",
+    "interrupted",
+    "rejected",
+    "forbidden",
+    "invalid",
+    "failed",
+    "cancelled",
+)
+EVENT_KINDS = ("step", "model", "tool", "query")
+EVENT_STATUSES = ("ok", "invalid", "forbidden", "error")
+SCOPE_CHECK = "scope IN ('all', 'east', 'south', 'north', 'southwest')"
+
+
+def _one_of(column: str, values: tuple[str, ...]) -> str:
+    return f"{column} IN ({', '.join(repr(v) for v in values)})"
+
+
+class RunRecord(Base):
+    """一次执行。澄清前后的两次执行用 (thread_id, turn_id) 串起来。"""
+
+    __tablename__ = "runs"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["thread_id", "turn_id"],
+            ["app.messages.thread_id", "app.messages.message_id"],
+            name="fk_runs_turn",
+        ),
+        # 子表通过复合外键继承范围，不能与所属执行不一致。
+        UniqueConstraint("run_id", "scope", name="uq_runs_scope"),
+        CheckConstraint(SCOPE_CHECK, name="ck_runs_scope"),
+        CheckConstraint(_one_of("status", RUN_STATUSES), name="ck_runs_status"),
+        CheckConstraint(
+            "status NOT IN ('rejected', 'forbidden') OR reject_reason IS NOT NULL",
+            name="ck_runs_reject_reason",
+        ),
+        CheckConstraint("tokens >= 0 AND cost >= 0 AND duration_ms >= 0", name="ck_runs_usage"),
+        Index("ix_runs_user_started", "user_id", "started_at"),
+        Index("ix_runs_started", "started_at"),
+        Index("ix_runs_turn", "thread_id", "turn_id"),
+        {"schema": "app"},
+    )
+
+    run_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    thread_id: Mapped[str] = mapped_column(String(128))
+    turn_id: Mapped[str] = mapped_column(String(128))
+    user_id: Mapped[str] = mapped_column(String(64))
+    scope: Mapped[str] = mapped_column(String(32))
+    intent: Mapped[str | None] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(16))
+    reject_reason: Mapped[str | None] = mapped_column(Text)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    duration_ms: Mapped[int | None]
+    tokens: Mapped[int]
+    cost: Mapped[Decimal] = mapped_column(Numeric(12, 6))
+    code_version: Mapped[str] = mapped_column(String(64))
+    prompt_version: Mapped[str] = mapped_column(String(64))
+    model: Mapped[str] = mapped_column(String(128))
+
+
+class RunEventRecord(Base):
+    """执行中的一个步骤或调用。"""
+
+    __tablename__ = "run_events"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["run_id", "scope"], ["app.runs.run_id", "app.runs.scope"], name="fk_run_events_run"
+        ),
+        CheckConstraint(_one_of("kind", EVENT_KINDS), name="ck_run_events_kind"),
+        CheckConstraint(_one_of("status", EVENT_STATUSES), name="ck_run_events_status"),
+        {"schema": "app"},
+    )
+
+    run_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    step_no: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)
+    scope: Mapped[str] = mapped_column(String(32))
+    kind: Mapped[str] = mapped_column(String(16))
+    name: Mapped[str] = mapped_column(String(128))
+    status: Mapped[str] = mapped_column(String(16))
+    duration_ms: Mapped[int]
+    detail: Mapped[dict[str, Any]] = mapped_column(JSONB)
+
+
+class QueryResultRecord(Base):
+    """一次成功查询的条件、语句和结果。"""
+
+    __tablename__ = "query_results"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["run_id", "scope"],
+            ["app.runs.run_id", "app.runs.scope"],
+            name="fk_query_results_run",
+        ),
+        {"schema": "app"},
+    )
+
+    query_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    run_id: Mapped[str] = mapped_column(String(32), index=True)
+    scope: Mapped[str] = mapped_column(String(32))
+    query_spec: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    sql_text: Mapped[str] = mapped_column(Text)
+    result: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    data_as_of: Mapped[date] = mapped_column(Date)
+    semantic_version: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

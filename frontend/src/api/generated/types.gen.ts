@@ -113,6 +113,208 @@ export type PendingInterrupt = {
 };
 
 /**
+ * RunDetail
+ */
+export type RunDetail = {
+    /**
+     * Codeversion
+     */
+    codeVersion: string;
+    /**
+     * Cost
+     */
+    cost: string;
+    /**
+     * Durationms
+     */
+    durationMs: number | null;
+    /**
+     * Events
+     */
+    events: Array<RunEvent>;
+    /**
+     * Intent
+     */
+    intent: string | null;
+    /**
+     * Model
+     */
+    model: string;
+    /**
+     * Promptversion
+     */
+    promptVersion: string;
+    /**
+     * Queries
+     */
+    queries: Array<StoredQuery>;
+    /**
+     * Question
+     */
+    question: string;
+    /**
+     * Rejectreason
+     */
+    rejectReason: string | null;
+    /**
+     * Runid
+     */
+    runId: string;
+    /**
+     * Scope
+     */
+    scope: string;
+    /**
+     * Startedat
+     */
+    startedAt: string;
+    /**
+     * Status
+     */
+    status: 'running' | 'succeeded' | 'interrupted' | 'rejected' | 'forbidden' | 'invalid' | 'failed' | 'cancelled';
+    /**
+     * Threadid
+     */
+    threadId: string;
+    /**
+     * Tokens
+     */
+    tokens: number;
+    /**
+     * Turnid
+     */
+    turnId: string;
+    /**
+     * Userid
+     */
+    userId: string;
+};
+
+/**
+ * RunEvent
+ */
+export type RunEvent = {
+    /**
+     * Detail
+     */
+    detail: {
+        [key: string]: unknown;
+    };
+    /**
+     * Durationms
+     */
+    durationMs: number;
+    /**
+     * Kind
+     */
+    kind: 'step' | 'model' | 'tool' | 'query';
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Status
+     */
+    status: 'ok' | 'invalid' | 'forbidden' | 'error';
+    /**
+     * Stepno
+     */
+    stepNo: number;
+};
+
+/**
+ * RunPage
+ */
+export type RunPage = {
+    /**
+     * Items
+     */
+    items: Array<RunSummary>;
+    /**
+     * Page
+     */
+    page: number;
+    /**
+     * Pagesize
+     */
+    pageSize: number;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
+ * RunSummary
+ */
+export type RunSummary = {
+    /**
+     * Codeversion
+     */
+    codeVersion: string;
+    /**
+     * Cost
+     */
+    cost: string;
+    /**
+     * Durationms
+     */
+    durationMs: number | null;
+    /**
+     * Intent
+     */
+    intent: string | null;
+    /**
+     * Model
+     */
+    model: string;
+    /**
+     * Promptversion
+     */
+    promptVersion: string;
+    /**
+     * Question
+     */
+    question: string;
+    /**
+     * Rejectreason
+     */
+    rejectReason: string | null;
+    /**
+     * Runid
+     */
+    runId: string;
+    /**
+     * Scope
+     */
+    scope: string;
+    /**
+     * Startedat
+     */
+    startedAt: string;
+    /**
+     * Status
+     */
+    status: 'running' | 'succeeded' | 'interrupted' | 'rejected' | 'forbidden' | 'invalid' | 'failed' | 'cancelled';
+    /**
+     * Threadid
+     */
+    threadId: string;
+    /**
+     * Tokens
+     */
+    tokens: number;
+    /**
+     * Turnid
+     */
+    turnId: string;
+    /**
+     * Userid
+     */
+    userId: string;
+};
+
+/**
  * StoredContentBlock
  *
  * 已存库的内容块，带递增序号和所属轮次。
@@ -150,6 +352,52 @@ export type StoredContentBlock = {
      * 所属轮次，即发起该轮的用户消息号
      */
     turnId: string;
+};
+
+/**
+ * StoredQuery
+ */
+export type StoredQuery = {
+    /**
+     * Createdat
+     */
+    createdAt: string;
+    /**
+     * Dataasof
+     */
+    dataAsOf: string;
+    /**
+     * Queryid
+     */
+    queryId: string;
+    /**
+     * Queryspec
+     */
+    querySpec: {
+        [key: string]: unknown;
+    };
+    /**
+     * Result
+     */
+    result: {
+        [key: string]: unknown;
+    };
+    /**
+     * Runid
+     */
+    runId: string;
+    /**
+     * Scope
+     */
+    scope: string;
+    /**
+     * Semanticversion
+     */
+    semanticVersion: string;
+    /**
+     * Sqltext
+     */
+    sqlText: string;
 };
 
 /**
@@ -364,6 +612,104 @@ export type MeApiMeGetResponses = {
 };
 
 export type MeApiMeGetResponse = MeApiMeGetResponses[keyof MeApiMeGetResponses];
+
+export type GetQueryResultApiQueryResultsQueryIdGetData = {
+    body?: never;
+    path: {
+        /**
+         * Query Id
+         */
+        query_id: string;
+    };
+    query?: never;
+    url: '/api/query-results/{query_id}';
+};
+
+export type GetQueryResultApiQueryResultsQueryIdGetErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetQueryResultApiQueryResultsQueryIdGetError = GetQueryResultApiQueryResultsQueryIdGetErrors[keyof GetQueryResultApiQueryResultsQueryIdGetErrors];
+
+export type GetQueryResultApiQueryResultsQueryIdGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: StoredQuery;
+};
+
+export type GetQueryResultApiQueryResultsQueryIdGetResponse = GetQueryResultApiQueryResultsQueryIdGetResponses[keyof GetQueryResultApiQueryResultsQueryIdGetResponses];
+
+export type ListRunsApiRunsGetData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Page
+         */
+        page?: number;
+        /**
+         * Page Size
+         */
+        page_size?: number;
+        /**
+         * Status
+         */
+        status?: 'running' | 'succeeded' | 'interrupted' | 'rejected' | 'forbidden' | 'invalid' | 'failed' | 'cancelled' | null;
+    };
+    url: '/api/runs';
+};
+
+export type ListRunsApiRunsGetErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ListRunsApiRunsGetError = ListRunsApiRunsGetErrors[keyof ListRunsApiRunsGetErrors];
+
+export type ListRunsApiRunsGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: RunPage;
+};
+
+export type ListRunsApiRunsGetResponse = ListRunsApiRunsGetResponses[keyof ListRunsApiRunsGetResponses];
+
+export type GetRunApiRunsRunIdGetData = {
+    body?: never;
+    path: {
+        /**
+         * Run Id
+         */
+        run_id: string;
+    };
+    query?: never;
+    url: '/api/runs/{run_id}';
+};
+
+export type GetRunApiRunsRunIdGetErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetRunApiRunsRunIdGetError = GetRunApiRunsRunIdGetErrors[keyof GetRunApiRunsRunIdGetErrors];
+
+export type GetRunApiRunsRunIdGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: RunDetail;
+};
+
+export type GetRunApiRunsRunIdGetResponse = GetRunApiRunsRunIdGetResponses[keyof GetRunApiRunsRunIdGetResponses];
 
 export type GetThreadApiThreadsThreadIdGetData = {
     body?: never;

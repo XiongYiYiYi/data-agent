@@ -2,6 +2,7 @@
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -30,6 +31,7 @@ class QueryResult:
     rows: list[dict[str, Any]]
     truncated: bool
     sql: str
+    data_as_of: date
 
 
 def change(current: Value, previous: Value, unit: str) -> Decimal | None:
@@ -86,7 +88,8 @@ class SemanticService:
 
     async def run(self, query: QuerySpec | Mapping[str, Any], scope: Scope) -> QueryResult:
         spec = query if isinstance(query, QuerySpec) else parse_query(query)
-        plan = plan_query(self.catalog, spec, scope, today_of(self._clock))
+        today = today_of(self._clock)
+        plan = plan_query(self.catalog, spec, scope, today)
         await self._check_values(plan)
 
         compiled = compile_query(self.catalog, plan)
@@ -109,4 +112,6 @@ class SemanticService:
                     unit = self.catalog.metrics[m].unit
                     found[f"{m}__change"] = change(found[m], found[f"{m}__previous"], unit)
             rows.append({c: found[c] for c in columns})
-        return QueryResult(plan, tuple(columns), rows, truncated, compiled.sql)
+        return QueryResult(
+            plan, tuple(columns), rows, truncated, compiled.sql, today - timedelta(days=1)
+        )

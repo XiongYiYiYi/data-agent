@@ -27,7 +27,9 @@ from app.infra.db import (
 )
 from app.infra.model import FakeModelClient
 from app.infra.settings import Settings
+from app.infra.version import code_version
 from app.modules.identity.service import AuthService
+from app.modules.runtime.runlog import RunLog, Versions
 from app.modules.runtime.service import MAX_CONCURRENT_RUNS, RuntimeService
 from app.modules.semantic.access import ScopedQueries
 
@@ -50,6 +52,12 @@ def create_application(
     app_clock = clock or FakeClock()
     app_model = model or FakeModelClient()
     auth = AuthService(session_factory, SystemClock())
+    versions = Versions(
+        code=code_version(settings.code_version),
+        prompt="verify-1",
+        model="fake" if model is None else type(model).__name__,
+    )
+    run_log = RunLog(session_factory, SystemClock(), versions)
     read_engines = create_read_engines(settings)
     queries = ScopedQueries(read_engines, runtime.business_date, app_clock)
     checkpoint_url = role_url(settings, APP_ROLE, settings.checkpoint_database_url)
@@ -95,6 +103,7 @@ def create_application(
     application = create_app(
         runtime=runtime,
         auth=auth,
+        run_log=run_log,
         cookie_secure=settings.cookie_secure,
         clock=app_clock,
         get_graph=get_graph,
