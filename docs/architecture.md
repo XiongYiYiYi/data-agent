@@ -98,7 +98,7 @@
 - `app.query_results` 保存实际生效的查询条件、SQL 和结果，小数存为字符串。`data_as_of` 是业务时钟的前一天，`semantic_version` 是定义文件的摘要。
 - 子表用复合外键继承所属执行的 `scope`。
 - 日志每次写入最多等 2 秒，写失败不影响执行；查询结果写失败则查询失败，保证交付的数字都有据可查。进程异常退出或收尾写入失败留下的运行中记录，在该会话下次执行时记为失败。
-- 读取接口：`GET /api/runs`（`page`、`page_size`、`status`、`thread_id`、`client_run_id`）、`GET /api/runs/{run_id}`、`GET /api/query-results/{query_id}`。普通账号只看本人，管理员看全部，且记录范围不能超出当前权限。
+- 读取接口：`GET /api/runs`（`page`、`page_size`、`status`、`thread_id`、`client_run_id`、`flow`）、`GET /api/runs/{run_id}`、`GET /api/query-results/{query_id}`。普通账号只看本人，管理员看全部，且记录范围不能超出当前权限。`flow=ask` 只列提示词版本以 `ask-` 开头的问答执行。
 
 ## 前端
 
@@ -107,6 +107,8 @@
 `src/features/workbench` 是工作台，路由为 `/ask/:threadId?`，页面和图表都懒加载。它沿用 AG-UI 协议，但不使用 assistant-ui 运行时：事件流只提供步骤进度，内容一律取自服务端。每次运行结束后，无论成败都重新读取会话；会话在运行而本页没有事件流时每秒轮询一次。失败原因取自执行记录，所以刷新前后一致。
 
 `src/features/metrics` 是指标字典，路由为 `/metrics`。它与工作台共用顶部导航，由 `src/App.tsx` 组合，功能模块之间不互相导入。查看字典时工作台保持挂载，返回后仍是原来的会话。
+
+`src/features/runs` 是执行记录页，路由为 `/runs/:runId?`，挂载方式与指标字典相同。页码和状态筛选放在地址参数里。可见范围完全由服务端决定，前端只按角色决定是否显示发起人。
 
 ## 一次运行
 

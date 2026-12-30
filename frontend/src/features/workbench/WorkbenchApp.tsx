@@ -1,17 +1,17 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BookOpen, ChartNoAxesCombined, Check, ChevronDown, History, LogOut, MessageSquare, UserRound } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Link, Navigate, NavLink, useMatch, useNavigate, useParams } from "react-router";
+import { Link, Navigate, NavLink, useLocation, useMatch, useNavigate, useParams } from "react-router";
 
 import { fetchIdentities, fetchMe, logout, selectIdentity } from "../../api/client";
 import type { IdentityResponse } from "../../api/generated";
 import { Workbench } from "./Workbench";
 
-/** 顶部导航。to 为空的是给后续页面预留的位置。 */
+/** 顶部导航。 */
 const NAV = [
   { to: "/ask", label: "工作台", icon: MessageSquare },
   { to: "/metrics", label: "指标字典", icon: BookOpen },
-  { to: null, label: "执行记录", icon: History },
+  { to: "/runs", label: "执行记录", icon: History },
 ];
 const navItem = "flex items-center gap-1.5 rounded-md px-1.5 py-1.5 text-sm whitespace-nowrap sm:px-3";
 
@@ -83,16 +83,21 @@ function AccountMenu({ identity, onLeave }: { identity: IdentityResponse; onLeav
   );
 }
 
-export default function WorkbenchApp({ renderMetrics }: { renderMetrics: (regionOnly: boolean) => ReactNode }) {
+type SidePage = "metrics" | "runs";
+
+export default function WorkbenchApp({ renderPage }: { renderPage: (page: SidePage, identity: IdentityResponse) => ReactNode }) {
   const me = useQuery({ queryKey: ["me"], queryFn: fetchMe, retry: false });
   const { threadId } = useParams();
   const [left, setLeft] = useState<string | null>(null);
   const onMetrics = useMatch("/metrics") !== null;
-  // 去看指标字典时保留工作台，回来还是原来的会话。
+  const { pathname } = useLocation();
+  const onRuns = useMatch("/runs/:runId?") !== null;
+  const side: SidePage | null = onMetrics ? "metrics" : onRuns ? "runs" : null;
+  // 去看其他页面时保留工作台，回来还是原来的会话。
   const [kept, setKept] = useState<string | null>(null);
-  if (!onMetrics && kept !== (threadId ?? null)) setKept(threadId ?? null);
+  if (!side && kept !== (threadId ?? null)) setKept(threadId ?? null);
   if (left && left !== threadId) setLeft(null);
-  const current = (onMetrics ? kept : threadId) ?? null;
+  const current = (side ? kept : threadId) ?? null;
   if (me.isPending) return <p className="p-10 text-center text-sm text-zinc-400">正在加载…</p>;
   if (me.isError && me.data === undefined) {
     return (
@@ -111,21 +116,15 @@ export default function WorkbenchApp({ renderMetrics }: { renderMetrics: (region
           经营分析
         </div>
         <nav aria-label="主导航" className="flex shrink-0 sm:gap-1">
-          {NAV.map(({ to, label, icon: Icon }) =>
-            to ? (
-              <NavLink
-                key={label}
-                to={to === "/ask" && onMetrics && kept ? `/ask/${encodeURIComponent(kept)}` : to}
-                className={({ isActive }) => `${navItem} ${isActive ? "bg-zinc-100 font-medium" : "text-zinc-500 hover:text-zinc-900"}`}
-              >
-                <Icon size={15} className="hidden sm:block" aria-hidden />{label}
-              </NavLink>
-            ) : (
-              <span key={label} aria-disabled="true" title="即将开放" className={`${navItem} cursor-not-allowed text-zinc-400`}>
-                <Icon size={15} className="hidden sm:block" aria-hidden />{label}
-              </span>
-            ),
-          )}
+          {NAV.map(({ to, label, icon: Icon }) => (
+            <NavLink
+              key={label}
+              to={to === "/ask" && side && kept ? `/ask/${encodeURIComponent(kept)}` : to}
+              className={({ isActive }) => `${navItem} ${isActive ? "bg-zinc-100 font-medium" : "text-zinc-500 hover:text-zinc-900"}`}
+            >
+              <Icon size={15} className="hidden sm:block" aria-hidden />{label}
+            </NavLink>
+          ))}
         </nav>
         <AccountMenu
           identity={me.data}
@@ -135,10 +134,10 @@ export default function WorkbenchApp({ renderMetrics }: { renderMetrics: (region
           }}
         />
       </header>
-      <div className={onMetrics ? "hidden" : "min-h-0 flex-1"}>
-        <Workbench key={me.data.id} identity={me.data} threadId={current !== left ? current : null} hidden={onMetrics} />
+      <div className={side ? "hidden" : "min-h-0 flex-1"}>
+        <Workbench key={me.data.id} identity={me.data} threadId={current !== left ? current : null} hidden={side !== null} />
       </div>
-      {onMetrics && <div className="min-h-0 flex-1 overflow-y-auto">{renderMetrics(me.data.scope !== "all")}</div>}
+      {side && <div key={pathname} className="min-h-0 flex-1 overflow-y-auto">{renderPage(side, me.data)}</div>}
     </div>
   );
 }

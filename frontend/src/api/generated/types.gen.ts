@@ -962,6 +962,12 @@ export type ListRunsApiRunsGetData = {
          * Client Run Id
          */
         client_run_id?: string | null;
+        /**
+         * Flow
+         *
+         * 为 ask 时只列问答流程的执行
+         */
+        flow?: 'ask' | null;
     };
     url: '/api/runs';
 };

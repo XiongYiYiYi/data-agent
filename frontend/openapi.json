@@ -1534,6 +1534,25 @@
               ],
               "title": "Client Run Id"
             }
+          },
+          {
+            "description": "为 ask 时只列问答流程的执行",
+            "in": "query",
+            "name": "flow",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "const": "ask",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "为 ask 时只列问答流程的执行",
+              "title": "Flow"
+            }
           }
         ],
         "responses": {

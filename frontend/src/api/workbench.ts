@@ -1,6 +1,9 @@
 import type {
   Feedback,
   FeedbackBody,
+  RunDetail,
+  RunPage,
+  RunSummary,
   StopResponse,
   StoredQuery,
   ThreadActivity,
@@ -47,6 +50,15 @@ export const fetchActivity = (threadId: string) => call<ThreadActivity>(`/api/th
 export const stopRun = (threadId: string) => call<StopResponse>(`/api/threads/${id(threadId)}/stop`, { method: "POST" });
 
 export const fetchQueryResult = (queryId: string) => call<StoredQuery>(`/api/query-results/${id(queryId)}`);
+
+/** 问答流程的执行记录，最近的在前。可见范围由服务端决定。 */
+export function fetchRuns(page: number, pageSize: number, status?: RunSummary["status"]) {
+  const params = new URLSearchParams({ flow: "ask", page: String(page), page_size: String(pageSize) });
+  if (status) params.set("status", status);
+  return call<RunPage>(`/api/runs?${params}`);
+}
+
+export const fetchRun = (runId: string) => call<RunDetail>(`/api/runs/${id(runId)}`);
 
 export function saveFeedback(runId: string, rating: FeedbackBody["rating"]) {
   const body: FeedbackBody = { rating };

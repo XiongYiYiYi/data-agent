@@ -12,7 +12,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from app.agent.ask import TurnError
-from app.agent.turns import TurnRunner
+from app.agent.turns import ASK_PROMPTS, TurnRunner
 from app.api.sanitize import (
     ID_PATTERN,
     MAX_ID_LENGTH,
@@ -269,9 +269,18 @@ def create_app(
         client_run_id: Annotated[
             str | None, Query(max_length=MAX_ID_LENGTH, pattern=ID_PATTERN)
         ] = None,
+        flow: Annotated[
+            Literal["ask"] | None, Query(description="为 ask 时只列问答流程的执行")
+        ] = None,
     ) -> RunPage:
         return await run_log.list_runs(
-            await reader(request), page, page_size, status, thread_id, client_run_id
+            await reader(request),
+            page,
+            page_size,
+            status,
+            thread_id,
+            client_run_id,
+            ASK_PROMPTS if flow == "ask" else None,
         )
 
     @app.get("/api/runs/{run_id}")

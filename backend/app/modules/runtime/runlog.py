@@ -367,6 +367,7 @@ class RunLog:
         status: RunStatus | None = None,
         thread_id: str | None = None,
         client_run_id: str | None = None,
+        prompt_prefix: str | None = None,
     ) -> RunPage:
         page_size = max(1, min(page_size, MAX_PAGE_SIZE))
         where = reader.conditions()
@@ -376,6 +377,8 @@ class RunLog:
             where.append(RunRecord.thread_id == thread_id)
         if client_run_id:
             where.append(RunRecord.client_run_id == client_run_id)
+        if prompt_prefix:
+            where.append(RunRecord.prompt_version.startswith(prompt_prefix))
         async with self.sessions() as session:
             total = await session.scalar(select(func.count()).select_from(RunRecord).where(*where))
             rows = await session.execute(
