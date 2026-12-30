@@ -1,7 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { lazy, Suspense } from "react";
 import { BrowserRouter, Route, Routes } from "react-router";
 
 import { VerifyPage } from "./features/verify/VerifyPage";
+
+const PrototypeApp = lazy(() => import("./features/prototype/PrototypeApp"));
 
 const queryClient = new QueryClient();
 
@@ -11,6 +14,14 @@ export default function App() {
       <BrowserRouter>
         <Routes>
           <Route path="/" element={<VerifyPage />} />
+          <Route
+            path="/prototype/*"
+            element={
+              <Suspense fallback={null}>
+                <PrototypeApp />
+              </Suspense>
+            }
+          />
         </Routes>
       </BrowserRouter>
     </QueryClientProvider>
