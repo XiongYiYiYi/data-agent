@@ -172,12 +172,14 @@ class TurnRunner:
         except ThreadAccessError as exc:
             raise TurnError(403, str(exc)) from exc
         active = self._active.get(thread_id)
-        if active is None or active.task is None:
+        if active is None:
             return False
         if identity.scope not in ("all", active.scope):
             raise TurnError(403, "无权停止该执行")
         active.stop.request()
-        await asyncio.wait({active.task}, timeout=STOP_WAIT)
+        # 还在准备阶段时只记下请求，图一开始运行就停止。
+        if active.task is not None:
+            await asyncio.wait({active.task}, timeout=STOP_WAIT)
         return True
 
     async def drain(self) -> None:
@@ -238,6 +240,10 @@ class TurnRunner:
                     thread, identity.id, identity.scope, self._clock.now()
                 )
             await stack.enter_async_context(self._runtime.run_lock(thread))
+            if agent is not None:
+                # 拿到锁就登记，释放锁时注销，准备阶段的停止请求也不会丢。
+                self._active[thread] = active
+                stack.callback(self._active.pop, thread, None)
             who = (identity.id, identity.scope, payload.run_id)
             if agent is None:
                 turn_id = await self._prepare_verify(payload)
@@ -282,15 +288,7 @@ class TurnRunner:
         )
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
-        if agent is not None:
-            active.task = task
-            self._active[thread] = active
-
-            def forget(_: asyncio.Task[None]) -> None:
-                if self._active.get(thread) is active:
-                    del self._active[thread]
-
-            task.add_done_callback(forget)
+        active.task = task
 
         async def stream() -> AsyncIterator[Any]:
             while (event := await queue.get()) is not None:

@@ -22,6 +22,8 @@ export default defineConfig({
     {
       command: `uv run uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port ${BACKEND_PORT}`,
       cwd: "..",
+      // 端到端测试固定使用假模型，不受本机配置影响。
+      env: { MODEL_PROVIDER: "fake" },
       url: `http://127.0.0.1:${BACKEND_PORT}/api/health`,
       reuseExistingServer: false,
     },

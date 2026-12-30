@@ -15,8 +15,11 @@ interface State {
 interface Problem {
   threadId: string;
   text: string;
+  /** 读取失败引起的提示，之后读取成功就消失。 */
+  since?: number;
 }
 
+const refused = (error: unknown) => error instanceof ApiError && error.status < 500;
 const message = (error: unknown, fallback: string) => (error instanceof ApiError ? error.message : fallback);
 
 /**
@@ -54,15 +57,18 @@ export function useConversation(userId: string, threadId: string | null) {
     queryKey: keyOf(threadId),
     queryFn: () => load(threadId!),
     enabled: Boolean(threadId) && !here,
-    retry: (count, error) => !(error instanceof ApiError && error.status < 500) && count < 2,
-    // 刷新页面或连接中断后，轮询到运行结束。
-    refetchInterval: (q) => (q.state.data?.snapshot.running ? POLL_MS : false),
+    retry: (count, error) => !refused(error) && count < 2,
+    // 刷新页面或连接中断后，轮询到运行结束；读取失败时持续重试到恢复。
+    refetchInterval: ({ state }) => {
+      if (state.error && !refused(state.error)) return POLL_MS * 2;
+      return state.data?.snapshot.running ? POLL_MS : false;
+    },
   });
   const data = threadId ? query.data : undefined;
   const turns = useMemo(() => toTurns(data?.snapshot, data?.activity.items ?? [], here), [data, here]);
 
-  const report = (id: string, text: string) => {
-    setProblem({ threadId: id, text });
+  const report = (id: string, text: string, since?: number) => {
+    setProblem({ threadId: id, text, since });
   };
   const check = (error: unknown) => {
     if (error instanceof ApiError && error.status === 401) void client.invalidateQueries({ queryKey: ["me"] });
@@ -71,8 +77,11 @@ export function useConversation(userId: string, threadId: string | null) {
   async function sendStop(id: string) {
     setStopping(id);
     try {
-      await stopRun(id);
-      if (!active.current.has(id)) await refresh(id);
+      const { stopped } = await stopRun(id);
+      if (!active.current.has(id)) {
+        const { snapshot } = await refresh(id);
+        if (!stopped && snapshot.running) report(id, "暂时无法停止这次分析，请稍后重试。");
+      }
     } catch (error) {
       check(error);
       report(id, message(error, "停止没有成功，请重试。"));
@@ -93,7 +102,7 @@ export function useConversation(userId: string, threadId: string | null) {
     void sendStop(threadId);
   }
 
-  /** 返回 false 表示服务端没有接受这次请求。 */
+  /** 返回 false 表示确定服务端没有接受这次请求。 */
   async function run(id: string, turnId: string, question: string, input: AskInput): Promise<boolean> {
     if (active.current.has(id)) return false;
     const current = { accepted: false, stopWanted: false };
@@ -143,7 +152,9 @@ export function useConversation(userId: string, threadId: string | null) {
         }
       } catch (error) {
         check(error);
-        report(id, message(error, "无法读取会话，请刷新页面。"));
+        // 是否受理未知时不把问题放回输入框，避免重复提问。
+        accepted = accepted || !refused(failure);
+        report(id, message(error, "连接中断，正在重新连接…"), Date.now());
       }
       void refreshList();
     }
@@ -178,7 +189,7 @@ export function useConversation(userId: string, threadId: string | null) {
     running: Boolean(here) || Boolean(data?.snapshot.running),
     waiting: !here && Boolean(data?.snapshot.interrupt),
     stopping: stopping !== null && stopping === threadId,
-    problem: problem && problem.threadId === threadId ? problem.text : null,
+    problem: problem && problem.threadId === threadId && !(problem.since && query.dataUpdatedAt > problem.since) ? problem.text : null,
     dismiss: () => setProblem(null),
     ask: (id: string, question: string) => {
       const turnId = newId();

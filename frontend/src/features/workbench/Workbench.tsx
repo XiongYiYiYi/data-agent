@@ -69,6 +69,10 @@ export function Workbench({ identity }: { identity: IdentityResponse }) {
   const [text, setText] = useState("");
   const [drawer, setDrawer] = useState<"sessions" | "evidence" | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
+  const shown = useRef(threadId);
+  useEffect(() => {
+    shown.current = threadId;
+  }, [threadId]);
 
   const busy = chat.running || chat.waiting;
   const blocked = busy || chat.loading || Boolean(chat.loadError);
@@ -87,7 +91,6 @@ export function Workbench({ identity }: { identity: IdentityResponse }) {
   function open(id: string | null) {
     setDrawer(null);
     setSelected(null);
-    chat.dismiss();
     void navigate(id ? `/ask/${encodeURIComponent(id)}` : "/ask");
   }
 
@@ -95,12 +98,15 @@ export function Workbench({ identity }: { identity: IdentityResponse }) {
     const q = question.trim();
     if (!q || blocked) return;
     const id = threadId ?? newId();
-    if (!threadId) void navigate(`/ask/${id}`);
+    if (!threadId) {
+      shown.current = id;
+      void navigate(`/ask/${id}`);
+    }
     if (fromInput) setText("");
     setSelected(null);
     const accepted = await chat.ask(id, q);
-    // 请求没被接受时把问题放回输入框。
-    if (!accepted && fromInput) setText((now) => now || q);
+    // 请求没被接受且仍停留在该会话时，把问题放回输入框。
+    if (!accepted && fromInput && shown.current === id) setText((now) => now || q);
   }
 
   const sessions = <SessionList userId={identity.id} activeId={threadId} onOpen={open} />;
@@ -143,7 +149,8 @@ export function Workbench({ identity }: { identity: IdentityResponse }) {
                 selected={turns.length > 1 && focused?.id === turn.id}
                 busy={turn.kind === "clarify" ? chat.running : busy}
                 followable={turn.id === latest?.id}
-                alternatives={turn.id === last?.id ? examples : []}
+                latest={turn.id === last?.id}
+                alternatives={examples}
                 onAsk={(q) => void ask(q)}
                 onResolve={(interruptId, metric) => chat.resolve(turn.id, turn.question, interruptId, metric)}
                 onRate={chat.rate}

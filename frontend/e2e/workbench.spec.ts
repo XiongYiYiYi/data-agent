@@ -130,11 +130,11 @@ test("提问、追问、查看依据和反馈", async ({ page }, testInfo) => {
 
 test("澄清在刷新后仍可恢复，也可以取消", async ({ page }, testInfo) => {
   await signIn(page);
-  let turn = await ask(page, "上周表现怎么样", "clarify");
+  await ask(page, "上周表现怎么样", "clarify");
   await expect(input(page)).toBeDisabled();
   await page.screenshot({ path: `e2e-screenshots/workbench-clarify-${testInfo.project.name}.png` });
   await page.reload();
-  turn = await expectKind(page, "clarify");
+  let turn = await expectKind(page, "clarify");
   await turn.getByRole("button", { name: "支付订单数" }).click();
   turn = await expectKind(page, "answer");
   await expect(turn).toContainText("已选择：支付订单数");
@@ -252,7 +252,9 @@ test("会话列表分页、切换会话和切换账号", async ({ page }) => {
   await page.getByRole("group", { name: "账号菜单" }).getByRole("button", { name: /华东/ }).click();
   await expect(page).toHaveURL(/\/ask$/);
   await expect(chat(page)).toContainText("当前数据范围：仅华东");
-  await expect((await sessions(page)).getByRole("button", { name: title })).toHaveCount(0);
+  const others = await sessions(page);
+  await expect(others.getByRole("listitem").or(others.getByText("还没有会话")).first()).toBeVisible();
+  await expect(others.getByRole("button", { name: title })).toHaveCount(0);
   await page.goto(url);
   await expect(chat(page).getByRole("alert")).toContainText("无权访问该会话");
 
@@ -302,4 +304,24 @@ test("中文输入法拼写中按回车不发送", async ({ page }) => {
   await box.press("Enter");
   await expect(await expectKind(page, "answer")).toContainText("昨天销量");
   expect(runs).toBe(1);
+});
+
+test("连接中断后自动恢复并同步结果", async ({ page }) => {
+  await signIn(page);
+  await ask(page, "昨天的 GMV");
+  const path = `**/api/threads/${threadOf(page)}`;
+  // 服务端照常执行，但页面收不到响应，随后一段时间也读不到会话。
+  await page.route(path, (route) => route.abort());
+  await page.route("**/api/ask", async (route) => {
+    await route.fetch();
+    await route.abort();
+  }, { times: 1 });
+  await input(page).fill("昨天的销量");
+  await input(page).press("Enter");
+  await expect(chat(page).getByRole("alert")).toContainText("正在重新连接", { timeout: 10000 });
+  await expect(input(page)).toHaveValue("");
+  await page.unroute(path);
+  await expect(turns(page)).toHaveCount(2, { timeout: 15000 });
+  await expect(await expectKind(page, "answer")).toContainText("昨天的销量");
+  await expect(chat(page).getByRole("alert")).toBeHidden();
 });

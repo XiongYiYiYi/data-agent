@@ -259,3 +259,24 @@ def test_demo_model_flows(db_url: str) -> None:
 
         login(client, "east")
         assert Turn(client, new_thread(), "全国GMV", "f1").run["status"] == "forbidden"
+
+
+async def test_stop_while_preparing(db_url: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    thread = new_thread()
+    entered, release = asyncio.Event(), asyncio.Event()
+    original = flow.AskAgent.reconcile
+
+    async def slow(self: flow.AskAgent, *args: Any) -> Any:
+        entered.set()
+        await release.wait()
+        return await original(self, *args)
+
+    monkeypatch.setattr(flow.AskAgent, "reconcile", slow)
+    async with running(build(db_url, FakeChatModel([q()]))) as turns:
+        starting = asyncio.create_task(turns.start_ask(parse_run_input(ask(thread, "GMV")), HQ))
+        await entered.wait()
+        assert await turns.stop(thread, HQ)
+        release.set()
+        seen = await collect(await starting)
+        assert isinstance(seen[-1].outcome, RunFinishedCancelledOutcome)
+        assert not await turns.stop(thread, HQ)

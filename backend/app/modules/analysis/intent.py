@@ -13,6 +13,8 @@ from pydantic import (
     model_validator,
 )
 
+from app.modules.semantic.catalog import TIME
+
 Intent = Literal["query", "template", "clarify", "unsupported", "forbidden"]
 # 模型可以声明需要总部口径，区域账号下由代码拒绝。
 Coverage = Literal["default", "headquarters"]
@@ -110,6 +112,9 @@ def merge_query(previous: Mapping[str, Any], patch: Mapping[str, Any]) -> dict[s
                 if all(o["field"] != target for o in orders):
                     orders.append({**order, "field": target})
             merged["order_by"] = orders
+            if dims == [TIME] and previous.get("dimensions") != dims:
+                # 从对比或排行改看趋势时，按时间先后排列。
+                merged["order_by"] = []
     if "limit" not in patch and "dimensions" in patch:
         if patch["dimensions"] != previous.get("dimensions"):
             merged.pop("limit", None)

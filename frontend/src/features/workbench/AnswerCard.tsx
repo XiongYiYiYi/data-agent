@@ -26,6 +26,8 @@ interface Props {
   busy: boolean;
   /** 追问只作用于最近一次查询，所以只在那一轮给出建议。 */
   followable: boolean;
+  /** 重试和替代问题只给最后一轮，避免套用后来的查询上下文。 */
+  latest: boolean;
   alternatives: string[];
   onAsk: (text: string) => void;
   onResolve: (interruptId: string, metric: string | null) => void;
@@ -234,7 +236,7 @@ function Retry({ label, onClick, busy }: { label: string; onClick: () => void; b
 const Spinner = () => <span className="size-3.5 shrink-0 animate-spin rounded-full border-2 border-blue-600 border-t-transparent" />;
 
 function Body(props: Props) {
-  const { turn, busy, followable, alternatives, onAsk, onResolve } = props;
+  const { turn, busy, followable, latest, alternatives, onAsk, onResolve } = props;
   const { table, basis, clarify } = turn;
   const caution = turn.notice && (
     <p className="flex gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs leading-5 whitespace-pre-line text-amber-900">
@@ -308,7 +310,7 @@ function Body(props: Props) {
       return (
         <Notice icon={denied ? ShieldAlert : Ban} title={turn.title} tone={denied ? "border-violet-200 bg-violet-50 text-violet-950" : "border-zinc-200 bg-zinc-100/70 text-zinc-800"}>
           <p>{turn.text}</p>
-          <Chips items={alternatives} onPick={onAsk} disabled={busy} />
+          {latest && <Chips items={alternatives} onPick={onAsk} disabled={busy} />}
         </Notice>
       );
     }
@@ -317,7 +319,7 @@ function Body(props: Props) {
       return (
         <Notice icon={CircleStop} title={turn.title} tone="border-dashed border-zinc-300 bg-white text-zinc-600">
           <p>{done.length > 0 && `已完成：${done.join("、")}。`}{turn.text}</p>
-          <Retry label="重新提问" busy={busy} onClick={() => onAsk(turn.question)} />
+          {latest && <Retry label="重新提问" busy={busy} onClick={() => onAsk(turn.question)} />}
         </Notice>
       );
     }
@@ -327,7 +329,7 @@ function Body(props: Props) {
         <>
           <Notice icon={CircleAlert} title={failed ? `“${stepLabel(failed.name)}”出错` : turn.title} tone="border-rose-300 bg-rose-50 text-rose-900">
             <p>{turn.text}</p>
-            <Retry label="重试" busy={busy} onClick={() => onAsk(turn.question)} />
+            {latest && <Retry label="重试" busy={busy} onClick={() => onAsk(turn.question)} />}
           </Notice>
           {table && table.rows.length > 0 && (
             <div className={card}>
