@@ -45,17 +45,21 @@ class Baseline:
     def sufficient(self) -> bool:
         return self.covered and not self.missing
 
-    def exact(self, series: Series) -> Fraction:
-        """不做舍入的基期合计，供阈值比较使用。"""
+    def weights(self) -> dict[date, Fraction]:
+        """每个有效日在基期合计中的权重。"""
 
         if not self.sufficient:
             raise ValueError("基期样本不足")
-        total = Fraction(0)
         times = Counter(d.weekday() for d in days_of(self.start, self.end))
-        for w, days in self.samples.items():
-            subtotal = sum((series.get(d, ZERO) for d in days), ZERO)
-            total += Fraction(subtotal) * times[w] / len(days)
-        return total
+        found = {d: Fraction(times[w], len(days)) for w, days in self.samples.items() for d in days}
+        return dict(sorted(found.items()))
+
+    def exact(self, series: Series) -> Fraction:
+        """不做舍入的基期合计，供阈值比较使用。"""
+
+        return sum(
+            (Fraction(series.get(d, ZERO)) * w for d, w in self.weights().items()), Fraction(0)
+        )
 
     def expected(self, series: Series) -> Decimal:
         """可加指标的基期合计。没有数据的有效日按 0 计。"""

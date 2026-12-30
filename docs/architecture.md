@@ -127,8 +127,8 @@
 
 ## 拆解
 
-- `modules/analysis/decompose.py` 是纯计算：GMV 用 LMDI 加法分解，比率用中点权重法。比率的主维度排在维度列表首位。
-- `modules/analysis/attribution.py` 中，`parse_request` 把查询描述形式的条件转成归因请求；`open_dataset` 校验筛选值并按区域确定基期；`analyze` 取数并给出拆解或数据不足的说明。
+- `modules/analysis/decompose.py` 是纯计算：GMV 用 LMDI 加法分解，比率用中点权重法。比率的主维度排在维度列表首位；某组一期分母为 0 时，计算用替代值，对外该期比率为空。
+- `modules/analysis/attribution.py` 中，`parse_request` 把查询描述形式的条件转成归因请求；`open_dataset` 校验筛选值，合并配置登记的异常日和调用方传入的已记录异常，按区域确定基期；`analyze` 取数并给出拆解或数据不足的说明。
 - `Dataset` 按（区域，维度）缓存两期合计。基期里权重相同的连续日期合并成一次聚合查询，段数过多时改为按天分段取数，再在内存里加权。基期相同的区域共用查询。
 - `Source` 绑定查询身份，可替换执行函数，供编排层记录查询。
 

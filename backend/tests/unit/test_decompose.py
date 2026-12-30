@@ -132,6 +132,16 @@ def test_main_dimension() -> None:
     assert [(f.key, f.value) for f in alone.factors] == [("rate", pytest.approx(-0.016))]
 
 
+def test_missing_rate_is_blank() -> None:
+    groups = {
+        "a": group("refund_rate", [400, 8000, 500, 10000]),
+        "b": group("refund_rate", [200, 2000, 300, 0]),
+    }
+    result = decompose("refund_rate", total_of(groups), {"product": groups})
+    row = next(r for r in result.dimensions[0].rows if r.name == "b")
+    assert (row.before, row.after) == (0.1, None)
+
+
 def test_split_dims() -> None:
     assert split_dims("gmv", set()) == ["region", "channel", "product"]
     assert split_dims("conversion_rate", {"region"}) == ["channel"]
@@ -159,6 +169,8 @@ def test_parse_request() -> None:
     "raw",
     [
         {"metrics": ["aov"]},
+        {"metrics": ["profit"]},
+        {"time_range": {"start": "2024-01-01", "end": "2026-01-01"}},
         {"metrics": ["gmv", "refund_rate"]},
         {"time_range": {"preset": "last_30_days"}},
         {"filters": [{"dimension": "region", "op": "in", "value": ["华东", "华南"]}]},
@@ -169,12 +181,14 @@ def test_parse_request() -> None:
     ],
 )
 def test_unsupported(raw: dict[str, Any]) -> None:
-    with pytest.raises(UnsupportedError):
+    with pytest.raises(UnsupportedError, match="归因"):
         parse(**raw)
 
 
 def test_invalid_and_forbidden() -> None:
     with pytest.raises(QueryError):
-        parse(metrics=["profit"])
+        parse(filter=[])
+    with pytest.raises(ScopeError):
+        parse(EAST, dimensions=["region"])
     with pytest.raises(ScopeError):
         parse(EAST, metrics=["aov"], filters=[{"dimension": "region", "value": "华南"}])

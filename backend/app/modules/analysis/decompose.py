@@ -150,8 +150,9 @@ class Factor:
 @dataclass(frozen=True)
 class Share:
     name: str
-    before: float
-    after: float
+    # 比率在该组分母为 0 时为空。
+    before: float | None
+    after: float | None
     value: float
     mix: float | None = None
     rate: float | None = None
@@ -255,10 +256,18 @@ def _ratio(metric: AttrMetric, total: Pair, groups: Mapping[str, Mapping[str, Pa
         if not groups.get(d):
             continue
         names = list(groups[d])
-        splits, rest = midpoint([ratio_group(metric, groups[d][n]) for n in names])
+        parts = [ratio_group(metric, groups[d][n]) for n in names]
+        splits, rest = midpoint(parts)
         rows = [
-            Share(n, s.r0, s.r1, s.mix + s.rate, s.mix, s.rate)
-            for n, s in zip(names, splits, strict=True)
+            Share(
+                n,
+                s.r0 if g.d0 else None,
+                s.r1 if g.d1 else None,
+                s.mix + s.rate,
+                s.mix,
+                s.rate,
+            )
+            for n, g, s in zip(names, parts, splits, strict=True)
         ]
         dims.append(DimensionSplit(d, _sorted(rows), rest))
     if not dims:

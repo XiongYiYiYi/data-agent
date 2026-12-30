@@ -1,6 +1,5 @@
 """归因的分析范围、基期和拆解数据。所有业务数据都经语义层按身份读取。"""
 
-from collections import Counter
 from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import date, timedelta
@@ -27,15 +26,20 @@ from app.modules.analysis.decompose import (
     split_dims,
     total_of,
 )
+from app.modules.analysis.detection import load_config
 from app.modules.identity.catalog import REGIONS, Identity
 from app.modules.semantic.access import ScopedQueries
 from app.modules.semantic.catalog import REGION, TIME, Catalog, load_catalog
 from app.modules.semantic.compiler import Scope, plan_query
+from app.modules.semantic.guard import check_raw_scope
 from app.modules.semantic.query import MAX_LIMIT, DateRange, QueryError, ScopeError, parse_query
 from app.modules.semantic.service import QueryResult
 
 MAX_ATTR_DAYS = 14
 UNSUPPORTED = "归因分析一次只支持 GMV、转化率、退款率中的一个指标。"
+TOO_LONG = "归因分析的时间范围最长为 14 天，请缩短时间范围后再问。"
+# 追问时从问数带来的、与归因无关的字段。
+IGNORED = {"dimensions", "time_grain", "compare", "order_by", "limit"}
 WEEKDAYS = "一二三四五六日"
 FILTER_DIMS = (REGION, "channel", "category", "product")
 PRODUCT_DIMS = {"category", "product"}
@@ -78,24 +82,26 @@ def parse_request(
 ) -> AttrRequest:
     """把查询描述形式的归因条件转成请求。写法错误抛 QueryError，超出范围抛 UnsupportedError。"""
 
-    kept = {k: raw[k] for k in ("metrics", "filters", "time_range") if raw.get(k) is not None}
+    check_raw_scope(identity, raw)
+    kept = {k: v for k, v in raw.items() if k not in IGNORED and v is not None}
     kept.setdefault("time_range", {"preset": "last_7_days"})
     spec = parse_query(kept)
+    metric: AttrMetric | None = next((m for m in ATTR_METRICS if spec.metrics == [m]), None)
+    if metric is None:
+        raise UnsupportedError(UNSUPPORTED)
+    span = spec.time_range
+    if span.start and span.end and (span.end - span.start).days >= MAX_ATTR_DAYS:
+        raise UnsupportedError(TOO_LONG)
     try:
         plan = plan_query(catalog, spec, Scope(identity.region_name), today)
     except ScopeError:
         raise
     except QueryError as exc:
-        if exc.code == "unsupported_dimension" and spec.metrics == ["conversion_rate"]:
+        if exc.code == "unsupported_dimension":
             raise UnsupportedError("转化率没有品类和商品粒度，不能带这类筛选做归因。") from exc
-        if exc.code != "unsupported_dimension":
-            raise
-        raise UnsupportedError(UNSUPPORTED) from exc
-    metric: AttrMetric | None = next((m for m in ATTR_METRICS if spec.metrics == [m]), None)
-    if metric is None:
-        raise UnsupportedError(UNSUPPORTED)
+        raise
     if plan.period.days > MAX_ATTR_DAYS:
-        raise UnsupportedError("归因分析的时间范围最长为 14 天，请缩短时间范围后再问。")
+        raise UnsupportedError(TOO_LONG)
     filters: dict[str, str] = {}
     for dim, values in plan.filters.items():
         if dim not in FILTER_DIMS:
@@ -136,12 +142,6 @@ class Source:
     @property
     def own_region(self) -> str | None:
         return self.identity.region_name
-
-
-def _weights(baseline: Baseline) -> dict[date, Fraction]:
-    times = Counter(d.weekday() for d in days_of(baseline.start, baseline.end))
-    found = {d: Fraction(times[w], len(days)) for w, days in baseline.samples.items() for d in days}
-    return dict(sorted(found.items()))
 
 
 def _slices(weights: Mapping[date, Fraction]) -> list[tuple[date, date, Fraction]]:
@@ -274,7 +274,7 @@ class Dataset:
         regions = [r for r in self.regions if scope.get(REGION, r) == r]
         shared: dict[tuple[tuple[date, Fraction], ...], list[str]] = {}
         for r in regions:
-            shared.setdefault(tuple(_weights(self.baselines[r]).items()), []).append(r)
+            shared.setdefault(tuple(self.baselines[r].weights().items()), []).append(r)
         base: dict[Key, dict[str, Fraction]] = {}
         current: dict[Key, dict[str, Fraction]] = {}
         for weights, group in shared.items():
@@ -321,9 +321,12 @@ def _object(filters: Filters) -> tuple[str, str]:
 async def open_dataset(
     source: Source, request: AttrRequest, known: Iterable[KnownAnomaly] = ()
 ) -> Dataset:
-    """校验筛选值并确定各区域的基期，此时还不取分析指标。"""
+    """校验筛选值并确定各区域的基期，此时还不取分析指标。known 为已记录的异常。"""
 
-    known = list(known)
+    known = [*load_config().known(), *known]
+    check_raw_scope(source.identity, {"filters": dict(request.filters)})
+    if request.period.days > MAX_ATTR_DAYS or request.period.days < 1:
+        raise UnsupportedError(TOO_LONG)
     sizes = {
         d: await source.queries.dimension_values(source.identity, d)
         for d in ("channel", "category", "product")
@@ -331,7 +334,7 @@ async def open_dataset(
     catalog = load_catalog()
     for dim, value in request.filters.items():
         if dim in sizes and value not in sizes[dim]:
-            options = "、".join(sizes[dim][:20])
+            options = "、".join(sizes[dim][:20]) + ("等" if len(sizes[dim]) > 20 else "")
             raise QueryError(
                 "unknown_value", f"{catalog.dimensions[dim].name}没有取值 {value}，可选：{options}"
             )

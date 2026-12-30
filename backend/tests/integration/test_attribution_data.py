@@ -61,9 +61,12 @@ async def test_matches_detection(queries: ScopedQueries, data: Any) -> None:
         assert abs(result.after - s.current) < Decimal("0.000001")
         assert result.breakdown and not result.small
         b = result.breakdown
+        if metric == "gmv":
+            first = "units_sold" if s.object_type == "product" else "visitors"
+            assert b.factors[0].key == first
         assert sum(f.value for f in b.factors) == pytest.approx(b.change, rel=1e-6)
         for split in b.dimensions:
-            got = sum(r.value for r in split.rows) + split.unallocated
+            got = sum(r.value for r in split.rows)
             assert got == pytest.approx(b.change, rel=1e-6)
 
 
@@ -85,7 +88,7 @@ async def test_regions_with_own_exclusions(queries: ScopedQueries, data: Any) ->
     )
     assert abs(result.before - want) < Decimal("0.000001")
     for split in result.breakdown.dimensions:
-        assert sum(r.before for r in split.rows) == pytest.approx(float(want))
+        assert sum(r.before or 0 for r in split.rows) == pytest.approx(float(want))
 
 
 async def test_region_identity_and_gaps(queries: ScopedQueries) -> None:
@@ -101,3 +104,44 @@ async def test_region_identity_and_gaps(queries: ScopedQueries) -> None:
 
     with pytest.raises(QueryError):
         await open_dataset(south, AttrRequest("gmv", WINDOW, {"product": "不存在"}))
+
+
+async def test_object_exclusions_and_factors(queries: ScopedQueries, data: Any) -> None:
+    gone = days_of(FIRST + timedelta(days=3), FIRST + timedelta(days=5))
+    known = [
+        KnownAnomaly("south", "channel", "app", gone[0], gone[-1]),
+        KnownAnomaly("south", "product", "空气炸锅", gone[0], gone[-1]),
+    ]
+    period = DateRange(start=WINDOW.start, end=WINDOW.start + timedelta(days=4))
+
+    async def opened(**filters: str) -> Any:
+        request = AttrRequest("gmv", period, {"region": "华南", **filters})
+        return await open_dataset(Source(queries, HQ), request, known)
+
+    assert (await opened(product="空气炸锅")).baselines["华南"].excluded == tuple(gone)
+    assert not (await opened(product="空气炸锅", channel="App")).baselines["华南"].excluded
+    assert not (await opened()).baselines["华南"].excluded
+    ds = await opened(channel="App")
+    assert ds.baselines["华南"].excluded == tuple(gone)
+
+    base = build_baseline(period.start, period.end, FIRST, gone)
+    visitors = {
+        r[0]: Decimal(r[3]) for r in data.tables["biz.traffic_daily"] if r[1:3] == ("south", "app")
+    }
+    orders = dict.fromkeys(days_of(FIRST, WINDOW.end), Decimal(0))
+    units = dict(orders)
+    for r in data.tables["biz.orders"]:
+        if (r[1], r[2]) == ("south", "app"):
+            orders[r[5]] += 1
+    for r in data.tables["biz.order_items"]:
+        if (r[2], r[4]) == ("south", "app"):
+            units[r[5]] += r[6]
+    total = await ds.total()
+    for key, series in (("visitors", visitors), ("paid_orders", orders), ("units_sold", units)):
+        assert abs(total.b(key) - base.expected(series)) < Decimal("0.000001")
+        assert total.c(key) == base.actual(series)
+
+    early = DateRange(start=FIRST, end=FIRST)
+    short = await open_dataset(Source(queries, HQ), AttrRequest("gmv", early))
+    with pytest.raises(ValueError):
+        await short.total()
