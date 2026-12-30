@@ -10,6 +10,7 @@ const MetricsPage = lazy(() => import("./features/metrics/MetricsPage"));
 const EvalsPage = lazy(() => import("./features/evals/EvalsPage"));
 const RunsPage = lazy(() => import("./features/runs/RunsPage"));
 const PrototypeApp = lazy(() => import("./features/prototype/PrototypeApp"));
+const ActionsApp = lazy(() => import("./features/prototype/actions/ActionsApp"));
 const AttributionApp = lazy(() => import("./features/prototype/attribution/AttributionApp"));
 
 const queryClient = new QueryClient();
@@ -40,6 +41,14 @@ export default function App() {
             <Route path="/runs/:runId?" />
           </Route>
           <Route path="/login" element={<LoginPage />} />
+          <Route
+            path="/prototype/actions/*"
+            element={
+              <Suspense fallback={null}>
+                <ActionsApp />
+              </Suspense>
+            }
+          />
           <Route
             path="/prototype/attribution/*"
             element={
