@@ -53,7 +53,7 @@
 | `threads` | 已存在·扩展 | 一个会话 | 新增 `scope` | 已有 `id`、`owner_id`、`created_at`；新增 `title`、`scope`、`last_query`、`updated_at`，补 `owner_id` 外键 | 会话列表、多轮追问 |
 | `messages` | 已存在 | 一条消息 | 无，继承会话 | `thread_id`、`message_id`、`role`、`content` | 对话历史 |
 | `content_blocks` | 已存在 | 一个内容块 | 无，继承会话 | `seq`、`block_id`、`thread_id`、`turn_id`、`kind`、`body`、`extra` | 回答卡片、历史还原 |
-| `interrupts` | 已存在 | 一个会话当前的中断 | 无，继承会话 | `thread_id`、`turn_id`、`payload` | 澄清恢复 |
+| `interrupts` | 已存在 | 一个会话当前的中断 | 无，继承会话 | `thread_id`、`turn_id`、`payload`（问答流程另存 `internal`） | 澄清恢复，中断状态以本表为准 |
 | `runs` | 问数 | 一次执行（对应一个 `runId`） | `scope` | `run_id`、`thread_id`、`turn_id`、`user_id`、`intent`、`status`、`reject_reason`、`duration_ms`、`tokens`、`cost`、`code_version`、`prompt_version`、`model` | 执行记录、拒答记录、成本统计 |
 | `run_events` | 问数 | 一次执行中的一个步骤或工具调用 | `scope` | `run_id`、`step_no`、`kind`、`name`、`status`、`duration_ms`、`detail` | 执行步骤、依据面板 |
 | `query_results` | 问数 | 一次查询 | `scope` | `query_id`、`run_id`、`query_spec`、`sql_text`、`result`、`data_as_of`、`semantic_version` | 数字校验、依据面板、对账后补写内容块 |

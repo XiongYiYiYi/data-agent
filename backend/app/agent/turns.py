@@ -1,0 +1,278 @@
+"""一轮运行的编排：归属校验、会话锁、执行日志、后台执行和停机等待。"""
+
+import asyncio
+import logging
+import time
+from collections.abc import AsyncIterator, Callable
+from contextlib import AsyncExitStack
+from typing import Any
+
+from ag_ui.core import (
+    CustomEvent,
+    RunAgentInput,
+    RunErrorEvent,
+    RunFinishedEvent,
+    RunFinishedInterruptOutcome,
+    StepFinishedEvent,
+    StepStartedEvent,
+    UserMessage,
+)
+
+from app.agent.ask import AskAgent, Resume, TurnError
+from app.agent.runner import RUN_ERROR_MESSAGE, stream_events
+from app.core.clock import Clock
+from app.core.content import ContentBlock
+from app.modules.identity.catalog import Identity
+from app.modules.runtime.runlog import EndStatus, RunLog, RunRecorder, elapsed_ms
+from app.modules.runtime.service import (
+    DuplicateMessageError,
+    PendingInterrupt,
+    RuntimeService,
+    ThreadAccessError,
+    ThreadBusyError,
+    ThreadInterrupt,
+    TooManyRunsError,
+)
+
+logger = logging.getLogger(__name__)
+
+# 停机时等待进行中运行的秒数，超时后取消。
+SHUTDOWN_GRACE = 50.0
+
+
+def _final_status(terminal: Any, payload: RunAgentInput) -> EndStatus:
+    if not isinstance(terminal, RunFinishedEvent):
+        return "failed"
+    if isinstance(terminal.outcome, RunFinishedInterruptOutcome):
+        return "interrupted"
+    if any(entry.status == "cancelled" for entry in payload.resume or []):
+        return "cancelled"
+    return "succeeded"
+
+
+def _question(payload: RunAgentInput) -> tuple[str, str]:
+    message = payload.messages[-1] if payload.messages else None
+    if not isinstance(message, UserMessage) or not isinstance(message.content, str):
+        raise TurnError(422, "缺少用户消息")
+    return message.id, message.content
+
+
+class TurnRunner:
+    """持有后台运行任务，客户端断开后运行仍会完成并落库。"""
+
+    def __init__(
+        self,
+        runtime: RuntimeService,
+        run_log: RunLog,
+        clock: Clock,
+        get_graph: Callable[[], Any],
+        ask_agent: AskAgent | None = None,
+        grace: float = SHUTDOWN_GRACE,
+    ) -> None:
+        self._runtime = runtime
+        self._run_log = run_log
+        self._clock = clock
+        self._get_graph = get_graph
+        self._ask = ask_agent
+        self.grace = grace
+        self._tasks: set[asyncio.Task[None]] = set()
+        self._closing = False
+
+    @property
+    def ask_enabled(self) -> bool:
+        return self._ask is not None
+
+    async def start_verify(self, payload: RunAgentInput, identity: Identity) -> AsyncIterator[Any]:
+        graph = self._get_graph()
+        return await self._launch(payload, identity, graph=graph)
+
+    async def start_ask(self, payload: RunAgentInput, identity: Identity) -> AsyncIterator[Any]:
+        if self._ask is None:
+            raise TurnError(503, "问答服务未启用")
+        if not payload.resume:
+            _question(payload)
+        return await self._launch(payload, identity, agent=self._ask)
+
+    async def drain(self) -> None:
+        """停止接收新运行，等待进行中的运行结束，超时的取消并等它收尾。"""
+
+        self._closing = True
+        if not self._tasks:
+            return
+        _, late = await asyncio.wait(set(self._tasks), timeout=self.grace)
+        for task in late:
+            task.cancel()
+        if late:
+            await asyncio.gather(*late, return_exceptions=True)
+
+    async def _add_message(self, payload: RunAgentInput) -> tuple[str, str]:
+        turn_id, text = _question(payload)
+        await self._runtime.add_user_message(payload.thread_id, turn_id, text, self._clock.now())
+        return turn_id, text
+
+    async def _prepare_verify(self, payload: RunAgentInput) -> str:
+        stored = await self._runtime.stored_interrupt(payload.thread_id)
+        if payload.resume:
+            if stored is None:
+                raise TurnError(409, "当前没有待恢复的中断")
+            pending = stored.interrupt
+            answered = [entry.interrupt_id for entry in payload.resume]
+            expected = {item.id for item in pending.interrupts}
+            if (
+                stored.internal is not None
+                or len(answered) != len(expected)
+                or set(answered) != expected
+            ):
+                raise TurnError(409, "恢复内容与待处理中断不匹配")
+            return pending.turn_id
+        if stored is not None:
+            raise TurnError(409, "请先处理待确认的中断")
+        turn_id, _ = await self._add_message(payload)
+        return turn_id
+
+    async def _launch(
+        self,
+        payload: RunAgentInput,
+        identity: Identity,
+        graph: Any = None,
+        agent: AskAgent | None = None,
+    ) -> AsyncIterator[Any]:
+        if self._closing:
+            raise TurnError(503, "服务正在停止，请稍后重试")
+        thread = payload.thread_id
+        stack = AsyncExitStack()
+        try:
+            if payload.resume:
+                await self._runtime.require_owner(thread, identity.id, identity.scope)
+                payload = payload.model_copy(update={"messages": []})
+            else:
+                await self._runtime.ensure_thread(
+                    thread, identity.id, identity.scope, self._clock.now()
+                )
+            await stack.enter_async_context(self._runtime.run_lock(thread))
+            who = (identity.id, identity.scope, payload.run_id)
+            if agent is None:
+                turn_id = await self._prepare_verify(payload)
+                recorder = await self._run_log.start(thread, turn_id, *who)
+                events = self._persist(stream_events(graph, payload), thread, turn_id)
+            else:
+                stored = await agent.reconcile(thread, identity)
+                resume: Resume | None = None
+                question = ""
+                if payload.resume:
+                    resume = await agent.prepare_resume(payload, identity, stored)
+                    turn_id = resume.stored.interrupt.turn_id
+                elif stored is not None:
+                    raise TurnError(409, "请先处理待确认的中断")
+                else:
+                    turn_id, question = await self._add_message(payload)
+                recorder = await agent.run_log.start(thread, turn_id, *who)
+                if recorder is None:
+                    # 查询结果必须挂在执行记录下，登记失败就不执行，中断保持不变。
+                    if resume is None:
+                        await self._runtime.drop_message(thread, turn_id)
+                    raise TurnError(503, "服务暂时不可用，请稍后重试")
+                events = agent.stream(
+                    payload, identity, recorder, turn_id, question.strip(), resume
+                )
+        except ThreadAccessError as exc:
+            await stack.aclose()
+            raise TurnError(403, str(exc)) from exc
+        except (ThreadBusyError, DuplicateMessageError) as exc:
+            await stack.aclose()
+            raise TurnError(409, str(exc)) from exc
+        except TooManyRunsError as exc:
+            await stack.aclose()
+            raise TurnError(429, str(exc)) from exc
+        except BaseException:
+            await stack.aclose()
+            raise
+
+        queue: asyncio.Queue[Any] = asyncio.Queue()
+        task = asyncio.create_task(
+            self._execute(events, payload, stack, queue, recorder, agent is None)
+        )
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+
+        async def stream() -> AsyncIterator[Any]:
+            while (event := await queue.get()) is not None:
+                yield event
+
+        return stream()
+
+    async def _persist(
+        self, events: AsyncIterator[Any], thread_id: str, turn_id: str
+    ) -> AsyncIterator[Any]:
+        """验证流程逐个事件落库。只有成功结束才清除中断。"""
+
+        async for event in events:
+            if isinstance(event, CustomEvent):
+                block = ContentBlock.model_validate(event.value)
+                stored = await self._runtime.save_block(
+                    thread_id, turn_id, block, self._clock.now()
+                )
+                yield CustomEvent(name=event.name, value=stored.model_dump(by_alias=True))
+                continue
+            if isinstance(event, RunFinishedEvent):
+                if isinstance(event.outcome, RunFinishedInterruptOutcome):
+                    interrupts = [
+                        PendingInterrupt(
+                            id=item.id,
+                            reason=item.reason,
+                            message=item.message,
+                            response_schema=item.response_schema,
+                        )
+                        for item in event.outcome.interrupts
+                    ]
+                    await self._runtime.save_interrupt(
+                        thread_id,
+                        ThreadInterrupt(turn_id=turn_id, interrupts=interrupts),
+                        self._clock.now(),
+                    )
+                else:
+                    await self._runtime.clear_interrupt(thread_id)
+            yield event
+
+    async def _execute(
+        self,
+        events: AsyncIterator[Any],
+        payload: RunAgentInput,
+        stack: AsyncExitStack,
+        queue: asyncio.Queue[Any],
+        recorder: RunRecorder | None,
+        record_steps: bool,
+    ) -> None:
+        terminal: Any = None
+        steps: dict[str, float] = {}
+        try:
+            async for event in events:
+                if recorder and record_steps and isinstance(event, StepStartedEvent):
+                    steps[event.step_name] = time.monotonic()
+                elif recorder and isinstance(event, StepFinishedEvent):
+                    if event.step_name in steps:
+                        spent = elapsed_ms(steps.pop(event.step_name))
+                        await recorder.event("step", event.step_name, "ok", spent)
+                if isinstance(event, RunFinishedEvent | RunErrorEvent):
+                    terminal = event
+                else:
+                    queue.put_nowait(event)
+        except Exception:
+            logger.exception("运行处理失败")
+            terminal = RunErrorEvent(message=RUN_ERROR_MESSAGE)
+        finally:
+            # 先写完日志、释放锁，再推送结束事件，客户端收到后可以立刻发起下一次请求。
+            try:
+                try:
+                    if recorder:
+                        status = _final_status(terminal, payload)
+                        for name, started in steps.items():
+                            outcome = "error" if status == "failed" else "ok"
+                            await recorder.event("step", name, outcome, elapsed_ms(started))
+                        await recorder.finish(status)
+                finally:
+                    await stack.aclose()
+            finally:
+                if terminal is not None:
+                    queue.put_nowait(terminal)
+                queue.put_nowait(None)

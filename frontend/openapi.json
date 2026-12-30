@@ -679,6 +679,54 @@
         "title": "ThreadMessage",
         "type": "object"
       },
+      "ThreadRun": {
+        "description": "会话最近一次执行的状态。",
+        "properties": {
+          "clientRunId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clientrunid"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "runId": {
+            "title": "Runid",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "turnId": {
+            "title": "Turnid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "runId",
+          "clientRunId",
+          "turnId",
+          "status",
+          "reason"
+        ],
+        "title": "ThreadRun",
+        "type": "object"
+      },
       "ThreadSnapshot": {
         "description": "从数据库读出的会话历史。",
         "properties": {
@@ -699,12 +747,27 @@
               }
             ]
           },
+          "lastRun": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ThreadRun"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "messages": {
             "items": {
               "$ref": "#/components/schemas/ThreadMessage"
             },
             "title": "Messages",
             "type": "array"
+          },
+          "running": {
+            "default": false,
+            "title": "Running",
+            "type": "boolean"
           },
           "threadId": {
             "title": "Threadid",
@@ -715,7 +778,9 @@
           "threadId",
           "messages",
           "contentBlocks",
-          "interrupt"
+          "interrupt",
+          "running",
+          "lastRun"
         ],
         "title": "ThreadSnapshot",
         "type": "object"
@@ -784,7 +849,7 @@
     },
     "/api/ask": {
       "post": {
-        "description": "问答入口。请求和事件格式与 /api/agui 相同，暂不支持恢复。",
+        "description": "问答入口。请求和事件格式与 /api/agui 相同，用 resume 回答或取消澄清。",
         "operationId": "ask_api_ask_post",
         "responses": {
           "200": {

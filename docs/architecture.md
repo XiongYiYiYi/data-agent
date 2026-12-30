@@ -5,9 +5,9 @@
 ## 后端
 
 - `main.py` 组装数据库、模型、假时钟和检查点连接池。
-- `api` 负责身份、请求清洗、校验和事件落库。
-- `agent` 定义验证图（`ingest` → `clarify` → `finish`），封装 `ag-ui-langgraph` 的事件转换；另有问答图 `ask.py`，见“问答流程”。
-- `modules/identity` 负责登录会话和数据范围；`modules/runtime` 负责会话归属、会话锁和历史存取；`modules/semantic` 见下节；`retrieval` 负责召回，`analysis` 负责意图解析和追问合并，`report` 负责结论填充和数字校验。其余业务模块只有空目录。
+- `api` 负责身份、请求清洗、参数校验和 SSE 编码。
+- `agent` 定义验证图（`ingest` → `clarify` → `finish`），封装 `ag-ui-langgraph` 的事件转换；另有问答图 `ask.py`，见“问答流程”。`turns.py` 编排一轮运行：归属校验、会话锁、执行日志、后台执行、落库和停机等待。
+- `modules/identity` 负责登录会话和数据范围；`modules/runtime` 负责会话归属、会话锁和历史存取；`modules/semantic` 见下节；`retrieval` 负责召回，`analysis` 负责意图解析、追问合并和澄清候选，`report` 负责生成和校验结论。其余业务模块只有空目录。
 - `infra` 放具体实现，`core` 放模型、时钟接口和内容块结构。
 
 数据库分四个 schema：`biz`、`app`、`eval`、`checkpoint`。`checkpoint` 里的表由 LangGraph 启动时创建，Alembic 忽略。表设计见 `docs/data-model.md`。
@@ -34,20 +34,36 @@
 
 ## 问答流程
 
-`POST /api/ask` 的请求、事件、鉴权、会话锁和落库方式与 `/api/agui` 相同，暂不接受 `resume`。执行记录登记失败时返回 503。
+`POST /api/ask` 的请求、事件、鉴权、会话锁和恢复格式与 `/api/agui` 相同。执行记录登记失败时返回 503。
 
 1. `recall`：区域账号的问题涉及总部、全国或其他区域时直接拒答。随后用同义词词典做最长匹配，召回指标和模板。问题与模板触发问法完全一致时直接执行模板。
 2. `parse`：一次模型调用得到意图和查询参数，召回模板的触发问法作为少样本示例。
-3. `execute`：经 `recorded_query` 执行。`ScopeError` 直接拒答；`QueryError` 和格式错误进入 `repair`，合计最多修正两次，仍失败则拒答。
-4. `conclude`：模型只写带占位符的草稿，如 `{{0.gmv}}`，代码填入查询结果。草稿自带数字或引用无效时不展示结论。
+3. `clarify`：无法判断指标时暂停。模型给出候选指标和已确定的其他条件，代码只保留存在且与这些条件相容的指标，最多 5 个，不足 2 个时补常用指标。该节点只做中断。
+4. `apply`：恢复后用当前身份重新检查范围，把选定的指标填回查询。条件缺失或无效时带着该指标重新解析，之后的查询一律只用这个指标。
+5. `execute`：经 `recorded_query` 执行。`ScopeError` 直接拒答；`QueryError` 和格式错误进入 `repair`，合计最多修正两次，仍失败则拒答。
+6. `conclude`：`modules/report/facts.py` 从查询结果生成要点，包括数值、最高、最低、环比增降幅最大和趋势。要点较多时由模型挑选编号和顺序，挑选无效则用默认要点。`check_fact` 再独立核对对象、指标、数值的对应关系和比较说法，不通过时隐藏结论。
+7. `deliver`：把本轮结果写进图状态，随后落库。
 
-- 身份、`RunRecorder` 和中间结果放在 LangGraph 运行上下文，图状态只有问题和路由，不对外发送状态快照。
+- 趋势只用于按时间拆分的连续序列，要求首尾方向与前后两半的均值方向一致。比较时排除早于数据起点的周期，累加类指标还排除不完整的周和月。按某指标取前几名时不给出被截断一端的极值。
+- 身份、`RunRecorder` 和中间结果放在 LangGraph 运行上下文。图状态只有问题、轮次、路由、澄清条件和待交付结果，不对外发送状态快照。
 - 追问：最近一次成功的查询存在 `app.threads.last_query`。模型声明 `follow_up` 后只给修改的字段，由代码合并。筛选按维度替换，值为 `null` 表示去掉。
-- 内容块依次为 `notice`（早于数据起点）、`table`、`evidence`、`conclusion` 或 `error`，`extra` 带 `runId` 和 `queryId`。拒答为 `rejection`，歧义为 `clarification`（日志记为 `rejected`，意图 `clarify`）。
+- 内容块依次为 `notice`（早于数据起点）、`table`、`evidence`、`conclusion` 或 `error`，`extra` 带 `runId` 和 `queryId`，整轮落库后一起推送。拒答为 `rejection`。
 - 拒答和澄清的说明含数字时换成固定文案。
-- 单次执行限制步数、时间和成本。成本在每次模型调用前检查，因此可能超出一次调用的费用。超限或模型不可用时返回 `error` 块，执行记为 `failed`。
+- 单次执行限制步数、时间和成本。成本在每次模型调用前检查，因此可能超出一次调用的费用。超限或模型不可用时返回 `error` 块，执行记为 `failed`，原因记为 `max_steps`、`timeout`、`max_cost` 或 `model_error`。
 - 模型客户端在 `infra/model.py`，对超时、429 和 5xx 有限重试。只有 `MODEL_PROVIDER=openai` 才启用真实模型。成本按配置单价估算，默认取高峰价。
 - 真实模型冒烟：`PYTHONPATH=backend uv run python -m evals.smoke --save`，案例和结果在 `backend/evals`。
+
+### 澄清与检查点
+
+- 暂停时输出 `clarification` 块，`extra.options` 为 `[{key, name}]`，`extra.interruptId` 是中断编号。`responseSchema.properties.metric.oneOf` 给出同样的候选项。日志记为 `interrupted`。
+- 恢复时 `payload.metric` 必须是候选项的 `key`。服务端重新校验登录、会话归属、数据范围是否与暂停时一致（否则 403），以及该值在候选项中且仍然可用（否则 422）。
+- 取消时写入 `notice` 块（`code` 为 `cancelled`），`RUN_FINISHED.outcome.type` 为 `cancelled`。
+- 恢复途中失败时返回 `RUN_ERROR`（已知原因带 `code`），不写内容块，中断保留。
+- 待恢复的中断以 `app.interrupts` 为准，`payload.internal` 保存检查点编号、数据范围、候选项和查询条件，不对外返回。问答图的检查点使用 `ask/{thread_id}`。
+- 每次恢复都从暂停时的检查点开始，选择经运行上下文传入，失败后重试采用新的选择。
+- 内容块、中断状态和 `last_query` 在一个事务里写入，只有结果落库才清除中断。
+- 每次运行前对账：新提问的结果已写进检查点但没落库时补写；业务库没有中断时丢弃残留检查点。恢复后的结果没落库时，用同一选择重试会直接补写，换选择则重新执行。检查点丢失时写入 `error` 块（`code` 为 `expired`），清除中断并返回 409。
+- 两个入口不能互相恢复对方的中断，返回 409。
 
 ## 登录与权限
 
@@ -80,7 +96,10 @@
 3. 校验会话归属，用 PostgreSQL 咨询锁保证同一会话只有一个运行。持锁使用独立连接池，单进程最多同时 10 个运行，超出返回 429。
 4. 内容块先写入 `app.content_blocks`，再以 `CUSTOM`（`name = content_block`）推送。`seq` 是递增序号，`turnId` 是发起该轮的用户消息号，内容块编号在同一会话内唯一。
 5. 对外只放行运行、步骤、内容块和裁剪后的状态快照。不转发 `MESSAGES_SNAPSHOT`，历史以 `GET /api/threads/{thread_id}` 为准。
-6. 前端用 `fromAgUiMessages` 按轮次还原历史，运行结束或中断后刷新侧栏。
+6. 运行在后台执行，客户端断开后仍会完成。结束时先写完日志、释放锁，再推送结束事件。停机时不再接收新运行，最多等待 50 秒，超时的运行被取消并记为失败。
+7. 前端用 `fromAgUiMessages` 按轮次还原历史，运行结束或中断后刷新侧栏。
+
+`GET /api/threads/{thread_id}` 另返回 `running`（会话是否正在运行）和 `lastRun`（最近一次执行的 `runId`、`clientRunId`、`turnId`、`status`、`reason`）。`running` 为 `false` 时读到的内容已是最终结果。
 
 编号限 128 个字符（字母、数字和 `_.:-`），消息限 2000 字，请求体限 256 KB。重复的消息号返回 409，首版不支持编辑和重新生成。
 
@@ -88,7 +107,7 @@
 
 暂停时，`RUN_FINISHED.outcome` 为 `{"type": "interrupt", "interrupts": [{"id", "reason", "message", "responseSchema"}]}`，同一份中断也出现在会话接口的 `interrupt` 字段。
 
-恢复仍走 `POST /api/agui`：
+恢复走发起该轮的入口 `POST /api/ask` 或 `POST /api/agui`，问答流程的额外规则见“澄清与检查点”：
 
 ```json
 {
@@ -99,7 +118,7 @@
 }
 ```
 
-- `status` 为 `resolved` 或 `cancelled`。`payload.metric` 可省略，省略时使用默认指标。
+- `status` 为 `resolved` 或 `cancelled`。验证流程的 `payload.metric` 可省略，省略时使用默认指标；问答流程必须填写。
 - 会话不存在或不属于当前用户返回 403；没有待处理中断或编号不匹配返回 409。
 - 有待处理中断时不能发起新提问，返回 409。
 - 只有运行成功结束才清除中断；失败时返回 `RUN_ERROR`，中断保留，可再次恢复。

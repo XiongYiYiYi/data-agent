@@ -24,7 +24,7 @@ class _Identifiers(BaseModel):
 
 
 class ResumePayload(BaseModel):
-    """澄清恢复内容。省略指标时由编排层使用默认值。"""
+    """澄清恢复内容。问答流程必须给出候选指标，验证流程省略时使用默认值。"""
 
     model_config = ConfigDict(extra="forbid")
 

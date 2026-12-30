@@ -25,6 +25,8 @@ from tests.integration.test_semantic_query import CLOCK, FIXTURE, PERIOD
 pytestmark = pytest.mark.integration
 
 GOOD = {"text": "{{period}}{{filters}}的 GMV 为 {{0.gmv}}。"}
+# 要点多于默认条数，需要模型挑选。
+WIDE = {"metrics": ["gmv", "paid_orders", "units_sold"], "dimensions": ["region"]}
 
 
 def q(**kw: Any) -> dict[str, Any]:
@@ -77,11 +79,13 @@ def one(url: str, replies: list[Any], question: str = "GMV 多少", user: str = 
 
 
 def test_answer_persisted_and_logged(db_url: str) -> None:
-    model = FakeChatModel([q(), GOOD], cost=Decimal("0.01"))
+    model = FakeChatModel([q(**WIDE), {"facts": ["f1"]}], cost=Decimal("0.01"))
     with app(db_url, model) as client:
         thread = new_thread()
         turn = Turn(client, thread, "这两天 GMV 多少", "u1")
-        assert turn.body("conclusion") == "2026-12-28 至 2026-12-29全部区域的 GMV 为 700.00元。"
+        assert turn.body("conclusion") == (
+            "2026-12-28 至 2026-12-29，全部区域：GMV最高的是 华东，为 450.00元。"
+        )
         assert list(turn.blocks) == ["table", "evidence", "conclusion"]
         query_id = turn.run["queries"][0]["queryId"]
         assert all(b["extra"]["queryId"] == query_id for b in turn.blocks.values())
@@ -95,7 +99,7 @@ def test_answer_persisted_and_logged(db_url: str) -> None:
         assert (run["model"], run["promptVersion"]) == ("fake", PROMPT_VERSION)
         names = [e["name"] for e in run["events"]]
         assert names.count("recall") == 1
-        assert {"parse_intent", "query", "write_conclusion", "check_numbers"} <= set(names)
+        assert {"parse_intent", "query", "pick_facts", "check_numbers"} <= set(names)
         steps = [e["stepName"] for e in turn.events if e["type"] == "STEP_STARTED"]
         assert steps == ["recall", "parse", "execute", "conclude"]
 
@@ -106,7 +110,7 @@ def test_access_control(db_url: str) -> None:
         thread = new_thread()
         Turn(client, thread, "GMV", "u1")
         assert client.post("/api/ask", json=ask(thread, "GMV", "u1")).status_code == 409
-        assert client.post("/api/ask", json=resume(thread, "i1")).status_code == 422
+        assert client.post("/api/ask", json=resume(thread, "i1")).status_code == 409
         login(client, "east")
         assert client.post("/api/ask", json=ask(thread, "GMV", "u2")).status_code == 403
         other = new_thread()
@@ -114,7 +118,7 @@ def test_access_control(db_url: str) -> None:
         assert client.post("/api/ask", json=ask(other, "GMV", "u2")).status_code == 409
         client.post("/api/auth/logout")
         assert client.post("/api/ask", json=ask(new_thread(), "GMV")).status_code == 401
-    assert len(model.calls) == 2
+    assert len(model.calls) == 1
 
 
 def test_requires_run_record(db_url: str, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -133,7 +137,6 @@ def test_follow_up(db_url: str) -> None:
     model = FakeChatModel(
         [
             q(filters=[east]),
-            GOOD,
             {"intent": "unsupported", "message": "不支持"},
             {
                 "intent": "query",
@@ -148,15 +151,15 @@ def test_follow_up(db_url: str) -> None:
         assert "450.00元" in Turn(client, thread, "华东 GMV", "u1").body("conclusion")
         Turn(client, thread, "毛利呢", "u2")
         turn = Turn(client, thread, "那华南呢", "u3")
-        assert "华南的 GMV 为 250.00元" in turn.body("conclusion")
+        assert "华南：GMV为 250.00元" in turn.body("conclusion")
         assert turn.spec["time_range"] == PERIOD
     assert "上一轮查询：" not in model.calls[0][0].content
-    assert "上一轮查询：" in model.calls[3][0].content
+    assert "上一轮查询：" in model.calls[2][0].content
 
 
 def test_templates(db_url: str) -> None:
     turn, model = one(db_url, [GOOD], "昨天经营情况怎么样")
-    assert turn.run["intent"] == "template" and len(model.calls) == 1
+    assert turn.run["intent"] == "template" and len(model.calls) == 0
     assert turn.spec["time_range"] == {"start": "2026-12-29", "end": "2026-12-29"}
 
     call = {"intent": "template", "template": {"key": "top_products", "args": {"metric": "aov"}}}
@@ -200,7 +203,7 @@ def test_region_scope(db_url: str) -> None:
     turn, model = one(db_url, [q(), GOOD], "我们占全国的比例", user="east")
     assert turn.run["status"] == "forbidden" and model.calls == []
     turn, _ = one(db_url, [q(), GOOD], user="east")
-    assert "华东的 GMV 为 450.00元" in turn.body("conclusion")
+    assert "华东：GMV为 450.00元" in turn.body("conclusion")
     assert turn.run["scope"] == "east"
 
 
@@ -212,12 +215,24 @@ def test_reject_and_clarify_without_numbers(db_url: str) -> None:
     reply = {"intent": "clarify", "message": "要看哪个指标？", "options": ["gmv", "bogus"]}
     turn, _ = one(db_url, [reply], "看看情况")
     assert turn.body("clarification") == "要看哪个指标？"
-    assert turn.blocks["clarification"]["extra"]["options"] == [{"key": "gmv", "name": "GMV"}]
+    options = turn.blocks["clarification"]["extra"]["options"]
+    assert options[0] == {"key": "gmv", "name": "GMV"} and len(options) > 1
+    assert "bogus" not in [o["key"] for o in options]
     assert turn.run["intent"] == "clarify"
 
 
-def test_check_failure_keeps_result(db_url: str) -> None:
-    turn, _ = one(db_url, [q(), {"text": "GMV 为 999 元"}])
+def test_check_failure_keeps_result(db_url: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    from dataclasses import replace
+
+    from app.agent import ask as flow
+
+    build = flow.build_facts
+
+    def tampered(*args: Any) -> list[Any]:
+        return [replace(f, text=f.text.replace("700.00", "999.00")) for f in build(*args)]
+
+    monkeypatch.setattr(flow, "build_facts", tampered)
+    turn, _ = one(db_url, [q()])
     assert turn.run["status"] == "invalid"
     assert "conclusion" not in turn.blocks and "999" not in turn.body("error")
     assert turn.blocks["error"]["extra"]["code"] == "check_failed"
@@ -251,7 +266,7 @@ def test_limits_and_model_errors(db_url: str) -> None:
     assert turn.blocks["error"]["extra"]["code"] == "max_steps" and len(model.calls) == 1
     assert turn.run["status"] == "failed"
 
-    turn, model = one(db_url, [q(), GOOD], ask_max_cost=Decimal("0.01"))
+    turn, model = one(db_url, [q(**WIDE), GOOD], ask_max_cost=Decimal("0.01"))
     assert turn.blocks["error"]["extra"]["code"] == "max_cost" and len(model.calls) == 1
     assert "table" in turn.blocks and "conclusion" not in turn.blocks
 
@@ -272,7 +287,6 @@ def test_malformed_follow_up(db_url: str) -> None:
     model = FakeChatModel(
         [
             q(),
-            GOOD,
             follow(filters=[{"dimension": "channel", "op": "in", "values": ["web"]}]),
             {"intent": "unsupported", "message": "无法处理"},
             follow(filters=[{"dimension": "region", "value": None, "values": ["华南"]}]),

@@ -43,6 +43,9 @@ def check(expect: dict[str, Any], run: dict[str, Any], blocks: list[dict[str, An
         problems.append(f"意图为 {run['intent']}，期望 {expect['intent']}")
     if expect.get("notice") and not any(b["kind"] == "notice" for b in blocks):
         problems.append("缺少数据覆盖提示")
+    for e in run["events"]:
+        if e["name"] == "check_numbers" and e["detail"].get("source") == "fallback":
+            problems.append("模型挑选的要点无效")
     wanted = expect.get("query")
     if wanted:
         if not run["queries"]:
@@ -58,32 +61,49 @@ def check(expect: dict[str, Any], run: dict[str, Any], blocks: list[dict[str, An
     return problems
 
 
-def run_case(client: TestClient, case: dict[str, Any], thread: str) -> dict[str, Any]:
-    client.post("/api/auth/demo", json={"identity_id": case["user"]}).raise_for_status()
+def _turn(
+    client: TestClient, thread: str, body: dict[str, Any]
+) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     run_id = uuid4().hex
-    start = time.monotonic()
-    response = client.post(
-        "/api/ask",
-        json={
-            "threadId": thread,
-            "runId": run_id,
-            "messages": [{"id": run_id, "role": "user", "content": case["question"]}],
-        },
-    )
+    response = client.post("/api/ask", json={"threadId": thread, "runId": run_id, **body})
     response.raise_for_status()
-    seconds = time.monotonic() - start
     blocks = [e["value"] for e in _events(response.text) if e["type"] == "CUSTOM"]
     items = client.get("/api/runs", params={"client_run_id": run_id}).json()["items"]
-    run = client.get(f"/api/runs/{items[0]['runId']}").json()
-    answer = " ".join(b["body"] for b in blocks if b["kind"] not in ("table", "evidence"))
+    return client.get(f"/api/runs/{items[0]['runId']}").json(), blocks
+
+
+def run_case(client: TestClient, case: dict[str, Any], thread: str) -> dict[str, Any]:
+    client.post("/api/auth/demo", json={"identity_id": case["user"]}).raise_for_status()
+    start = time.monotonic()
+    message = {"id": uuid4().hex, "role": "user", "content": case["question"]}
+    run, blocks = _turn(client, thread, {"messages": [message]})
+    runs, expect, problems, prefix = [run], case["expect"], [], ""
+    if "choose" in case:
+        asked = next((b for b in blocks if b["kind"] == "clarification"), None)
+        if run["status"] != "interrupted" or asked is None:
+            problems.append("没有进入澄清")
+        else:
+            options = [o["key"] for o in asked["extra"]["options"]]
+            metric = case["choose"] if case["choose"] in options else options[0]
+            prefix = f"澄清：{asked['body']}（候选 {','.join(options)}）→ 选 {metric}。"
+            entry = {
+                "interruptId": asked["extra"]["interruptId"],
+                "status": "resolved",
+                "payload": {"metric": metric},
+            }
+            run, blocks = _turn(client, thread, {"messages": [], "resume": [entry]})
+            runs.append(run)
+            expect = {**expect, "query": {**expect["query"], "metrics": [metric]}}
+    seconds = time.monotonic() - start
+    answer = prefix + " ".join(b["body"] for b in blocks if b["kind"] not in ("table", "evidence"))
     return {
         "id": case["id"],
-        "problems": check(case["expect"], run, blocks),
-        "status": run["status"],
+        "problems": problems + check(expect, run, blocks),
+        "status": "→".join(r["status"] for r in runs),
         "seconds": seconds,
-        "tokens": run["tokens"],
-        "cost": Decimal(run["cost"]),
-        "calls": sum(e["kind"] == "model" for e in run["events"]),
+        "tokens": sum(r["tokens"] for r in runs),
+        "cost": sum((Decimal(r["cost"]) for r in runs), Decimal(0)),
+        "calls": sum(e["kind"] == "model" for r in runs for e in r["events"]),
         "answer": answer.replace("\n", " "),
         "model": run["model"],
         "version": run["codeVersion"],
