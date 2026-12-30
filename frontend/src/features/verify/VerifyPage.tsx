@@ -17,6 +17,7 @@ import {
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { Link } from "react-router";
 
 import { fetchIdentities, fetchMe, fetchThread, selectIdentity } from "../../api/client";
 import type { IdentityResponse, StoredContentBlock } from "../../api/generated";
@@ -305,7 +306,7 @@ export function VerifyPage() {
         <p className="text-xs tracking-[0.2em] text-slate-500">第 1 步骨架</p>
         <h1 className="text-2xl font-semibold text-slate-900">协议验证页</h1>
         <p className="max-w-3xl text-sm leading-6 text-slate-600">
-          使用假数据走通 LangGraph、AG-UI 和 assistant-ui。身份只从服务端测试身份读取，编辑和重新生成已关闭。
+          使用假数据走通 LangGraph、AG-UI 和 assistant-ui。身份只从服务端登录会话读取，编辑和重新生成已关闭。
         </p>
       </header>
       <section className="flex flex-wrap items-center gap-2">
@@ -326,6 +327,9 @@ export function VerifyPage() {
         <span className="text-sm text-slate-500">
           当前身份：{activeIdentity?.displayName ?? "未选择"}
         </span>
+        <Link to="/login" className="text-sm text-blue-700 underline">
+          登录页
+        </Link>
       </section>
       {activeIdentity ? (
         <Workspace key={activeIdentity.id} identity={activeIdentity} />

@@ -311,3 +311,27 @@ async def test_matches_independent_sql_on_simulated_data(
         with psycopg.connect(plain(db_url)) as conn:
             conn.execute("TRUNCATE biz.regions, biz.products CASCADE")
             conn.execute(FIXTURE.encode())
+
+
+async def test_compare_month_buckets_across_boundary(service: SemanticService, db_url: str) -> None:
+    # 本期 11-28 至 12-29 共 32 天。10-30 平移到 12-01，10-28 平移到 11-29。
+    with psycopg.connect(plain(db_url), autocommit=True) as conn:
+        conn.execute(
+            "INSERT INTO biz.traffic_daily VALUES"
+            " ('2026-10-28','east','app',7),('2026-10-30','east','app',11)"
+        )
+        try:
+            monthly = await run(
+                service,
+                metrics=["visitors"],
+                dimensions=["time"],
+                time_grain="month",
+                time_range={"start": "2026-11-28", "end": "2026-12-29"},
+                compare="previous_period",
+            )
+        finally:
+            conn.execute("DELETE FROM biz.traffic_daily WHERE stat_date < '2026-11-01'")
+    assert [(r["time"], r["visitors"], r["visitors__previous"]) for r in monthly.rows] == [
+        (date(2026, 11, 1), 0, 7),
+        (date(2026, 12, 1), 190, 11),
+    ]

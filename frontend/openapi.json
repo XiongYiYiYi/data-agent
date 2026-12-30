@@ -1,6 +1,22 @@
 {
   "components": {
     "schemas": {
+      "AdminLoginBody": {
+        "description": "管理员密码登录。",
+        "properties": {
+          "password": {
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "password"
+        ],
+        "title": "AdminLoginBody",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -29,9 +45,11 @@
         "type": "object"
       },
       "IdentityBody": {
-        "description": "切换测试身份。",
+        "description": "切换演示账号。",
         "properties": {
           "identity_id": {
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_.:-]+$",
             "title": "Identity Id",
             "type": "string"
           }
@@ -71,12 +89,23 @@
           "role": {
             "title": "Role",
             "type": "string"
+          },
+          "scope": {
+            "description": "数据范围：all 或区域编号",
+            "title": "Scope",
+            "type": "string"
+          },
+          "scopeLabel": {
+            "title": "Scopelabel",
+            "type": "string"
           }
         },
         "required": [
           "id",
           "displayName",
-          "role"
+          "role",
+          "scope",
+          "scopeLabel"
         ],
         "title": "IdentityResponse",
         "type": "object"
@@ -330,6 +359,93 @@
         "summary": "Agui"
       }
     },
+    "/api/auth/admin": {
+      "post": {
+        "operationId": "admin_login_api_auth_admin_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminLoginBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentityResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Admin Login"
+      }
+    },
+    "/api/auth/demo": {
+      "post": {
+        "operationId": "demo_login_api_auth_demo_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdentityBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentityResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Demo Login"
+      }
+    },
+    "/api/auth/logout": {
+      "post": {
+        "operationId": "logout_api_auth_logout_post",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Logout"
+      }
+    },
     "/api/health": {
       "get": {
         "operationId": "health_api_health_get",
@@ -382,44 +498,6 @@
           }
         },
         "summary": "Me"
-      }
-    },
-    "/api/test-identity": {
-      "post": {
-        "operationId": "set_identity_api_test_identity_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/IdentityBody"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/IdentityResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Set Identity"
       }
     },
     "/api/threads/{thread_id}": {

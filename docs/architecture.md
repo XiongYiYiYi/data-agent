@@ -7,7 +7,7 @@
 - `main.py` 组装数据库、假模型、假时钟和检查点连接池。
 - `api` 负责身份、请求清洗、校验和事件落库。
 - `agent` 定义验证图（`ingest` → `clarify` → `finish`），并封装 `ag-ui-langgraph` 的事件转换。
-- `modules/identity` 提供两个测试身份；`modules/runtime` 负责会话归属、会话锁和历史存取；`modules/semantic` 见下节。其余业务模块只有空目录。
+- `modules/identity` 负责登录会话和数据范围；`modules/runtime` 负责会话归属、会话锁和历史存取；`modules/semantic` 见下节。其余业务模块只有空目录。
 - `infra` 放具体实现，`core` 放模型、时钟接口和内容块结构。
 
 数据库分四个 schema：`biz`、`app`、`eval`、`checkpoint`。`checkpoint` 里的表由 LangGraph 启动时创建，Alembic 忽略。表设计见 `docs/data-model.md`。
@@ -30,7 +30,16 @@
 - 只按时间拆分时补齐没有数据的时间桶。没有数据的日期一律按 0 处理，包括早于数据起点的日期。
 - 默认返回 100 行，最多 500 行。未指定排序的时间趋势被截断时保留最近的数据。
 - 同名商品的名称后附编号，例如 `空气炸锅 (#1)`。
-- 语义层尚未接入 `main`。只读角色建好后，由组装处按身份提供连接和对应的 `Scope`。
+- `main` 组装 `ScopedQueries`，这是按身份取只读连接和 `Scope` 的唯一入口，相对日期以 `app.clock` 为准。对外的查询接口随执行日志和模型接入提供。
+
+## 登录与权限
+
+- 登录页在 `/login`。`POST /api/auth/demo` 一键登录演示账号，`POST /api/auth/admin` 用密码登录管理员，`POST /api/auth/logout` 退出。`/api/test-identity` 是演示登录的兼容路径。
+- 会话令牌放在 HttpOnly Cookie，库里只存摘要，有效期 12 小时，按真实时间计算。切换账号会作废旧令牌。
+- 管理员由 `ADMIN_PASSWORD` 启用，启动时写入 scrypt 摘要。未配置则停用，更换密码会作废已有会话。单进程 5 分钟内最多失败 10 次。
+- `app.threads.scope` 记录会话创建时的数据范围，读写都要求它不超出当前权限。管理员可读他人会话，不能写入。
+- `DATABASE_URL` 是迁移账号。运行时用 `app_rw` 访问应用数据和检查点，用 `ro_hq` 和四个区域角色只读访问业务数据。角色口令由 `DB_ROLE_SECRET` 派生（只有本机开发库的默认账号可以省略），更换后运行 `PYTHONPATH=backend uv run python -m app.infra.rotate_db_passwords`。
+- 业务表强制开启行级安全，没有策略的角色读不到数据。区域角色只能读 `biz.products` 除成本外的列。
 
 ## 前端
 
@@ -38,7 +47,7 @@
 
 ## 一次运行
 
-1. 浏览器 `POST /api/agui`，身份取自服务端写入的 Cookie。
+1. 浏览器 `POST /api/agui`，身份取自服务端登录会话。
 2. 后端只取 `threadId`、`runId`、最后一条用户消息和 `resume`，其余字段丢弃。
 3. 校验会话归属，用 PostgreSQL 咨询锁保证同一会话只有一个运行。持锁使用独立连接池，单进程最多同时 10 个运行，超出返回 429。
 4. 内容块先写入 `app.content_blocks`，再以 `CUSTOM`（`name = content_block`）推送。`seq` 是递增序号，`turnId` 是发起该轮的用户消息号，内容块编号在同一会话内唯一。

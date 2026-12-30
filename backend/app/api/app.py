@@ -19,7 +19,7 @@ from ag_ui.encoder import EventEncoder
 from fastapi import FastAPI, HTTPException, Path, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.agent.runner import RUN_ERROR_MESSAGE, stream_events
 from app.api.sanitize import (
@@ -31,11 +31,12 @@ from app.api.sanitize import (
 )
 from app.core.clock import Clock
 from app.core.content import ApiModel, ContentBlock
-from app.modules.identity.catalog import (
-    IDENTITY_COOKIE,
-    TEST_IDENTITIES,
-    TestIdentity,
-    get_test_identity,
+from app.modules.identity.catalog import SESSION_COOKIE, Identity
+from app.modules.identity.service import (
+    SESSION_TTL,
+    AuthService,
+    LoginError,
+    TooManyAttemptsError,
 )
 from app.modules.runtime.service import (
     DuplicateMessageError,
@@ -53,9 +54,15 @@ MAX_BODY_BYTES = 256 * 1024
 
 
 class IdentityBody(BaseModel):
-    """切换测试身份。"""
+    """切换演示账号。"""
 
-    identity_id: str
+    identity_id: str = Field(max_length=64, pattern=ID_PATTERN)
+
+
+class AdminLoginBody(BaseModel):
+    """管理员密码登录。"""
+
+    password: str = Field(min_length=1, max_length=256)
 
 
 class HealthResponse(ApiModel):
@@ -66,14 +73,22 @@ class IdentityResponse(ApiModel):
     id: str
     display_name: str
     role: str
+    scope: str = Field(description="数据范围：all 或区域编号")
+    scope_label: str
 
 
 class IdentityListResponse(ApiModel):
     items: list[IdentityResponse]
 
 
-def _identity_response(identity: TestIdentity) -> IdentityResponse:
-    return IdentityResponse(id=identity.id, display_name=identity.display_name, role=identity.role)
+def _identity_response(identity: Identity) -> IdentityResponse:
+    return IdentityResponse(
+        id=identity.id,
+        display_name=identity.display_name,
+        role=identity.role,
+        scope=identity.scope,
+        scope_label=f"仅{identity.region_name}" if identity.region_name else "全部区域",
+    )
 
 
 async def _read_run_input(request: Request) -> RunAgentInput:
@@ -95,10 +110,12 @@ async def _read_run_input(request: Request) -> RunAgentInput:
 def create_app(
     *,
     runtime: RuntimeService,
+    auth: AuthService,
     clock: Clock,
     get_graph: Callable[[], Any],
     cors_origins: list[str],
     lifespan: Any = None,
+    cookie_secure: bool = False,
 ) -> FastAPI:
     """创建应用。图在启动完成后才可用。"""
 
@@ -113,11 +130,27 @@ def create_app(
     # 持有后台运行任务的引用，客户端断开后运行仍会完成并落库。
     running: set[asyncio.Task[None]] = set()
 
-    def current_identity(request: Request) -> TestIdentity:
-        identity = get_test_identity(request.cookies.get(IDENTITY_COOKIE))
+    async def current_identity(request: Request) -> Identity:
+        identity = await auth.resolve(request.cookies.get(SESSION_COOKIE))
         if identity is None:
-            raise HTTPException(status_code=401, detail="请先选择测试身份")
+            raise HTTPException(status_code=401, detail="请先登录")
         return identity
+
+    async def start_session(
+        request: Request, response: Response, login: tuple[Identity, str]
+    ) -> IdentityResponse:
+        identity, token = login
+        await auth.logout(request.cookies.get(SESSION_COOKIE))
+        response.set_cookie(
+            SESSION_COOKIE,
+            token,
+            max_age=int(SESSION_TTL.total_seconds()),
+            httponly=True,
+            samesite="lax",
+            secure=cookie_secure,
+            path="/",
+        )
+        return _identity_response(identity)
 
     @app.get("/api/health")
     async def health() -> HealthResponse:
@@ -126,35 +159,54 @@ def create_app(
     @app.get("/api/identities")
     async def list_identities() -> IdentityListResponse:
         return IdentityListResponse(
-            items=[_identity_response(item) for item in TEST_IDENTITIES.values()]
+            items=[_identity_response(item) for item in await auth.demo_accounts()]
         )
 
-    @app.post("/api/test-identity")
-    async def set_identity(body: IdentityBody, response: Response) -> IdentityResponse:
-        identity = get_test_identity(body.identity_id)
-        if identity is None:
-            raise HTTPException(status_code=400, detail="未知测试身份")
-        response.set_cookie(
-            IDENTITY_COOKIE,
-            identity.id,
-            httponly=True,
-            samesite="lax",
-            path="/",
+    @app.post("/api/auth/demo")
+    # 旧路径保留给骨架阶段的测试，走同一套登录逻辑。
+    @app.post("/api/test-identity", include_in_schema=False)
+    async def demo_login(
+        body: IdentityBody, request: Request, response: Response
+    ) -> IdentityResponse:
+        try:
+            login = await auth.login_demo(body.identity_id)
+        except LoginError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return await start_session(request, response, login)
+
+    @app.post("/api/auth/admin")
+    async def admin_login(
+        body: AdminLoginBody, request: Request, response: Response
+    ) -> IdentityResponse:
+        try:
+            login = await auth.login_admin(body.password)
+        except LoginError as exc:
+            raise HTTPException(status_code=401, detail=str(exc)) from exc
+        except TooManyAttemptsError as exc:
+            raise HTTPException(status_code=429, detail=str(exc)) from exc
+        return await start_session(request, response, login)
+
+    @app.post("/api/auth/logout", status_code=204)
+    async def logout(request: Request, response: Response) -> None:
+        await auth.logout(request.cookies.get(SESSION_COOKIE))
+        response.delete_cookie(
+            SESSION_COOKIE, path="/", httponly=True, samesite="lax", secure=cookie_secure
         )
-        return _identity_response(identity)
 
     @app.get("/api/me")
     async def me(request: Request) -> IdentityResponse:
-        return _identity_response(current_identity(request))
+        return _identity_response(await current_identity(request))
 
     @app.get("/api/threads/{thread_id}")
     async def get_thread(
         thread_id: Annotated[str, Path(max_length=MAX_ID_LENGTH, pattern=ID_PATTERN)],
         request: Request,
     ) -> ThreadSnapshot:
-        identity = current_identity(request)
+        identity = await current_identity(request)
         try:
-            return await runtime.load_thread(thread_id, identity.id)
+            return await runtime.load_thread(
+                thread_id, identity.id, identity.scope, any_owner=identity.is_admin
+            )
         except ThreadAccessError as exc:
             raise HTTPException(status_code=403, detail=str(exc)) from exc
 
@@ -241,16 +293,18 @@ def create_app(
         responses={200: {"content": {"text/event-stream": {}}}},
     )
     async def agui(request: Request) -> StreamingResponse:
-        identity = current_identity(request)
+        identity = await current_identity(request)
         payload = await _read_run_input(request)
         graph = get_graph()
         stack = AsyncExitStack()
         try:
             if payload.resume:
-                await runtime.require_owner(payload.thread_id, identity.id)
+                await runtime.require_owner(payload.thread_id, identity.id, identity.scope)
                 payload = payload.model_copy(update={"messages": []})
             else:
-                await runtime.ensure_thread(payload.thread_id, identity.id, clock.now())
+                await runtime.ensure_thread(
+                    payload.thread_id, identity.id, identity.scope, clock.now()
+                )
             await stack.enter_async_context(runtime.run_lock(payload.thread_id))
             turn_id = await prepare_turn(payload)
         except ThreadAccessError as exc:

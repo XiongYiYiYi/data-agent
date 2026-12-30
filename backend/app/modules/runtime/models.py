@@ -24,14 +24,20 @@ class Base(DeclarativeBase):
 
 
 class ThreadRecord(Base):
-    """会话绑定测试身份。"""
+    """会话绑定账号，并记录创建时的数据范围。"""
 
     __tablename__ = "threads"
-    __table_args__ = {"schema": "app"}
+    __table_args__ = (
+        CheckConstraint(
+            "scope IN ('all', 'east', 'south', 'north', 'southwest')", name="ck_threads_scope"
+        ),
+        {"schema": "app"},
+    )
 
     id: Mapped[str] = mapped_column(String(128), primary_key=True)
     owner_id: Mapped[str] = mapped_column(String(64), index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    scope: Mapped[str] = mapped_column(String(32))
 
 
 class MessageRecord(Base):

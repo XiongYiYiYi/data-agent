@@ -5,6 +5,18 @@ export type ClientOptions = {
 };
 
 /**
+ * AdminLoginBody
+ *
+ * 管理员密码登录。
+ */
+export type AdminLoginBody = {
+    /**
+     * Password
+     */
+    password: string;
+};
+
+/**
  * HTTPValidationError
  */
 export type HttpValidationError = {
@@ -27,7 +39,7 @@ export type HealthResponse = {
 /**
  * IdentityBody
  *
- * 切换测试身份。
+ * 切换演示账号。
  */
 export type IdentityBody = {
     /**
@@ -62,6 +74,16 @@ export type IdentityResponse = {
      * Role
      */
     role: string;
+    /**
+     * Scope
+     *
+     * 数据范围：all 或区域编号
+     */
+    scope: string;
+    /**
+     * Scopelabel
+     */
+    scopeLabel: string;
 };
 
 /**
@@ -229,6 +251,72 @@ export type AguiApiAguiPostResponses = {
     200: unknown;
 };
 
+export type AdminLoginApiAuthAdminPostData = {
+    body: AdminLoginBody;
+    path?: never;
+    query?: never;
+    url: '/api/auth/admin';
+};
+
+export type AdminLoginApiAuthAdminPostErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type AdminLoginApiAuthAdminPostError = AdminLoginApiAuthAdminPostErrors[keyof AdminLoginApiAuthAdminPostErrors];
+
+export type AdminLoginApiAuthAdminPostResponses = {
+    /**
+     * Successful Response
+     */
+    200: IdentityResponse;
+};
+
+export type AdminLoginApiAuthAdminPostResponse = AdminLoginApiAuthAdminPostResponses[keyof AdminLoginApiAuthAdminPostResponses];
+
+export type DemoLoginApiAuthDemoPostData = {
+    body: IdentityBody;
+    path?: never;
+    query?: never;
+    url: '/api/auth/demo';
+};
+
+export type DemoLoginApiAuthDemoPostErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type DemoLoginApiAuthDemoPostError = DemoLoginApiAuthDemoPostErrors[keyof DemoLoginApiAuthDemoPostErrors];
+
+export type DemoLoginApiAuthDemoPostResponses = {
+    /**
+     * Successful Response
+     */
+    200: IdentityResponse;
+};
+
+export type DemoLoginApiAuthDemoPostResponse = DemoLoginApiAuthDemoPostResponses[keyof DemoLoginApiAuthDemoPostResponses];
+
+export type LogoutApiAuthLogoutPostData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/auth/logout';
+};
+
+export type LogoutApiAuthLogoutPostResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type LogoutApiAuthLogoutPostResponse = LogoutApiAuthLogoutPostResponses[keyof LogoutApiAuthLogoutPostResponses];
+
 export type HealthApiHealthGetData = {
     body?: never;
     path?: never;
@@ -276,31 +364,6 @@ export type MeApiMeGetResponses = {
 };
 
 export type MeApiMeGetResponse = MeApiMeGetResponses[keyof MeApiMeGetResponses];
-
-export type SetIdentityApiTestIdentityPostData = {
-    body: IdentityBody;
-    path?: never;
-    query?: never;
-    url: '/api/test-identity';
-};
-
-export type SetIdentityApiTestIdentityPostErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type SetIdentityApiTestIdentityPostError = SetIdentityApiTestIdentityPostErrors[keyof SetIdentityApiTestIdentityPostErrors];
-
-export type SetIdentityApiTestIdentityPostResponses = {
-    /**
-     * Successful Response
-     */
-    200: IdentityResponse;
-};
-
-export type SetIdentityApiTestIdentityPostResponse = SetIdentityApiTestIdentityPostResponses[keyof SetIdentityApiTestIdentityPostResponses];
 
 export type GetThreadApiThreadsThreadIdGetData = {
     body?: never;
