@@ -78,7 +78,7 @@
 
 ## 指标字典
 
-`GET /api/metrics` 由 `modules/semantic/dictionary.py` 从语义层定义生成，返回口径版本、指标（定义、单位、公式、同义词、可拆维度）和维度说明。公式和可拆维度取自 `Catalog.formula` 与 `Catalog.allowed_dimensions`。所有已登录账号看到相同内容，不查业务数据，不返回 SQL 片段。区域账号的查询限制仍由查询时的范围检查执行。
+`GET /api/metrics` 由 `modules/semantic/dictionary.py` 从语义层定义生成，返回口径版本、指标（定义、单位、公式、同义词、可拆维度）和维度说明及定义里写死的取值名称。公式和可拆维度取自 `Catalog.formula` 与 `Catalog.allowed_dimensions`。所有已登录账号看到相同内容，不查业务数据，不返回 SQL 片段。区域账号的查询限制仍由查询时的范围检查执行。
 
 ## 登录与权限
 

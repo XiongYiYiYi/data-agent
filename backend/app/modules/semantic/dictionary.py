@@ -8,6 +8,8 @@ class DimensionEntry(ApiModel):
     key: str
     name: str
     description: str
+    # 定义里写死的取值编码和名称，动态取值不在这里。
+    values: dict[str, str]
 
 
 class MetricEntry(ApiModel):
@@ -46,7 +48,9 @@ def build_dictionary(catalog: Catalog, version: str) -> Dictionary:
             for key, m in catalog.metrics.items()
         ],
         dimensions=[
-            DimensionEntry(key=key, name=d.name, description=d.description)
+            DimensionEntry(
+                key=key, name=d.name, description=d.description, values=dict(d.values or {})
+            )
             for key, d in catalog.dimensions.items()
         ],
     )

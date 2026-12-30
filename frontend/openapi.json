@@ -59,12 +59,20 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "values": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Values",
+            "type": "object"
           }
         },
         "required": [
           "key",
           "name",
-          "description"
+          "description",
+          "values"
         ],
         "title": "DimensionEntry",
         "type": "object"

@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 
 import { expect, test, type Page } from "@playwright/test";
 
-import { columnLabel, costText, durationText, eventNote, queryFacts, reasonText, shortVersion, timeText } from "../src/features/runs/format.ts";
+import { columnLabel, costText, durationText, eventNote, jsonText, queryFacts, reasonText, shortVersion, timeText } from "../src/features/runs/format.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const nav = (page: Page) => page.getByRole("navigation", { name: "主导航" });
@@ -42,12 +42,18 @@ test.describe("展示格式", () => {
     expect(eventNote({ input_tokens: 100, cached_tokens: 20, output_tokens: 8, cost: "0.001", attempts: 2 }, name)).toBe("输入 100（缓存 20） / 输出 8 token · ¥0.0010 · 尝试 2 次");
     expect(eventNote({ code: "x", message: "未知指标" }, name)).toBe("未知指标");
     expect(columnLabel("gmv__previous", name)).toBe("GMV（上期）");
+    expect(columnLabel("gmv__change", name, "money")).toBe("GMV（相对变化）");
+    expect(columnLabel("gmv__change", name, "ratio")).toBe("GMV（差值）");
+    expect(jsonText({ time_grain: null })).not.toContain("time_grain");
+    expect(jsonText({ time_grain: null }, true)).toContain('"time_grain": null');
     const facts = queryFacts(
       { metrics: ["gmv"], dimensions: ["time"], time_grain: "week", time_range: { start: "2026-12-01", end: "2026-12-07" }, filters: [{ dimension: "region", value: ["华东"] }] },
       { previous: { start: "2026-11-24", end: "2026-11-30" } },
       name,
     );
     expect(facts).toEqual([["指标", "GMV"], ["拆分维度", "时间（按周）"], ["时间范围", "2026-12-01 至 2026-12-07"], ["对比期", "2026-11-24 至 2026-11-30"], ["区域", "华东"]]);
+    const filtered = queryFacts({ filters: [{ dimension: "channel", value: ["web"] }] }, {}, name, (_, v) => (v === "web" ? "网页" : v));
+    expect(filtered).toContainEqual(["channel", "网页"]);
   });
 });
 
@@ -152,6 +158,16 @@ test.describe("执行记录页", () => {
 
     await page.goto(`/runs/${failed.runId}`);
     await expect(section(page, "概况")).toContainText("模型服务不可用");
+  });
+
+  test("展开完整结果", async ({ page }) => {
+    await signIn(page, "hq");
+    const run = await ask(page, "近 30 天 GMV 趋势");
+    await page.goto(`/runs/${run.runId}`);
+    const rows = page.getByRole("table", { name: "原始结果" }).locator("tbody tr");
+    await expect(rows).toHaveCount(20);
+    await page.getByRole("button", { name: "显示全部 30 行" }).click();
+    await expect(rows).toHaveCount(30);
   });
 });
 

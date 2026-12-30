@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, RefreshCw } from "lucide-react";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 
 import { fetchDictionary, fetchIdentities } from "../../api/client";
@@ -156,23 +156,30 @@ function Facts({ items }: { items: [string, ReactNode][] }) {
 
 const Mono = ({ children }: { children: ReactNode }) => <span className="font-mono text-xs break-all">{children}</span>;
 
-function QueryBlock({ query, name }: { query: StoredQuery; name: Names }) {
+interface Labels {
+  name: Names;
+  unit: (key: string) => string | undefined;
+  value: (dim: string, v: string) => string;
+}
+
+function QueryBlock({ query, labels: { name, unit, value } }: { query: StoredQuery; labels: Labels }) {
   const { columns, rows, truncated } = queryTable(query.result);
+  const [all, setAll] = useState(false);
   return (
     <div className="space-y-4">
-      <Facts items={[...queryFacts(query.querySpec, query.result, name), ["数据截至", query.dataAsOf], ["口径版本", <Mono>{query.semanticVersion}</Mono>]]} />
+      <Facts items={[...queryFacts(query.querySpec, query.result, name, value), ["数据截至", query.dataAsOf], ["口径版本", <Mono>{query.semanticVersion}</Mono>]]} />
       <div className="space-y-2">
         <h3 className="text-xs font-semibold text-zinc-500">
-          原始结果（共 {rows.length} 行{truncated && "，结果已截断"}{rows.length > PREVIEW_ROWS && `，只显示前 ${PREVIEW_ROWS} 行`}）
+          原始结果（共 {rows.length} 行{truncated && "，结果已截断"}{!all && rows.length > PREVIEW_ROWS && `，只显示前 ${PREVIEW_ROWS} 行`}）
         </h3>
         {rows.length > 0 && (
           <div className="overflow-x-auto rounded-lg border border-zinc-100">
             <table aria-label="原始结果" className="w-full text-xs whitespace-nowrap tabular-nums">
               <thead className="bg-zinc-50 text-left text-zinc-500">
-                <tr>{columns.map((c) => <th key={c} title={c} className="px-3 py-2 font-medium">{columnLabel(c, name)}</th>)}</tr>
+                <tr>{columns.map((c) => <th key={c} title={c} className="px-3 py-2 font-medium">{columnLabel(c, name, unit(c.split("__")[0]))}</th>)}</tr>
               </thead>
               <tbody>
-                {rows.slice(0, PREVIEW_ROWS).map((row, i) => (
+                {(all ? rows : rows.slice(0, PREVIEW_ROWS)).map((row, i) => (
                   <tr key={i} className="border-t border-zinc-100">
                     {columns.map((c) => <td key={c} className="px-3 py-1.5">{row[c] === null || row[c] === undefined ? "—" : String(row[c])}</td>)}
                   </tr>
@@ -180,6 +187,9 @@ function QueryBlock({ query, name }: { query: StoredQuery; name: Names }) {
               </tbody>
             </table>
           </div>
+        )}
+        {rows.length > PREVIEW_ROWS && (
+          <button type="button" className="text-xs text-blue-700 hover:underline" onClick={() => setAll(!all)}>{all ? "收起" : `显示全部 ${rows.length} 行`}</button>
         )}
       </div>
       <div className="space-y-2">
@@ -194,7 +204,7 @@ function QueryBlock({ query, name }: { query: StoredQuery; name: Names }) {
   );
 }
 
-function Detail({ run, me, owner, name }: { run: RunDetail; me: IdentityResponse; owner: Names; name: Names }) {
+function Detail({ run, me, owner, labels }: { run: RunDetail; me: IdentityResponse; owner: Names; labels: Labels }) {
   const running = run.status === "running";
   const facts: [string, ReactNode][] = [
     ["开始时间", timeText(run.startedAt)],
@@ -209,6 +219,7 @@ function Detail({ run, me, owner, name }: { run: RunDetail; me: IdentityResponse
     ["会话编号", <Mono>{run.threadId}</Mono>],
   ];
   if (me.role === "admin") facts.unshift(["发起人", owner(run.userId)]);
+  const reason = run.rejectReason ? reasonText(run.rejectReason) : run.status === "failed" ? "执行意外中断，没有记录具体原因" : null;
 
   return (
     <>
@@ -220,7 +231,7 @@ function Detail({ run, me, owner, name }: { run: RunDetail; me: IdentityResponse
         {run.userId === me.id && <Link to={`/ask/${encodeURIComponent(run.threadId)}`} className={button}>打开会话</Link>}
       </div>
       <Section title="概况">
-        {run.rejectReason && <p className="rounded-lg bg-zinc-50 px-3 py-2 break-words text-zinc-700">原因：{reasonText(run.rejectReason)}</p>}
+        {reason && <p className="rounded-lg bg-zinc-50 px-3 py-2 break-words text-zinc-700">原因：{reason}</p>}
         <Facts items={facts} />
       </Section>
       <Section title="执行步骤">
@@ -231,8 +242,10 @@ function Detail({ run, me, owner, name }: { run: RunDetail; me: IdentityResponse
             <p className="text-xs text-zinc-400">按完成先后排列，外层步骤排在它包含的调用之后，耗时也包含这些调用。</p>
             <ol className="divide-y divide-zinc-100">
               {run.events.map((e) => {
-                const s = EVENT_STATUS[e.status] ?? { label: e.status, style: "" };
-                const note = eventNote(e.detail, name);
+                // 用户停止时被打断的步骤也记为 error，这里不算作出错。
+                const stopped = run.status === "cancelled" && e.detail.error === "CancelledError";
+                const s = stopped ? { label: "已停止", style: "text-zinc-500" } : (EVENT_STATUS[e.status] ?? { label: e.status, style: "" });
+                const note = eventNote(stopped ? { ...e.detail, error: undefined } : e.detail, labels.name);
                 const failedQuery = e.kind === "query" && e.status !== "ok" && e.detail.query && typeof e.detail.query === "object" ? (e.detail.query as Record<string, unknown>) : null;
                 return (
                   <li key={e.stepNo} className="py-2">
@@ -246,7 +259,7 @@ function Detail({ run, me, owner, name }: { run: RunDetail; me: IdentityResponse
                       <span className={`shrink-0 text-xs ${s.style}`}>{s.label}</span>
                       <span className="w-20 shrink-0 text-right text-xs text-zinc-500 tabular-nums">{durationText(e.durationMs)}</span>
                     </div>
-                    {failedQuery && <pre className={`${code} mt-2 ml-9`}>{jsonText(failedQuery)}</pre>}
+                    {failedQuery && <pre className={`${code} mt-2 ml-9`}>{jsonText(failedQuery, true)}</pre>}
                   </li>
                 );
               })}
@@ -256,7 +269,7 @@ function Detail({ run, me, owner, name }: { run: RunDetail; me: IdentityResponse
       </Section>
       <Section title="查询">
         {run.queries.length === 0 && <p className="text-zinc-400">{running ? "还没有完成的查询。" : "这次执行没有产生查询结果。"}</p>}
-        {run.queries.map((q) => <QueryBlock key={q.queryId} query={q} name={name} />)}
+        {run.queries.map((q) => <QueryBlock key={q.queryId} query={q} labels={labels} />)}
       </Section>
     </>
   );
@@ -273,7 +286,16 @@ function RunView({ runId, me, owner }: { runId: string; me: IdentityResponse; ow
   useSessionGuard(run.error);
   // 字典只用来把编号换成中文名，读不到时直接显示编号。
   const dictionary = useQuery({ queryKey: ["metrics"], queryFn: fetchDictionary, retry: 1 });
-  const names = new Map([...(dictionary.data?.dimensions ?? []), ...(dictionary.data?.metrics ?? [])].map((d) => [d.key, d.name]));
+  const dims = new Map(dictionary.data?.dimensions.map((d) => [d.key, d]));
+  const metrics = new Map(dictionary.data?.metrics.map((m) => [m.key, m]));
+  const labels: Labels = {
+    name: (k) => (metrics.get(k) ?? dims.get(k))?.name ?? k,
+    unit: (k) => metrics.get(k)?.unit,
+    value: (dim, v) => {
+      const values = dims.get(dim)?.values ?? {};
+      return Object.hasOwn(values, v) ? values[v] : v;
+    },
+  };
   const denied = [403, 422].includes(statusOf(run.error));
 
   return (
@@ -284,7 +306,7 @@ function RunView({ runId, me, owner }: { runId: string; me: IdentityResponse; ow
       {run.isPending && <Loading />}
       {denied && <p role="alert" className="py-10 text-center text-sm text-zinc-600">这条执行记录不存在，或你无权查看。</p>}
       {run.isError && !denied && <Failure text="执行记录读取失败。" onRetry={() => void run.refetch()} />}
-      {run.data && !denied && <Detail run={run.data} me={me} owner={owner} name={(k) => names.get(k) ?? k} />}
+      {run.data && !denied && <Detail run={run.data} me={me} owner={owner} labels={labels} />}
     </>
   );
 }

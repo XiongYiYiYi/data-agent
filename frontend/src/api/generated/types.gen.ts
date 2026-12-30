@@ -50,6 +50,12 @@ export type DimensionEntry = {
      * Name
      */
     name: string;
+    /**
+     * Values
+     */
+    values: {
+        [key: string]: string;
+    };
 };
 
 /**

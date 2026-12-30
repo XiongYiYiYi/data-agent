@@ -93,3 +93,10 @@ def test_permissions_unchanged(db_url: str) -> None:
 
         client.post("/api/auth/logout")
         assert client.get("/api/runs", params={"flow": "ask"}).status_code == 401
+
+
+def test_dictionary_has_static_value_labels(client: TestClient) -> None:
+    login(client, "east")
+    dims = {d["key"]: d["values"] for d in client.get("/api/metrics").json()["dimensions"]}
+    assert dims["channel"]["mini_program"] == "小程序"
+    assert dims["product"] == {}

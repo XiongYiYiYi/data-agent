@@ -62,6 +62,8 @@ const REASONS: Record<string, string> = {
   stopped: "用户停止了这次分析",
   out_of_scope: "超出数据权限",
   coverage: "超出数据权限",
+  unknown_template: "未知的查询模板",
+  invalid_param: "模板参数不合法",
 };
 
 const SOURCES: Record<string, string> = { default: "默认挑选", model: "模型挑选", fallback: "模型挑选无效，改用默认" };
@@ -117,10 +119,11 @@ function period(v: unknown): string {
   return start === end ? String(start) : `${start} 至 ${end}`;
 }
 
-export function columnLabel(key: string, name: Names): string {
+/** unit 是指标单位。比率指标的变化是差值，其余是相对变化。 */
+export function columnLabel(key: string, name: Names, unit?: string): string {
   const [base, suffix] = key.split("__");
   if (suffix === "previous") return `${name(base)}（上期）`;
-  if (suffix === "change") return `${name(base)}（变化）`;
+  if (suffix === "change") return `${name(base)}（${!unit ? "变化" : unit === "ratio" ? "差值" : "相对变化"}）`;
   return name(key);
 }
 
@@ -144,7 +147,7 @@ export function eventNote(detail: Dict, name: Names): string {
   return notes.join(" · ");
 }
 
-export function queryFacts(spec: Dict, result: Dict, name: Names): [string, string][] {
+export function queryFacts(spec: Dict, result: Dict, name: Names, value: (dim: string, v: string) => string = (_, v) => v): [string, string][] {
   const names = (v: unknown) => list(v).map((k) => name(String(k))).join("、");
   const dims = list(spec.dimensions);
   const facts: [string, string][] = [
@@ -153,7 +156,7 @@ export function queryFacts(spec: Dict, result: Dict, name: Names): [string, stri
     ["时间范围", period(spec.time_range)],
   ];
   if (result.previous) facts.push(["对比期", period(result.previous)]);
-  for (const f of list(spec.filters).map(dict)) facts.push([name(String(f.dimension)), list(f.value).join("、")]);
+  for (const f of list(spec.filters).map(dict)) facts.push([name(String(f.dimension)), list(f.value).map((v) => value(String(f.dimension), String(v))).join("、")]);
   const order = list(spec.order_by).map(dict);
   if (order.length) facts.push(["排序", order.map((o) => `${columnLabel(String(o.field), name)}${o.direction === "asc" ? "升序" : "降序"}`).join("、")]);
   return facts;
@@ -167,5 +170,6 @@ export function queryTable(result: Dict) {
   };
 }
 
-export const jsonText = (value: Dict) =>
-  `{\n${Object.entries(value).filter(([, v]) => v !== null).map(([k, v]) => `  ${JSON.stringify(k)}: ${JSON.stringify(v)}`).join(",\n")}\n}`;
+/** 失败的查询要保留空值，空值本身可能就是出错原因。 */
+export const jsonText = (value: Dict, keepNull = false) =>
+  `{\n${Object.entries(value).filter(([, v]) => keepNull || v !== null).map(([k, v]) => `  ${JSON.stringify(k)}: ${JSON.stringify(v)}`).join(",\n")}\n}`;
