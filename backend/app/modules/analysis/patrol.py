@@ -24,7 +24,7 @@ from app.modules.semantic.query import DateRange, TimeRange, resolve_range
 
 PATROL = "patrol"
 # 巡检规则变化时递增，让同一份数据重新自动巡检。
-PATROL_VERSION = "4"
+PATROL_VERSION = "5"
 # 一次巡检里自动归因的总时长，留出余量以免整个任务超时。
 ANALYSIS_BUDGET = 240.0
 

@@ -150,6 +150,15 @@
 - 任一环节不通过时最多重试一次：带上失败原因，可用剩余步数补充取证，再重新推断。重试途中超时、超出成本或模型出错也按复核失败处理，重试比整体截止时间早 2 秒结束。日志事件为 `review_cause`、`review` 和 `retry_infer`。
 - 仍不通过时状态为 `invalid`，`extra.attribution` 只保留拆解结果和固定的失败说明，证据、假设和调用记录为空。`retried` 表示是否重试过。
 
+## 归因页面
+
+- `GET /api/anomalies` 返回当前身份可见的事件、检测规则和巡检概况（`last` 为最近完成的一次，`latest` 为更新的进行中或失败的一次），不含发起人和其他区域的统计。
+- `GET /api/anomalies/{event_id}` 返回事件和保存的归因结果。不存在和无权查看都返回 404，结果里不带巡检的执行和查询编号。
+- `GET /api/attribution/options` 返回按条件发起归因时可选的指标、日期和范围。
+- 固定问法 `归因分析：GMV｜2026-12-23 至 2026-12-29｜区域=华南` 在 `recall` 节点由代码解析后直接进入 `attribute`，范围检查和条件校验不变。
+- 归因结果增加 `trace`、`maxSteps`、`problem`，证据增加 `details`、`table`，`baseline` 增加 `samples`。巡检保存的结果带 `basis`。
+- 前端 `/anomalies/:eventId?` 与归因卡片都在 `features/workbench`。`scripts/e2e_server.py` 为端到端测试提供独立环境。
+
 ## 前端
 
 `src/App.tsx` 挂载路由和查询缓存，`src/features/verify` 是验证页，`src/api` 是接口调用和由 OpenAPI 生成的类型。依赖方向为入口 → 功能模块 → 接口层。`src/features/prototype` 是挂在 `/prototype` 的问数原型，只用前端假数据，按路由懒加载。`src/features/prototype/attribution` 是挂在 `/prototype/attribution` 的归因原型。

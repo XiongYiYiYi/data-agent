@@ -27,9 +27,11 @@ test("归因回答展示基期、结论和拆解", async ({ page }) => {
   await send(page, "为什么近7天华南空气炸锅的GMV下降了");
   const turn = lastTurn(page);
   await expect(turn).toHaveAttribute("data-kind", "answer", { timeout: 15000 });
-  await expect(turn.getByTestId("conclusion")).toContainText("主因：缺货（华南 空气炸锅）");
+  await expect(turn.getByTestId("cause")).toHaveText("缺货");
+  await expect(turn.getByTestId("conclusion")).toContainText("华南 空气炸锅");
   await expect(turn.getByLabel("口径说明")).toContainText("基期");
-  await expect(turn.getByRole("table")).toContainText("因子：销量");
+  await turn.getByRole("button", { name: "表格" }).click();
+  await expect(turn.getByRole("table")).toContainText("销量");
 
   await send(page, "为什么上周华南的客单价下降了");
   await expect(lastTurn(page)).toHaveAttribute("data-kind", "rejected", { timeout: 15000 });

@@ -5,8 +5,8 @@ from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any
 
-from app.modules.analysis.attribution import Analysis, Dataset
-from app.modules.analysis.baseline import BASE_DAYS
+from app.modules.analysis.attribution import WEEKDAYS, Analysis, Dataset
+from app.modules.analysis.baseline import BASE_DAYS, MIN_SAMPLES
 from app.modules.analysis.decompose import Breakdown, Factor
 from app.modules.analysis.evidence import CAUSE_NAMES, TOOL_NAMES
 from app.modules.analysis.gather import Evidence
@@ -144,6 +144,17 @@ def attr_basis(catalog: Catalog, data: Dataset, today: date) -> tuple[str, dict[
                 for r, b in data.baselines.items()
                 if b.excluded
             },
+            "minSamples": MIN_SAMPLES,
+            # 跨区域时取样本最少的区域。
+            "samples": [
+                {
+                    "day": f"周{WEEKDAYS[w]}",
+                    "count": min(b.counts[w] for b in data.baselines.values()),
+                }
+                for w in next(iter(data.baselines.values())).counts
+            ]
+            if data.baselines
+            else [],
         },
     }
     return "\n".join(lines), detail
@@ -339,6 +350,63 @@ def evidence_text(e: Evidence, metric: str, days: int) -> str:
     return f"{text}；{share}。"
 
 
+TOOL_TABLES = {
+    "inventory": "biz.inventory_daily",
+    "budget": "biz.ad_budgets",
+    "feedback": "biz.quality_feedback",
+    "campaigns": "biz.campaigns",
+}
+
+
+def _facts(e: Evidence, metric: str, days: int) -> list[list[str]]:
+    """依据面板里逐项列出的事实。"""
+
+    s = evidence_slots(e, metric, days)
+    looked = "gmv" if e.by_gmv else metric
+    name = "GMV" if looked == "gmv" else RATE_NAMES[metric]
+
+    def pair(a: str, b: str, fmt: Any) -> str:
+        x, y = e.shown.get(a), e.shown.get(b)
+        return " → ".join("无数据" if v is None else fmt(v) for v in (x, y))
+
+    def get(key: str) -> str:
+        return s.get(key, "无法比较")
+
+    obj = [f"对象{name}", pair("before", "after", lambda v: show(looked, v))]
+    match e.cause:
+        case "stockout":
+            rows = [
+                ["本期断货", f"{get('zero_days')} / {days} 天"],
+                ["基期断货占比", get("base_zero_ratio")],
+                ["销量", pair("units_before", "units_after", lambda v: count(v, "件"))],
+                ["销量变化", get("units_change")],
+            ]
+        case "ad_cut":
+            rows = [
+                ["日均预算", pair("budget_before", "budget_after", money)],
+                ["预算变化", get("budget_change")],
+                ["访客数", pair("visitors_before", "visitors_after", lambda v: count(v, "人"))],
+                ["访客变化", get("visitors_change")],
+            ]
+        case "quality_issue":
+            rows = [
+                ["本期反馈", get("feedback")],
+                ["基期反馈", get("base_feedback")],
+                obj,
+                [f"{name}变化", get("object_change")],
+            ]
+            if e.issues:
+                rows.append(["主要问题", "、".join(f"{i} {n} 条" for i, n in e.issues[:3])])
+        case _:
+            rows = [
+                ["活动覆盖率", f"{get('base_coverage')} → {get('coverage')}"],
+                obj,
+                [f"{name}变化", get("object_change")],
+            ]
+    share = get("share") + ("（按 GMV 计）" if e.by_gmv and "share" in s else "")
+    return [*rows, ["贡献占比", share]]
+
+
 def evidence_view(e: Evidence, metric: str, days: int) -> dict[str, Any]:
     return {
         "id": e.id,
@@ -355,6 +423,8 @@ def evidence_view(e: Evidence, metric: str, days: int) -> dict[str, Any]:
         "facts": {k: _num(e, k) for k in e.facts},
         "checks": [{"key": c.key, "label": c.label, "passed": c.passed} for c in e.checks],
         "queryIds": e.query_ids,
+        "details": _facts(e, metric, days),
+        "table": TOOL_TABLES[e.tool],
     }
 
 

@@ -20,6 +20,7 @@ test("复核失败时只展示拆解结果", async ({ page }) => {
   await expect(turn).toContainText("重试一次后仍未通过");
   await expect(turn).not.toContainText("主因");
   await expect(turn).not.toContainText("缺货");
-  await expect(turn.getByRole("table")).toContainText("因子：销量");
+  await turn.getByRole("button", { name: "表格" }).click();
+  await expect(turn.getByRole("table")).toContainText("销量");
   await expect(turn.getByLabel("口径说明")).toContainText("基期");
 });

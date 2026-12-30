@@ -34,6 +34,7 @@ from app.infra.demo_model import DemoChatModel
 from app.infra.model import FakeModelClient, OpenAIChatModel, build_chat_model
 from app.infra.settings import Settings
 from app.infra.version import code_version
+from app.modules.analysis.anomalies import AnomalyService
 from app.modules.analysis.patrol import PATROL, PatrolService
 from app.modules.identity.service import AuthService
 from app.modules.runtime.jobs import JobQueue, JobWorker
@@ -167,6 +168,7 @@ def create_application(
         cookie_secure=settings.cookie_secure,
         turns=turns,
         patrol=patrol,
+        anomalies=AnomalyService(jobs, runtime, queries),
         worker=worker,
         cors_origins=origins,
         lifespan=lifespan,

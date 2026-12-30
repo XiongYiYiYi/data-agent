@@ -1,4 +1,5 @@
 import type { StoredContentBlock, ThreadSnapshot, TurnRun, TurnStep } from "../../api/generated";
+import type { Attribution } from "./attribution";
 
 export type Unit = "money" | "count" | "ratio" | "multiple" | "change";
 export type Rating = "up" | "down";
@@ -40,7 +41,12 @@ export interface Basis {
   scope: string;
   dataAsOf: string;
   /** 归因使用的基期。 */
-  baseline?: Period & { note: string };
+  baseline?: Period & {
+    note: string;
+    excluded?: Record<string, string[]>;
+    minSamples?: number;
+    samples?: { day: string; count: number }[];
+  };
 }
 
 export type TurnKind = "running" | "answer" | "clarify" | "rejected" | "forbidden" | "invalid" | "error" | "stopped";
@@ -54,6 +60,7 @@ export interface Turn {
   notice?: string;
   table?: TableData;
   basis?: Basis;
+  attribution?: Attribution;
   /** 归因计算期间先展示的口径和基期。 */
   preview?: Basis;
   suggestions: string[];
@@ -170,6 +177,8 @@ export function toTurns(snapshot: ThreadSnapshot | undefined, runs: TurnRun[], l
       };
       return set("clarify", "需要确认一下", pending.message ?? b.clarification?.body ?? "");
     }
+    const attribution = (b.conclusion ?? b.error)?.extra.attribution as Attribution | undefined;
+    if (attribution && turn.basis) turn.attribution = attribution;
     if (b.conclusion && turn.table) {
       turn.suggestions = (b.conclusion.extra.suggestions ?? []) as string[];
       return set("answer", b.conclusion.title, b.conclusion.body);

@@ -1,5 +1,6 @@
 """归因的分析范围、基期和拆解数据。所有业务数据都经语义层按身份读取。"""
 
+import re
 from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import date, timedelta
@@ -432,3 +433,42 @@ async def analyze(data: Dataset) -> Analysis:
         is_small(request.metric, before, after),
         breakdown=decompose(request.metric, total, groups, data.by_product),
     )
+
+
+LAUNCH_PREFIX = "归因分析："
+LAUNCH_SEP = "｜"
+_LAUNCH_SPAN = re.compile(r"(\d{4}-\d{2}-\d{2}) 至 (\d{4}-\d{2}-\d{2})")
+
+
+def launch_text(catalog: Catalog, metric: str, period: DateRange, filters: Filters) -> str:
+    """按条件发起归因时使用的固定问法，前后端一致。"""
+
+    parts = [catalog.metrics[metric].name, f"{period.start} 至 {period.end}"]
+    parts += [f"{catalog.dimensions[d].name}={filters[d]}" for d in FILTER_DIMS if d in filters]
+    return LAUNCH_PREFIX + LAUNCH_SEP.join(parts)
+
+
+def parse_launch(catalog: Catalog, question: str) -> dict[str, Any] | None:
+    """识别固定问法，直接得到归因条件。不合格式时返回 None，交给模型理解。"""
+
+    text = question.strip()
+    if not text.startswith(LAUNCH_PREFIX):
+        return None
+    head, *rest = text[len(LAUNCH_PREFIX) :].split(LAUNCH_SEP)
+    metric = next((m for m in ATTR_METRICS if catalog.metrics[m].name == head), None)
+    span = _LAUNCH_SPAN.fullmatch(rest[0]) if rest else None
+    if metric is None or span is None:
+        return None
+    dims = {catalog.dimensions[d].name: d for d in FILTER_DIMS}
+    filters: dict[str, str] = {}
+    for part in rest[1:]:
+        name, _, value = part.partition("=")
+        dim = dims.get(name)
+        if dim is None or dim in filters or not value.strip():
+            return None
+        filters[dim] = value.strip()
+    return {
+        "metrics": [metric],
+        "time_range": {"start": span[1], "end": span[2]},
+        "filters": [{"dimension": d, "op": "eq", "value": v} for d, v in filters.items()],
+    }

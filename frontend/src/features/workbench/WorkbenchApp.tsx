@@ -1,19 +1,23 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BookOpen, ChartNoAxesCombined, Check, ChevronDown, History, LogOut, MessageSquare, UserRound } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { BookOpen, ChartNoAxesCombined, Check, ChevronDown, History, LogOut, MessageSquare, Siren, UserRound } from "lucide-react";
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, Navigate, NavLink, useLocation, useMatch, useNavigate, useParams } from "react-router";
 
 import { fetchIdentities, fetchMe, logout, selectIdentity } from "../../api/client";
 import type { IdentityResponse } from "../../api/generated";
-import { Workbench } from "./Workbench";
+import { newId } from "./model";
+import { Workbench, type Handoff } from "./Workbench";
+
+const Anomalies = lazy(() => import("./Anomalies"));
 
 /** 顶部导航。 */
 const NAV = [
   { to: "/ask", label: "工作台", icon: MessageSquare },
+  { to: "/anomalies", label: "异常", icon: Siren },
   { to: "/metrics", label: "指标字典", icon: BookOpen },
   { to: "/runs", label: "执行记录", icon: History },
 ];
-const navItem = "flex items-center gap-1.5 rounded-md px-1.5 py-1.5 text-sm whitespace-nowrap sm:px-3";
+const navItem = "flex items-center gap-1.5 rounded-md px-1.5 py-1.5 text-[13px] whitespace-nowrap sm:px-3 sm:text-sm";
 
 function AccountMenu({ identity, onLeave }: { identity: IdentityResponse; onLeave: () => void }) {
   const client = useQueryClient();
@@ -87,7 +91,10 @@ type SidePage = "metrics" | "runs";
 
 export default function WorkbenchApp({ renderPage }: { renderPage: (page: SidePage, identity: IdentityResponse) => ReactNode }) {
   const me = useQuery({ queryKey: ["me"], queryFn: fetchMe, retry: false });
-  const { threadId } = useParams();
+  const { threadId, eventId } = useParams();
+  const onAnomalies = useMatch("/anomalies/:eventId?") !== null;
+  const navigate = useNavigate();
+  const [handoff, setHandoff] = useState<Handoff | null>(null);
   const [left, setLeft] = useState<string | null>(null);
   const onMetrics = useMatch("/metrics") !== null;
   const { pathname } = useLocation();
@@ -95,9 +102,10 @@ export default function WorkbenchApp({ renderPage }: { renderPage: (page: SidePa
   const side: SidePage | null = onMetrics ? "metrics" : onRuns ? "runs" : null;
   // 去看其他页面时保留工作台，回来还是原来的会话。
   const [kept, setKept] = useState<string | null>(null);
-  if (!side && kept !== (threadId ?? null)) setKept(threadId ?? null);
+  const away = side !== null || onAnomalies;
+  if (!away && kept !== (threadId ?? null)) setKept(threadId ?? null);
   if (left && left !== threadId) setLeft(null);
-  const current = (side ? kept : threadId) ?? null;
+  const current = (away ? kept : threadId) ?? null;
   if (me.isPending) return <p className="p-10 text-center text-sm text-zinc-400">正在加载…</p>;
   if (me.isError && me.data === undefined) {
     return (
@@ -119,7 +127,7 @@ export default function WorkbenchApp({ renderPage }: { renderPage: (page: SidePa
           {NAV.map(({ to, label, icon: Icon }) => (
             <NavLink
               key={label}
-              to={to === "/ask" && side && kept ? `/ask/${encodeURIComponent(kept)}` : to}
+              to={to === "/ask" && away && kept ? `/ask/${encodeURIComponent(kept)}` : to}
               className={({ isActive }) => `${navItem} ${isActive ? "bg-zinc-100 font-medium" : "text-zinc-500 hover:text-zinc-900"}`}
             >
               <Icon size={15} className="hidden sm:block" aria-hidden />{label}
@@ -134,9 +142,25 @@ export default function WorkbenchApp({ renderPage }: { renderPage: (page: SidePa
           }}
         />
       </header>
-      <div className={side ? "hidden" : "min-h-0 flex-1"}>
-        <Workbench key={me.data.id} identity={me.data} threadId={current !== left ? current : null} hidden={side !== null} />
+      <div className={away ? "hidden" : "min-h-0 flex-1"}>
+        <Workbench key={me.data.id} identity={me.data} threadId={current !== left ? current : null} hidden={away} handoff={handoff} onHandoff={() => setHandoff(null)} />
       </div>
+      {onAnomalies && (
+        <div key={pathname} className="min-h-0 flex-1 overflow-y-auto">
+          <Suspense fallback={null}>
+            <Anomalies
+              key={me.data.id}
+              id={eventId}
+              identity={me.data}
+              onAsk={(question) => {
+                const next = { threadId: newId(), question };
+                setHandoff(next);
+                void navigate(`/ask/${next.threadId}`);
+              }}
+            />
+          </Suspense>
+        </div>
+      )}
       {side && <div key={pathname} className="min-h-0 flex-1 overflow-y-auto">{renderPage(side, me.data)}</div>}
     </div>
   );

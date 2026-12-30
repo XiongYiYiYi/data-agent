@@ -20,6 +20,13 @@ from app.api.sanitize import (
     parse_run_input,
 )
 from app.core.content import ApiModel
+from app.modules.analysis.anomalies import (
+    AnomalyDetail,
+    AnomalyList,
+    AnomalyNotFoundError,
+    AnomalyService,
+    AttrOptions,
+)
 from app.modules.analysis.patrol import (
     LatestPatrol,
     PatrolCreated,
@@ -132,6 +139,7 @@ def create_app(
     run_log: RunLog,
     turns: TurnRunner,
     patrol: PatrolService,
+    anomalies: AnomalyService,
     worker: JobWorker,
     cors_origins: list[str],
     lifespan: Any = None,
@@ -347,6 +355,26 @@ def create_app(
             return await patrol.latest(identity)
         except PatrolForbiddenError as exc:
             raise HTTPException(status_code=403, detail=str(exc)) from exc
+
+    @app.get("/api/anomalies")
+    async def list_anomalies(request: Request) -> AnomalyList:
+        """当前身份可见的异常事件和最近巡检时间。"""
+
+        return await anomalies.overview(await current_identity(request))
+
+    @app.get("/api/anomalies/{event_id}")
+    async def get_anomaly(event_id: IdPath, request: Request) -> AnomalyDetail:
+        identity = await current_identity(request)
+        try:
+            return await anomalies.get(identity, event_id)
+        except AnomalyNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @app.get("/api/attribution/options")
+    async def attribution_options(request: Request) -> AttrOptions:
+        """按条件发起归因时可选的指标、日期和范围。"""
+
+        return await anomalies.options(await current_identity(request))
 
     @app.post(
         "/api/agui",

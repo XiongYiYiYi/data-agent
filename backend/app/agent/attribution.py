@@ -127,6 +127,50 @@ class Rejected(Exception):
         self.note = note or message
 
 
+TRACE_NAMES = {
+    "parse_intent": "理解问题",
+    "repair_query": "修正条件",
+    "decompose": "计算基期并拆解",
+    "hypothesize": "列出假设",
+    "next_tool": "选择下一步取证",
+    "infer_cause": "推断原因",
+    "check_numbers": "数字校验",
+    "check_evidence": "证据条件检查",
+    "review": "复核推理",
+    "retry_infer": "重试推断",
+}
+
+
+def trace_of(recorder: RunRecorder, hidden: bool) -> list[dict[str, Any]]:
+    """整理给用户看的分析过程。hidden 时不透露查过哪些原因。"""
+
+    out: list[dict[str, Any]] = []
+    spent = 0
+    for _, name, status, ms, info in recorder.trail:
+        note = ""
+        if name == "review_cause":
+            spent += ms
+            continue
+        if name.startswith("tool_"):
+            label = "取证" if hidden else f"取证：{TOOL_NAMES.get(name[5:], '')}"
+            if not hidden:
+                note = str(info.get("message", "")).partition("：")[2]
+        elif name in TRACE_NAMES:
+            label = TRACE_NAMES[name]
+            if name == "review":
+                ms, spent = spent, 0
+            if name == "retry_infer":
+                note = str(info.get("message") or "未能完成")
+            elif status != "ok":
+                note = FAILURES.get(name, "")
+            elif info.get("cause") == UNKNOWN:
+                note = "没有满足条件的证据"
+        else:
+            continue
+        out.append({"name": label, "note": note, "ms": ms, "ok": status == "ok"})
+    return out
+
+
 def _obj(text: str) -> dict[str, Any]:
     try:
         value = load_json(text)
@@ -446,6 +490,9 @@ class Attributor:
         known = await recorded_anomalies(self._queue, regions, request.period.start)
         return await open_dataset(source, request, known)
 
+    async def today(self, identity: Identity) -> date:
+        return await self._queries.today(identity)
+
     def basis(self, data: Dataset, today: date) -> tuple[str, dict[str, Any]]:
         return attr_basis(self._catalog, data, today)
 
@@ -482,14 +529,17 @@ class Attributor:
             "calls": [],
             "reason": "",
             "small": result.small,
+            "maxSteps": budget.left,
         }
 
         def done(status: Status, cause: str | None, text: str) -> Finding:
             detail.update(status=status, cause=cause, causeName=CAUSE_NAMES.get(cause or ""))
+            detail["trace"] = trace_of(recorder, status == "invalid")
             return Finding(status, cause, text, result, detail)
 
         b = result.breakdown
         if b is None:
+            detail["problem"] = result.problem
             return done("insufficient", None, f"数据不足：{result.problem}")
         detail["breakdown"] = breakdown_view(self._catalog, b)
         head = headline(self._catalog, data, result)
@@ -625,6 +675,7 @@ class PatrolAnalyst:
             deadline = time.monotonic() + timeout
             async with asyncio.timeout(timeout):
                 data = await self._attributor.open(identity, recorder, request)
+                _, basis = self._attributor.basis(data, await self._attributor.today(identity))
                 result = await self._attributor.decompose(data, recorder)
                 finding = await self._attributor.explain(
                     data, result, recorder, self._attributor.budget(deadline=deadline)
@@ -654,4 +705,9 @@ class PatrolAnalyst:
         if finding.status == "invalid":
             recorder.set_outcome("invalid", finding.detail.get("failure"))
         await recorder.finish("succeeded")
-        return finding.cause, {**finding.detail, "text": finding.text, "runId": recorder.run_id}
+        return finding.cause, {
+            **finding.detail,
+            "text": finding.text,
+            "runId": recorder.run_id,
+            "basis": basis,
+        }

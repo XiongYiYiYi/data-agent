@@ -1,5 +1,5 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { ArrowUp, PanelLeft, PanelRight, Plus, Square, X } from "lucide-react";
+import { ArrowUp, PanelLeft, PanelRight, Plus, SlidersHorizontal, Square, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 
@@ -7,6 +7,7 @@ import type { IdentityResponse } from "../../api/generated";
 import { fetchThreads } from "../../api/workbench";
 import { AnswerCard, Chips } from "./AnswerCard";
 import { EvidencePanel } from "./EvidencePanel";
+import { Launcher } from "./Launcher";
 import { newId, starters } from "./model";
 import { useConversation } from "./useConversation";
 
@@ -60,11 +61,16 @@ function SessionList({ userId, activeId, onOpen }: { userId: string; activeId: s
   );
 }
 
-export function Workbench({ identity, threadId, hidden = false }: { identity: IdentityResponse; threadId: string | null; hidden?: boolean }) {
+/** 从其他页面带来的提问。 */
+export interface Handoff { threadId: string; question: string }
+
+export function Workbench({ identity, threadId, hidden = false, handoff, onHandoff }: { identity: IdentityResponse; threadId: string | null; hidden?: boolean; handoff?: Handoff | null; onHandoff?: () => void }) {
   const navigate = useNavigate();
   const chat = useConversation(identity.id, threadId);
   const { turns } = chat;
   const [selected, setSelected] = useState<string | null>(null);
+  const [focus, setFocus] = useState<{ id: string } | undefined>();
+  const [launching, setLaunching] = useState(false);
   const [text, setText] = useState("");
   const [drawer, setDrawer] = useState<"sessions" | "evidence" | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
@@ -91,8 +97,18 @@ export function Workbench({ identity, threadId, hidden = false }: { identity: Id
     if (box && node) box.scrollTop = node.offsetTop - 24;
   }, [hidden, threadId, turns.length, last?.kind]);
 
+  const taken = useRef<string | null>(null);
+  const start = chat.ask;
+  useEffect(() => {
+    if (!handoff || taken.current === handoff.threadId) return;
+    taken.current = handoff.threadId;
+    void start(handoff.threadId, handoff.question);
+    onHandoff?.();
+  }, [handoff, start, onHandoff]);
+
   function open(id: string | null) {
     setDrawer(null);
+    setLaunching(false);
     setSelected(null);
     void navigate(id ? `/ask/${encodeURIComponent(id)}` : "/ask");
   }
@@ -107,13 +123,15 @@ export function Workbench({ identity, threadId, hidden = false }: { identity: Id
     }
     if (fromInput) setText("");
     setSelected(null);
+    setFocus(undefined);
+    setLaunching(false);
     const accepted = await chat.ask(id, q);
     // 请求没被接受且仍停留在该会话时，把问题放回输入框。
     if (!accepted && fromInput && shown.current === id) setText((now) => now || q);
   }
 
   const sessions = <SessionList userId={identity.id} activeId={threadId} onOpen={open} />;
-  const evidence = <EvidencePanel turn={focused} userId={identity.id} />;
+  const evidence = <EvidencePanel turn={focused} userId={identity.id} focus={focused?.id === selected ? focus : undefined} />;
 
   return (
     <div className="flex h-full min-h-0">
@@ -143,6 +161,9 @@ export function Workbench({ identity, threadId, hidden = false }: { identity: Id
                 <h1 className="text-2xl font-semibold tracking-tight">今天想了解什么？</h1>
                 <p className="text-sm text-zinc-500">可以查询 GMV、转化率、退款率等 10 个指标。当前数据范围：{identity.scopeLabel}。</p>
                 <Chips items={examples} onPick={(q) => void ask(q)} />
+                <button type="button" onClick={() => setLaunching(true)} className="flex items-center gap-1.5 text-sm text-blue-700 hover:underline">
+                  <SlidersHorizontal size={14} aria-hidden />按条件分析指标变化的原因
+                </button>
               </div>
             )}
             {turns.map((turn) => (
@@ -157,8 +178,9 @@ export function Workbench({ identity, threadId, hidden = false }: { identity: Id
                 onAsk={(q) => void ask(q)}
                 onResolve={(interruptId, metric) => chat.resolve(turn.id, turn.question, interruptId, metric)}
                 onRate={chat.rate}
-                onEvidence={() => {
+                onEvidence={(evidenceId) => {
                   setSelected(turn.id);
+                  setFocus(evidenceId ? { id: evidenceId } : undefined);
                   if (!window.matchMedia("(min-width: 80rem)").matches) setDrawer("evidence");
                 }}
               />
@@ -173,6 +195,11 @@ export function Workbench({ identity, threadId, hidden = false }: { identity: Id
               <button type="button" aria-label="关闭提示" onClick={chat.dismiss}><X size={14} /></button>
             </div>
           )}
+          {launching && (
+            <div className="mb-2 max-h-[60dvh] overflow-y-auto">
+              <Launcher identity={identity} disabled={blocked} onRun={(q) => void ask(q)} onClose={() => setLaunching(false)} />
+            </div>
+          )}
           <form
             className="flex items-end gap-2 rounded-2xl border border-zinc-300 bg-white p-2 shadow-sm focus-within:border-blue-500"
             onSubmit={(e) => {
@@ -180,6 +207,7 @@ export function Workbench({ identity, threadId, hidden = false }: { identity: Id
               void ask(text, true);
             }}
           >
+            <button type="button" aria-label="按条件发起归因" title="按条件发起归因" aria-expanded={launching} disabled={blocked} onClick={() => setLaunching(!launching)} className="rounded-xl p-2.5 text-zinc-500 hover:bg-zinc-100 disabled:opacity-40"><SlidersHorizontal size={16} /></button>
             <textarea
               aria-label="输入问题"
               rows={1}

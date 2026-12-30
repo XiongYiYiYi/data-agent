@@ -12,7 +12,7 @@ from typing import Any
 from app.core.model import ChatMessage, ModelError, ModelReply
 from app.modules.analysis.clarify import DEFAULT_OPTIONS
 from app.modules.analysis.decompose import ATTR_METRICS
-from app.modules.analysis.evidence import CAUSES, TOOLS
+from app.modules.analysis.evidence import TOOLS
 from app.modules.retrieval.recall import PERIOD_WORDS, Lexicon, Retriever, normalize
 from app.modules.semantic.catalog import TIME, load_catalog
 
@@ -36,6 +36,21 @@ _DIM_LINE = re.compile(r"^- (\w+)：[^，\n]+，取值：(.+)$", re.M)
 _PREVIOUS = re.compile(r"^上一轮查询：(.+)$", re.M)
 _CHOSEN = re.compile(r'metrics 只包含 "(\w+)"')
 _FACT = re.compile(r"^(f\d+): ", re.M)
+_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+_REASONS = {
+    "stockout": "{target}本期断货{zero_days}，销量{units_change}，贡献占比为{share}。",
+    "ad_cut": "{target}日均预算{budget_change}，访客数{visitors_change}，贡献占比为{share}。",
+    "quality_issue": "{target}本期收到质量反馈{feedback}，{object_change}，贡献占比为{share}。",
+    "campaign_change": (
+        "{target}的活动覆盖率从{base_coverage}变为{coverage}，{object_change}，贡献占比为{share}。"
+    ),
+}
+_GUESSES = {
+    "stockout": "可能有商品断货",
+    "ad_cut": "可能削减了投放预算",
+    "quality_issue": "可能出现商品质量问题",
+    "campaign_change": "可能有活动开始或结束",
+}
 
 
 def _line(body: str, label: str) -> Any:
@@ -51,7 +66,7 @@ def _attribute(system: str, body: str) -> dict[str, Any]:
     tools = _line(body, "可用工具") or []
     if '"hypotheses"' in system:
         return {
-            "hypotheses": [{"cause": TOOLS[t], "note": f"排查{CAUSES[TOOLS[t]]}"} for t in tools],
+            "hypotheses": [{"cause": TOOLS[t], "note": _GUESSES[TOOLS[t]]} for t in tools],
             "tool": tools[0] if tools else None,
         }
     passing = [e for e in _line(body, "证据") or [] if e["passed"]]
@@ -60,12 +75,15 @@ def _attribute(system: str, body: str) -> dict[str, Any]:
     if not passing:
         return {"cause": "unknown"}
     best = passing[0]
+    reason = _REASONS.get(best["cause"], "")
+    if not reason or any(k not in best.get("slots", {}) for k in re.findall(r"\{(\w+)\}", reason)):
+        reason = "{target}的变化与指标走势一致，贡献占比为{share}。"
     if REVIEW_WORD in body:
         return {"cause": best["cause"], "evidence": [best["id"]], "reason": "演示 1 次校验失败"}
     return {
         "cause": best["cause"],
         "evidence": [best["id"]],
-        "reason": "{target}的变化与指标走势一致，贡献占比为{share}。",
+        "reason": reason,
     }
 
 
@@ -135,11 +153,22 @@ class DemoChatModel:
                 asked["metrics"] = metrics[:1]
             elif not again:
                 return _unsupported("没有识别出要归因的指标。")
-            if metrics and metrics[0] not in ATTR_METRICS and not again:
+            if metrics and metrics[0] not in ATTR_METRICS:
                 return _unsupported("归因分析只支持 GMV、转化率和退款率。")
-            if when := self._periods.match(question):
+            if dates := _DATE.findall(question):
+                asked["time_range"] = {"start": dates[0], "end": dates[-1]}
+            elif when := self._periods.match(question):
                 asked["time_range"] = {"preset": when[0]}
-            if where := self._filters(system, question):
+            where = self._filters(system, question)
+            if again and earlier and metrics[:1] == ["conversion_rate"]:
+                # 转化率没有商品粒度，追问时去掉沿用的商品条件。
+                before = json.loads(earlier.group(1)).get("filters") or []
+                where += [
+                    {"dimension": f["dimension"], "value": None}
+                    for f in before
+                    if f["dimension"] in ("category", "product")
+                ]
+            if where:
                 asked["filters"] = where
             return {"intent": "attribution", "follow_up": again, "query": asked}
         if not metrics and _OVERVIEW.search(text):

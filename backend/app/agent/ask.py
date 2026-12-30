@@ -47,6 +47,7 @@ from app.modules.analysis.attribution import (
     Analysis,
     Dataset,
     UnsupportedError,
+    parse_launch,
     parse_request,
 )
 from app.modules.analysis.clarify import candidates, compatible, executable, fill, pin_time
@@ -186,6 +187,7 @@ class AskContext:
     resumed: str | None = None
     chosen: str | None = None
     draft: dict[str, Any] = field(default_factory=dict)
+    launched: bool = False
     dataset: Dataset | None = None
     analysis: Analysis | None = None
     timer: asyncio.Timeout | None = None
@@ -640,6 +642,12 @@ class AskAgent:
             0,
             {"metrics": ctx.recall.metrics, "templates": ctx.recall.templates},
         )
+        launch = parse_launch(self._catalog, question) if self._attributor else None
+        if launch is not None:
+            # 页面按条件发起的归因，条件已经明确，不再交给模型解析。
+            ctx.recorder.set_intent("attribution")
+            ctx.query, ctx.launched = launch, True
+            return "attribute"
         hit = ctx.recall.direct
         if hit:
             ctx.recorder.set_intent("template")
@@ -942,6 +950,8 @@ class AskAgent:
             await ctx.recorder.event(
                 "step", "validate_intent", "invalid", 0, {"code": exc.code, "message": exc.message}
             )
+            if ctx.launched:
+                return self._reject(runtime, "rejected", exc.message, exc.message)
             return await self._retry_checked(runtime, ctx.query, exc.message)
 
         # 归因使用自己的时间和成本上限。

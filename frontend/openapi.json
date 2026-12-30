@@ -17,6 +17,344 @@
         "title": "AdminLoginBody",
         "type": "object"
       },
+      "AnomalyDetail": {
+        "properties": {
+          "attribution": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attribution"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "event": {
+            "$ref": "#/components/schemas/AnomalyEvent"
+          }
+        },
+        "required": [
+          "event",
+          "attribution",
+          "error"
+        ],
+        "title": "AnomalyDetail",
+        "type": "object"
+      },
+      "AnomalyEvent": {
+        "properties": {
+          "cause": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cause"
+          },
+          "causeName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Causename"
+          },
+          "end": {
+            "format": "date",
+            "title": "End",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "impact": {
+            "title": "Impact",
+            "type": "number"
+          },
+          "region": {
+            "title": "Region",
+            "type": "string"
+          },
+          "regionId": {
+            "title": "Regionid",
+            "type": "string"
+          },
+          "signals": {
+            "items": {
+              "$ref": "#/components/schemas/AnomalySignal"
+            },
+            "title": "Signals",
+            "type": "array"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "ok",
+              "unknown",
+              "insufficient",
+              "invalid",
+              "pending",
+              "failed"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "regionId",
+          "region",
+          "title",
+          "start",
+          "end",
+          "impact",
+          "state",
+          "cause",
+          "causeName",
+          "signals"
+        ],
+        "title": "AnomalyEvent",
+        "type": "object"
+      },
+      "AnomalyList": {
+        "properties": {
+          "canRerun": {
+            "title": "Canrerun",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AnomalyEvent"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "last": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PatrolBrief"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "latest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PatrolBrief"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/AnomalyRule"
+            },
+            "title": "Rules",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items",
+          "rules",
+          "last",
+          "latest",
+          "canRerun"
+        ],
+        "title": "AnomalyList",
+        "type": "object"
+      },
+      "AnomalyRule": {
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "number"
+          },
+          "key": {
+            "enum": [
+              "region_gmv",
+              "channel_gmv",
+              "product_gmv",
+              "product_refund"
+            ],
+            "title": "Key",
+            "type": "string"
+          },
+          "metric": {
+            "title": "Metric",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "rate": {
+            "title": "Rate",
+            "type": "number"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "metric",
+          "rate",
+          "amount"
+        ],
+        "title": "AnomalyRule",
+        "type": "object"
+      },
+      "AnomalySignal": {
+        "properties": {
+          "after": {
+            "title": "After",
+            "type": "number"
+          },
+          "before": {
+            "title": "Before",
+            "type": "number"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "impact": {
+            "title": "Impact",
+            "type": "number"
+          },
+          "lead": {
+            "title": "Lead",
+            "type": "boolean"
+          },
+          "metric": {
+            "title": "Metric",
+            "type": "string"
+          },
+          "question": {
+            "title": "Question",
+            "type": "string"
+          },
+          "rule": {
+            "enum": [
+              "region_gmv",
+              "channel_gmv",
+              "product_gmv",
+              "product_refund"
+            ],
+            "title": "Rule",
+            "type": "string"
+          },
+          "ruleName": {
+            "title": "Rulename",
+            "type": "string"
+          },
+          "target": {
+            "title": "Target",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "rule",
+          "ruleName",
+          "target",
+          "metric",
+          "before",
+          "after",
+          "impact",
+          "lead",
+          "question"
+        ],
+        "title": "AnomalySignal",
+        "type": "object"
+      },
+      "AttrOptions": {
+        "properties": {
+          "dataEnd": {
+            "format": "date",
+            "title": "Dataend",
+            "type": "string"
+          },
+          "dataStart": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Datastart"
+          },
+          "defaultStart": {
+            "format": "date",
+            "title": "Defaultstart",
+            "type": "string"
+          },
+          "filters": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Filters",
+            "type": "object"
+          },
+          "maxDays": {
+            "title": "Maxdays",
+            "type": "integer"
+          },
+          "metrics": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Metrics",
+            "type": "object"
+          }
+        },
+        "required": [
+          "metrics",
+          "filters",
+          "dataStart",
+          "dataEnd",
+          "defaultStart",
+          "maxDays"
+        ],
+        "title": "AttrOptions",
+        "type": "object"
+      },
       "Dictionary": {
         "properties": {
           "dimensions": {
@@ -325,6 +663,62 @@
           "dimensions"
         ],
         "title": "MetricEntry",
+        "type": "object"
+      },
+      "PatrolBrief": {
+        "description": "所有账号可见的巡检概况，不含发起人和其他区域的统计。",
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "title": "Createdat",
+            "type": "string"
+          },
+          "end": {
+            "format": "date",
+            "title": "End",
+            "type": "string"
+          },
+          "finishedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finishedat"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "queued",
+              "running",
+              "succeeded",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "trigger": {
+            "title": "Trigger",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "trigger",
+          "start",
+          "end",
+          "createdAt",
+          "finishedAt"
+        ],
+        "title": "PatrolBrief",
         "type": "object"
       },
       "PatrolCreated": {
@@ -1373,6 +1767,66 @@
         "summary": "Agui"
       }
     },
+    "/api/anomalies": {
+      "get": {
+        "description": "当前身份可见的异常事件和最近巡检时间。",
+        "operationId": "list_anomalies_api_anomalies_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnomalyList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Anomalies"
+      }
+    },
+    "/api/anomalies/{event_id}": {
+      "get": {
+        "operationId": "get_anomaly_api_anomalies__event_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "event_id",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_.:-]+$",
+              "title": "Event Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnomalyDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Anomaly"
+      }
+    },
     "/api/ask": {
       "post": {
         "description": "问答入口。请求和事件格式与 /api/agui 相同，用 resume 回答或取消澄清。",
@@ -1386,6 +1840,25 @@
           }
         },
         "summary": "Ask"
+      }
+    },
+    "/api/attribution/options": {
+      "get": {
+        "description": "按条件发起归因时可选的指标、日期和范围。",
+        "operationId": "attribution_options_api_attribution_options_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttrOptions"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Attribution Options"
       }
     },
     "/api/auth/admin": {

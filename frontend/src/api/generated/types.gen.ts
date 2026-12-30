@@ -17,6 +17,199 @@ export type AdminLoginBody = {
 };
 
 /**
+ * AnomalyDetail
+ */
+export type AnomalyDetail = {
+    /**
+     * Attribution
+     */
+    attribution: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Error
+     */
+    error: string | null;
+    event: AnomalyEvent;
+};
+
+/**
+ * AnomalyEvent
+ */
+export type AnomalyEvent = {
+    /**
+     * Cause
+     */
+    cause: string | null;
+    /**
+     * Causename
+     */
+    causeName: string | null;
+    /**
+     * End
+     */
+    end: string;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Impact
+     */
+    impact: number;
+    /**
+     * Region
+     */
+    region: string;
+    /**
+     * Regionid
+     */
+    regionId: string;
+    /**
+     * Signals
+     */
+    signals: Array<AnomalySignal>;
+    /**
+     * Start
+     */
+    start: string;
+    /**
+     * State
+     */
+    state: 'ok' | 'unknown' | 'insufficient' | 'invalid' | 'pending' | 'failed';
+    /**
+     * Title
+     */
+    title: string;
+};
+
+/**
+ * AnomalyList
+ */
+export type AnomalyList = {
+    /**
+     * Canrerun
+     */
+    canRerun: boolean;
+    /**
+     * Items
+     */
+    items: Array<AnomalyEvent>;
+    last: PatrolBrief | null;
+    latest: PatrolBrief | null;
+    /**
+     * Rules
+     */
+    rules: Array<AnomalyRule>;
+};
+
+/**
+ * AnomalyRule
+ */
+export type AnomalyRule = {
+    /**
+     * Amount
+     */
+    amount: number;
+    /**
+     * Key
+     */
+    key: 'region_gmv' | 'channel_gmv' | 'product_gmv' | 'product_refund';
+    /**
+     * Metric
+     */
+    metric: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Rate
+     */
+    rate: number;
+};
+
+/**
+ * AnomalySignal
+ */
+export type AnomalySignal = {
+    /**
+     * After
+     */
+    after: number;
+    /**
+     * Before
+     */
+    before: number;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Impact
+     */
+    impact: number;
+    /**
+     * Lead
+     */
+    lead: boolean;
+    /**
+     * Metric
+     */
+    metric: string;
+    /**
+     * Question
+     */
+    question: string;
+    /**
+     * Rule
+     */
+    rule: 'region_gmv' | 'channel_gmv' | 'product_gmv' | 'product_refund';
+    /**
+     * Rulename
+     */
+    ruleName: string;
+    /**
+     * Target
+     */
+    target: string;
+};
+
+/**
+ * AttrOptions
+ */
+export type AttrOptions = {
+    /**
+     * Dataend
+     */
+    dataEnd: string;
+    /**
+     * Datastart
+     */
+    dataStart: string | null;
+    /**
+     * Defaultstart
+     */
+    defaultStart: string;
+    /**
+     * Filters
+     */
+    filters: {
+        [key: string]: Array<string>;
+    };
+    /**
+     * Maxdays
+     */
+    maxDays: number;
+    /**
+     * Metrics
+     */
+    metrics: {
+        [key: string]: string;
+    };
+};
+
+/**
  * Dictionary
  */
 export type Dictionary = {
@@ -205,6 +398,38 @@ export type MetricEntry = {
      * Unitlabel
      */
     unitLabel: string;
+};
+
+/**
+ * PatrolBrief
+ *
+ * 所有账号可见的巡检概况，不含发起人和其他区域的统计。
+ */
+export type PatrolBrief = {
+    /**
+     * Createdat
+     */
+    createdAt: string;
+    /**
+     * End
+     */
+    end: string;
+    /**
+     * Finishedat
+     */
+    finishedAt: string | null;
+    /**
+     * Start
+     */
+    start: string;
+    /**
+     * Status
+     */
+    status: 'queued' | 'running' | 'succeeded' | 'failed';
+    /**
+     * Trigger
+     */
+    trigger: string;
 };
 
 /**
@@ -844,6 +1069,52 @@ export type AguiApiAguiPostResponses = {
     200: unknown;
 };
 
+export type ListAnomaliesApiAnomaliesGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/anomalies';
+};
+
+export type ListAnomaliesApiAnomaliesGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: AnomalyList;
+};
+
+export type ListAnomaliesApiAnomaliesGetResponse = ListAnomaliesApiAnomaliesGetResponses[keyof ListAnomaliesApiAnomaliesGetResponses];
+
+export type GetAnomalyApiAnomaliesEventIdGetData = {
+    body?: never;
+    path: {
+        /**
+         * Event Id
+         */
+        event_id: string;
+    };
+    query?: never;
+    url: '/api/anomalies/{event_id}';
+};
+
+export type GetAnomalyApiAnomaliesEventIdGetErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetAnomalyApiAnomaliesEventIdGetError = GetAnomalyApiAnomaliesEventIdGetErrors[keyof GetAnomalyApiAnomaliesEventIdGetErrors];
+
+export type GetAnomalyApiAnomaliesEventIdGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: AnomalyDetail;
+};
+
+export type GetAnomalyApiAnomaliesEventIdGetResponse = GetAnomalyApiAnomaliesEventIdGetResponses[keyof GetAnomalyApiAnomaliesEventIdGetResponses];
+
 export type AskApiAskPostData = {
     body?: never;
     path?: never;
@@ -857,6 +1128,22 @@ export type AskApiAskPostResponses = {
      */
     200: unknown;
 };
+
+export type AttributionOptionsApiAttributionOptionsGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/attribution/options';
+};
+
+export type AttributionOptionsApiAttributionOptionsGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: AttrOptions;
+};
+
+export type AttributionOptionsApiAttributionOptionsGetResponse = AttributionOptionsApiAttributionOptionsGetResponses[keyof AttributionOptionsApiAttributionOptionsGetResponses];
 
 export type AdminLoginApiAuthAdminPostData = {
     body: AdminLoginBody;

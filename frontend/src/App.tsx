@@ -33,6 +33,7 @@ export default function App() {
             }
           >
             <Route path="/ask/:threadId?" />
+            <Route path="/anomalies/:eventId?" />
             <Route path="/metrics" />
             <Route path="/runs/:runId?" />
           </Route>

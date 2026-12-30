@@ -1,4 +1,8 @@
 import type {
+  AnomalyDetail,
+  AnomalyList,
+  AttrOptions,
+  PatrolCreated,
   Feedback,
   FeedbackBody,
   RunDetail,
@@ -68,6 +72,14 @@ export function saveFeedback(runId: string, rating: FeedbackBody["rating"]) {
     body: JSON.stringify(body),
   });
 }
+
+export const fetchAnomalies = () => call<AnomalyList>("/api/anomalies");
+
+export const fetchAnomaly = (eventId: string) => call<AnomalyDetail>(`/api/anomalies/${id(eventId)}`);
+
+export const rerunPatrol = () => call<PatrolCreated>("/api/patrols", { method: "POST" });
+
+export const fetchAttrOptions = () => call<AttrOptions>("/api/attribution/options");
 
 export type AskInput = { question: { id: string; content: string } } | { interruptId: string; metric: string | null };
 
