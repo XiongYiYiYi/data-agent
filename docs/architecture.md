@@ -104,7 +104,7 @@
 
 ## 前端
 
-`src/App.tsx` 挂载路由和查询缓存，`src/features/verify` 是验证页，`src/api` 是接口调用和由 OpenAPI 生成的类型。依赖方向为入口 → 功能模块 → 接口层。`src/features/prototype` 是挂在 `/prototype` 的问数原型，只用前端假数据，按路由懒加载。
+`src/App.tsx` 挂载路由和查询缓存，`src/features/verify` 是验证页，`src/api` 是接口调用和由 OpenAPI 生成的类型。依赖方向为入口 → 功能模块 → 接口层。`src/features/prototype` 是挂在 `/prototype` 的问数原型，只用前端假数据，按路由懒加载。`src/features/prototype/attribution` 是挂在 `/prototype/attribution` 的归因原型。
 
 `src/features/workbench` 是工作台，路由为 `/ask/:threadId?`，页面和图表都懒加载。它沿用 AG-UI 协议，但不使用 assistant-ui 运行时：事件流只提供步骤进度，内容一律取自服务端。每次运行结束后，无论成败都重新读取会话；会话在运行而本页没有事件流时每秒轮询一次。失败原因取自执行记录，所以刷新前后一致。
 
