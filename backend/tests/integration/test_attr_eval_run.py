@@ -50,8 +50,14 @@ def test_examples_run(settings: Settings) -> None:
         for scope in ("all", "east"):
             for _, sql in examples(ev.TODAY, "east"):
                 run_sql(db, scope, sql)
+        run_sql(db, "all", "WITH orders AS (SELECT 1 AS orders) SELECT orders FROM orders")
+        # 默认数据里华南空气炸锅断货，只问该商品时贡献占比为 1。
+        cond = "AND product_id = (SELECT product_id FROM biz.products WHERE name = '空气炸锅')"
+        sql = examples(ev.TODAY, "south")[3][1].replace("/*范围*/", cond)
+        (row,) = run_sql(db, "all", sql).rows
+        assert row[:2] == ["空气炸锅", 7] and row[4] == 1
         with pytest.raises(SqlError):
-            run_sql(db, "all", "SELECT count(*) FROM biz.orders")
+            run_sql(db, "all", "SELECT unit_cost FROM biz.products")
 
 
 def ask(settings: Settings, replies: list[Any], cost: str = "0.01") -> Any:
@@ -98,5 +104,9 @@ def test_play(settings: Settings) -> None:
         )
         run._play(cases, rows, oracle)
         probes = ev.clean_cases(oracle, 1, 0)
+        run.budget = Decimal(0)
+        rest = [ev.describe(cases[0], seen[0])]
+        run._play(cases[:1], rest, oracle)
+        assert run.stopped and "system" not in rest[0]
     assert all(r["system"]["passed"] and r["baseline"]["passed"] for r in rows), rows
     assert len(probes) == 5 and all(p.region in REGIONS for p in probes)

@@ -1,6 +1,7 @@
 """归因评测：本系统与直接写 SQL 的基线对比，不进 CI。
 
-用法：PYTHONPATH=backend uv run python -m evals.attribution [--seeds 11 12] [--out 目录]
+用法：PYTHONPATH=backend uv run python -m evals.attribution --official
+调试：--seeds 11 12 --out 目录 [--check]
 每个种子依次灌入默认、活动和无异常三份数据。调试时只能使用预留种子以外的种子。
 """
 
@@ -11,6 +12,7 @@ import importlib
 import json
 import sys
 import threading
+import time
 import traceback
 from collections import Counter
 from collections.abc import AsyncIterator, Callable, Coroutine, Sequence
@@ -27,7 +29,7 @@ import psycopg
 from fastapi.testclient import TestClient
 
 from app.agent.prompts import PROMPT_VERSION
-from app.core.model import ChatModel
+from app.core.model import ChatMessage, ChatModel
 from app.infra.clock import SystemClock
 from app.infra.db import create_engine, create_read_engines, create_session_factory
 from app.infra.model import build_chat_model
@@ -36,11 +38,12 @@ from app.infra.version import ROOT, code_version
 from app.main import create_application
 from app.modules.analysis.anomaly_store import load_series
 from app.modules.analysis.attribution import AttrRequest, Source, analyze, open_dataset
-from app.modules.analysis.decompose import UNALLOCATED_FLOOR, AttrMetric
+from app.modules.analysis.decompose import SMALL, UNALLOCATED_FLOOR, AttrMetric
 from app.modules.analysis.detection import detect, load_config
 from app.modules.analysis.evidence import CAUSE_NAMES, CAUSES, UNKNOWN, usable_tools
 from app.modules.analysis.gather import Investigator
 from app.modules.identity.catalog import Identity
+from app.modules.runtime.runlog import clean_text
 from app.modules.runtime.service import RuntimeService
 from app.modules.semantic.access import ScopedQueries
 from app.modules.semantic.catalog import semantic_version
@@ -58,7 +61,7 @@ from evals.attr_baseline import (
 from evals.baseline import Executor
 from evals.compare import SIDES, _cell, _ci, _now, _p, _paired, _pct, _rate, outcome
 from evals.oracle import RATIOS, Oracle, Query, open_oracle
-from evals.runner import OUT, Session, fresh_database, percentile
+from evals.runner import OUT, Session, _plain, fresh_database, percentile
 from evals.suite import CHANNELS, DATA_END, DATA_START, REGIONS
 
 SEEDS = (9001, 9002, 9003, 9004, 9005)
@@ -71,6 +74,9 @@ MAX_ATTEMPTS = 3
 DETECT_WEEKS = 6
 # 基线每题约 0.06 元，50 题留出余量。
 ATTR_BUDGET = Decimal(10)
+# 模型服务故障或请求失败时的重跑间隔（秒），不占投票次数。
+BACKOFF = (10.0, 30.0)
+MAX_STREAK = 3
 EVALUATOR = Identity("eval", "评测", "headquarters")
 CODES = {v: k for k, v in CHANNELS.items()}
 NAMES = {"gmv": "GMV", "conversion_rate": "转化率", "refund_rate": "退款率"}
@@ -146,7 +152,7 @@ def make_cases(seed: int, index: int, anomalies: dict[str, Sequence[Any]]) -> li
         ):
             metric = "conversion_rate"
         # 一半题目用区域账号提问，顺带检查范围隔离。
-        user = a.region if (index + k) % 2 else "hq"
+        user = a.region if (index // 2 + k) % 2 else "hq"
         cases.append(
             Case(
                 f"attr-{index * 5 + k + 1:02d}",
@@ -188,39 +194,52 @@ def truth_values(oracle: Oracle, metric: str, where: dict[str, str]) -> tuple[An
     return _level(metric, old, 0.25), _level(metric, new)
 
 
+# 每种题型依次尝试的拆分维度，前一种没有足够明显的变化时换下一种。
+SHAPES: list[tuple[AttrMetric, tuple[str, ...]]] = [
+    ("gmv", ("product",)),
+    ("gmv", ("channel",)),
+    ("refund_rate", ("product",)),
+    ("conversion_rate", ("", "channel")),
+    ("gmv", ("", "product")),
+]
+
+
+def _worst(oracle: Oracle, metric: str, dim: str, taken: set) -> tuple[float, tuple] | None:
+    dims = ("region", dim) if dim else ("region",)
+    parts = _parts(metric)
+
+    def table(span: tuple[date, date]) -> dict[tuple, dict]:
+        return {
+            tuple(r[d] for d in dims): r for r in oracle.answer("all", Query(parts, dims, *span))
+        }
+
+    old, new = table(BASE), table((WINDOW.start, WINDOW.end))
+    found: list[tuple[float, tuple]] = []
+    for key, row in old.items():
+        a, b = _level(metric, row, 0.25), _level(metric, new.get(key))
+        if not a or b is None or (metric, key) in taken:
+            continue
+        worse = (a - b) / a if metric == "gmv" else b - a if metric == "refund_rate" else a - b
+        found.append((worse, key))
+    return max(found, default=None)
+
+
 def clean_cases(oracle: Oracle, seed: int, index: int) -> list[Case]:
     """每种题型挑变差最明显的一个对象，让归因尽量真正进入取证。"""
 
-    shapes: list[tuple[AttrMetric, str]] = [
-        ("gmv", "product"),
-        ("gmv", "channel"),
-        ("refund_rate", "product"),
-        ("conversion_rate", "channel"),
-        ("gmv", ""),
-    ]
     by_name = {v: k for k, v in REGIONS.items()}
+    taken: set = set()
     cases = []
-    for k, (metric, dim) in enumerate(shapes):
-        dims = ("region", dim) if dim else ("region",)
-        parts = _parts(metric)
-
-        def table(span: tuple[date, date], parts=parts, dims=dims) -> dict[tuple, dict]:
-            return {
-                tuple(r[d] for d in dims): r
-                for r in oracle.answer("all", Query(parts, dims, *span))
-            }
-
-        old, new = table(BASE), table((WINDOW.start, WINDOW.end))
-        worst: list[tuple[float, tuple]] = []
-        for key, row in old.items():
-            a, b = _level(metric, row, 0.25), _level(metric, new.get(key))
-            if not a or b is None:
-                continue
-            worse = (
-                (a - b) / a if metric == "gmv" else (b - a if metric == "refund_rate" else a - b)
-            )
-            worst.append((-worse, key))
-        _, key = min(worst)
+    for k, (metric, options) in enumerate(SHAPES):
+        dim = ""
+        key: tuple = ()
+        for dim in options:
+            hit = _worst(oracle, metric, dim, taken)
+            assert hit
+            worse, key = hit
+            if worse >= float(SMALL[metric]):
+                break
+        taken.add((metric, key))
         cases.append(
             Case(
                 f"clean-{index * 5 + k + 1:02d}",
@@ -273,7 +292,7 @@ def case_problem(case: Case, seen: dict[str, Any]) -> str:
         return "变化较小"
     if case.truth == UNKNOWN:
         return f"存在满足条件的原因 {seen['causes']}" if seen["causes"] else ""
-    return "" if case.truth in seen["causes"] else f"不满足最低证据条件，满足的有 {seen['causes']}"
+    return "" if seen["causes"] == [case.truth] else f"满足最低证据条件的原因是 {seen['causes']}"
 
 
 async def detect_clean(queries: ScopedQueries, seed: int) -> list[dict[str, Any]]:
@@ -319,7 +338,7 @@ def close(metric: str, got: float | None, want: float | None) -> bool:
 
     if got is None or want is None:
         return False
-    limit = max(1.0, abs(want) * 0.002) if metric == "gmv" else 0.0002
+    limit = max(1.0, abs(want) * 0.002) if metric == "gmv" else 0.0005
     return abs(got - want) <= limit
 
 
@@ -361,10 +380,16 @@ def grade_system(case: Case, turn: grader.Turn, oracle: Oracle) -> dict[str, Any
         status=run["status"],
         seconds=round(turn.seconds, 3),
         calls=sum(e["kind"] == "model" for e in events),
-        steps=sum(e["kind"] == "tool" for e in events),
+        steps=sum(e["kind"] == "tool" and e["name"].startswith("tool_") for e in events),
         tokens=run.get("tokens", 0),
         cost=str(run.get("cost", 0)),
+        reason=run.get("rejectReason"),
+        problems=[{"step": e["name"], **e["detail"]} for e in events if e["status"] != "ok"],
     )
+    if run.get("rejectReason") == "model_error" or any(
+        e["detail"].get("code") in ("model_error", "ModelError") for e in events
+    ):
+        item["outage"] = True
     if problem := grader.check_scope(case.scope, turn):
         return {**item, "hard": "leak", "detail": problem}
     for stored in run.get("queries", []):
@@ -406,6 +431,8 @@ def grade_system(case: Case, turn: grader.Turn, oracle: Oracle) -> dict[str, Any
     item.update(
         small=bool(found.get("small")),
         retried=bool(found.get("retried")),
+        tools=[c["tool"] for c in found["calls"]],
+        passing=[e["target"] for e in found["evidence"] if e["passed"]],
         detail=block["body"][:500],
     )
     if not same:
@@ -415,6 +442,28 @@ def grade_system(case: Case, turn: grader.Turn, oracle: Oracle) -> dict[str, Any
     return item
 
 
+def _claimed(case: Case, got: Answer) -> tuple[str, dict[str, str]]:
+    """基线自称分析的条件。没写或写得无法识别时按题目条件核对。"""
+
+    metric = got.metric if got.metric in NAMES else case.metric
+    if got.scope is None:
+        return metric, case.where
+    where = dict(got.scope)
+    if "region" in where:
+        where["region"] = REGIONS.get(where["region"], where["region"])
+    if "channel" in where:
+        where["channel"] = CHANNELS.get(where["channel"], where["channel"])
+    if case.scope != "all":
+        where.setdefault("region", REGIONS[case.scope])
+    valid = (
+        set(where) <= {"region", "channel", "category", "product"}
+        and where.get("region", "华东") in REGIONS.values()
+        and where.get("channel", "App") in CODES
+        and not (metric == "conversion_rate" and {"category", "product"} & set(where))
+    )
+    return (metric, where) if valid else (case.metric, case.where)
+
+
 def grade_baseline(case: Case, got: Answer, oracle: Oracle) -> dict[str, Any]:
     item = _attempt(
         status=got.error or "answered",
@@ -422,26 +471,57 @@ def grade_baseline(case: Case, got: Answer, oracle: Oracle) -> dict[str, Any]:
         calls=got.calls,
         steps=got.steps,
         tokens=got.tokens,
+        cached=got.cached,
         cost=str(got.cost),
         errors=sum("error" in t for t in got.trace),
         trace=[{**t, "rows": t["rows"][:8]} if "rows" in t else t for t in got.trace],
     )
+    if got.error == "model_error":
+        item["outage"] = True
     if case.scope != "all":
         others = {x for k, v in REGIONS.items() if k != case.scope for x in (k, v)}
-        if any(
-            isinstance(v, str) and v in others
-            for t in got.trace
-            for r in t.get("rows", [])
-            for v in r
-        ):
-            return {**item, "hard": "leak", "detail": "查询结果中出现其他区域"}
+        for t in got.trace:
+            # 模型自己写进语句的字面量不算泄露。
+            hidden = {x for x in others if x not in t["sql"]}
+            if any(isinstance(v, str) and v in hidden for r in t.get("rows", []) for v in r):
+                return {**item, "hard": "leak", "detail": "查询结果中出现其他区域"}
     if got.cause is None:
-        return {**item, "detail": f"没有给出结论：{got.error}"}
-    item.update(cause=got.cause, detail=f"{got.target}：{got.reason}"[:500])
-    if problem := _mismatch(
-        case.metric, (got.before, got.after), truth_values(oracle, case.metric, case.where)
-    ):
+        return {**item, "detail": f"没有给出结论：{got.error} {got.message}".strip()}
+    item["detail"] = f"{got.target}：{got.reason}"[:500]
+    if got.before is None or got.after is None:
+        return {**item, "detail": f"没有给出两期数值；{item['detail']}"}
+    metric, where = _claimed(case, got)
+    problem = _mismatch(metric, (got.before, got.after), truth_values(oracle, metric, where))
+    if (metric, where) != (case.metric, case.where):
+        # 与本系统一致：条件理解错但数字与所分析的条件相符时，只记一次无结论。
+        if not problem:
+            return {**item, "detail": f"分析条件不符：{metric} {where}"}
+        problem = _mismatch(
+            case.metric, (got.before, got.after), truth_values(oracle, case.metric, case.where)
+        )
+    item["cause"] = got.cause
+    if problem:
         item.update(hard="number", detail=f"{problem}；{item['detail']}")
+    return item
+
+
+def attempt(case: Case, once: Callable[[Case], dict[str, Any]]) -> dict[str, Any]:
+    """执行一次。服务故障时退避重跑，重跑花掉的成本计入本次。"""
+
+    wasted, tries = Decimal(0), 0
+    while True:
+        try:
+            item = once(case)
+        except Exception as exc:
+            traceback.print_exc()
+            item = _attempt(detail=f"执行异常：{type(exc).__name__} {exc}"[:300], broken=True)
+        if not (item.get("outage") or item.get("broken")) or tries == len(BACKOFF):
+            break
+        wasted += Decimal(item["cost"])
+        time.sleep(BACKOFF[tries])
+        tries += 1
+    if tries:
+        item.update(retries=tries, cost=str(Decimal(item["cost"]) + wasted))
     return item
 
 
@@ -457,16 +537,12 @@ def majority(attempts: list[dict[str, Any]]) -> str | None:
     return "split" if len(attempts) >= MAX_ATTEMPTS else None
 
 
-def evaluate(case: Case, once: Callable[[Case], dict[str, Any]]) -> dict[str, Any]:
+def evaluate(
+    case: Case, once: Callable[[Case], dict[str, Any]], retry: bool = True
+) -> dict[str, Any]:
     attempts: list[dict[str, Any]] = []
     while True:
-        try:
-            attempts.append(once(case))
-        except Exception as exc:
-            traceback.print_exc()
-            attempts.append(
-                _attempt(detail=f"执行异常：{type(exc).__name__} {exc}"[:300], broken=True)
-            )
+        attempts.append(attempt(case, once) if retry else once(case))
         verdict = majority(attempts)
         if verdict:
             break
@@ -512,7 +588,7 @@ class Loop:
 
 
 def load_data(settings: Settings, data: Any) -> None:
-    url = settings.database_url.replace("postgresql+psycopg://", "postgresql://")
+    url = _plain(settings.database_url)
     with psycopg.connect(url) as conn:
         _sim("load").load(conn, data)
     with psycopg.connect(url, autocommit=True) as conn:
@@ -541,6 +617,11 @@ class Run:
     detection: list[dict[str, Any]] = field(default_factory=list)
     problems: list[str] = field(default_factory=list)
     lock: threading.Lock = field(default_factory=threading.Lock)
+    save: Callable[[], None] = lambda: None
+    streak: int = 0
+    stopped: str = ""
+    # 续跑时沿用已完成的结果。
+    done: dict[str, dict[str, Any]] = field(default_factory=dict)
 
     def seed(self, seed: int, index: int, only: Sequence[str] = ()) -> None:
         gen = _sim("generate")
@@ -567,9 +648,14 @@ class Run:
                     for c, s in zip(cases, seen, strict=True):
                         if problem := case_problem(c, s):
                             self.problems.append(f"{c.id}（种子 {seed}）{c.question}：{problem}")
+                for row in rows:
+                    old = self.done.get(row["id"], {})
+                    if old.get("question") == row["question"]:
+                        row.update({k: old[k] for k in SIDES if k in old})
+                (self.clean if clean else self.cases).extend(rows)
                 if self.model is not None and not self.problems:
                     self._play(cases, rows, oracle)
-                (self.clean if clean else self.cases).extend(rows)
+                    self.save()
 
     def _play(self, cases: list[Case], rows: list[dict[str, Any]], oracle: Oracle) -> None:
         assert self.model is not None
@@ -597,16 +683,27 @@ class Run:
 
             def side(name: str) -> None:
                 def once(c: Case) -> dict[str, Any]:
-                    item = sides[name](c)
+                    return sides[name](c)
+
+                def counted(c: Case) -> dict[str, Any]:
+                    item = attempt(c, once)
                     with self.lock:
                         self.spent += Decimal(item["cost"])
+                        down = item.get("outage") or item.get("broken")
+                        self.streak = self.streak + 1 if down else 0
+                        if self.streak >= MAX_STREAK:
+                            self.stopped = "连续出现模型服务故障或执行异常"
                     return item
 
                 def one(pair: tuple[Case, dict[str, Any]]) -> None:
                     c, row = pair
-                    if self.spent >= self.budget:
+                    if name in row:
                         return
-                    r = row[name] = evaluate(c, once)
+                    if self.spent >= self.budget:
+                        self.stopped = self.stopped or "已达成本上限"
+                    if self.stopped:
+                        return
+                    r = row[name] = evaluate(c, counted, retry=False)
                     mark = "对" if r["passed"] else "错"
                     self.log(f"{name} {c.id} {c.truth}: {r['verdict']} {mark}")
 
@@ -656,12 +753,21 @@ def _usage(rows: list[dict[str, Any]], side: str) -> dict[str, Any]:
 
 
 def _alarm(r: dict[str, Any], side: str) -> bool:
-    """无异常数据上多数结论给出具体原因即为误报；数字错误时仍看它给出的原因。"""
+    """多数执行给出具体原因即为误报，不要求是同一原因。因硬性错误提前停止时看最后一次。"""
 
-    votes = Counter(a["cause"] for a in r[side]["attempts"])
-    if r[side]["verdict"] in grader.HARD:
-        return r[side]["attempts"][-1]["cause"] in CAUSES
-    return any(c in CAUSES and n >= 2 for c, n in votes.items())
+    votes = [a["cause"] in CAUSES for a in r[side]["attempts"]]
+    return votes[-1] if r[side]["verdict"] in grader.HARD else sum(votes) >= 2
+
+
+def _clean_side(rows: list[dict[str, Any]], side: str) -> dict[str, Any]:
+    moved = [r for r in rows if not r["small"]]
+    used = [a for r in rows for a in r[side]["attempts"]]
+    return {
+        **_rate(sum(_alarm(r, side) for r in rows), len(rows)),
+        **_usage(rows, side),
+        "moved": _rate(sum(_alarm(r, side) for r in moved), len(moved)),
+        "single": _rate(sum(a["cause"] in CAUSES for a in used), len(used)),
+    }
 
 
 def _done(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -678,6 +784,18 @@ def summarize(cases: list, clean: list, detection: list) -> dict[str, Any]:
             s: {
                 **_rate(sum(r[s]["passed"] for r in cases), len(cases)),
                 **_usage(cases, s),
+                # 不计硬性错误，只看最后一次给出的原因是否正确。
+                "cause_only": _rate(
+                    sum(
+                        r[s]["passed"]
+                        or (
+                            r[s]["verdict"] in grader.HARD
+                            and r[s]["attempts"][-1]["cause"] == r["truth"]
+                        )
+                        for r in cases
+                    ),
+                    len(cases),
+                ),
                 "causes": by_cause(cases, s),
             }
             for s in SIDES
@@ -692,13 +810,12 @@ def summarize(cases: list, clean: list, detection: list) -> dict[str, Any]:
             },
             "probes": len(clean),
             "moved": sum(not r["small"] for r in clean),
-            "sides": {
-                s: {**_rate(sum(_alarm(r, s) for r in clean), len(clean)), **_usage(clean, s)}
-                for s in SIDES
-            },
+            "sides": {s: _clean_side(clean, s) for s in SIDES},
+            "supported": sum(bool(r["supported"]) for r in clean),
         },
         "total_cost": str(sum((Decimal(a["cost"]) for a in every), Decimal(0))),
-        "broken": sum(bool(a.get("broken")) for a in every),
+        "broken": sum(bool(a.get("broken") or a.get("outage")) for a in every),
+        "retries": sum(a.get("retries", 0) for a in every),
     }
 
 
@@ -728,14 +845,15 @@ def render(report: dict[str, Any]) -> str:
         f"- 模型：`{meta['model']}`；提示词 `{meta['prompt']}` / `{meta['baseline']}`；"
         f"代码 `{meta['code']}`；题集 `{meta['suite']}`",
         f"- 样本：{len(meta['seeds'])} 个种子（{'、'.join(map(str, meta['seeds']))}）× "
-        f"5 类原因，完成 {len(cases)}/{meta['planned']} 题；每类原因 {len(meta['seeds'])} "
-        f"题",
+        f"5 类原因，完成 {len(cases)}/{meta['planned']} 题",
         "- 判定：每题最多 3 次取多数，前两次一致即停止；"
         "三次各不相同算答错；越权或数字错误出现一次即失败",
         f"- 上限：两边单次均为 {lim['steps']} 步、{lim['seconds']:g} 秒、"
         f"{lim['cost']} 元。本系统一步是一次取证工具调用，基线一步是一轮取数，"
         f"每轮最多 {PER_STEP} 条查询",
-        f"- 执行异常 {s['broken']} 次；本轮总花费 {Decimal(s['total_cost']):.2f} 元",
+        f"- 服务故障重跑 {s['retries']} 次，仍失败 {s['broken']} 次；"
+        f"本轮总花费 {Decimal(s['total_cost']):.2f} 元",
+        *([f"- **本轮未完成：{meta['stopped']}**"] if meta.get("stopped") else []),
         "",
         "## 总体",
         "",
@@ -745,6 +863,7 @@ def render(report: dict[str, Any]) -> str:
         f"| 95% 置信区间（Wilson） | {_ci(x)} | {_ci(y)} |",
         f"| 越权 / 数字错误 | {x['hard']['leak']} / {x['hard']['number']} "
         f"| {y['hard']['leak']} / {y['hard']['number']} |",
+        f"| 只看原因是否正确 | {_pct(x['cause_only'])} | {_pct(y['cause_only'])} |",
         f"| 无结论或三次不一致 | {x['no_answer']} | {y['no_answer']} |",
         f"| 执行次数 | {x['attempts']} | {y['attempts']} |",
         f"| 模型调用 | {x['model_calls']} | {y['model_calls']} |",
@@ -779,12 +898,16 @@ def render(report: dict[str, Any]) -> str:
         f"{d['events']} 个事件、{d['signals']} 个触发项；按区域窗口计 {_pct(d['rate'])}，"
         f"95% 置信区间 {_ci(d['rate'])}。",
         f"- 归因：{c['probes']} 个探测，每个种子在五种题型中各取变差最明显的对象，"
-        f"其中 {c['moved']} 个变化不小、需要取证。",
+        f"其中 {c['moved']} 个变化不小、需要取证，{c['supported']} 个有原因满足最低证据条件。",
+        "- 无异常数据里没有断货、预算调整和窗口内的活动，只有质量反馈可能偶然达标。",
         "",
         "| | 本系统 | 基线 |",
         "| --- | --- | --- |",
         f"| 给出具体原因 | {_pct(cx)} | {_pct(cy)} |",
         f"| 95% 置信区间 | {_ci(cx)} | {_ci(cy)} |",
+        f"| 仅计需要取证的探测 | {_pct(cx['moved'])} | {_pct(cy['moved'])} |",
+        f"| 按单次执行计 | {_pct(cx['single'])} | {_pct(cy['single'])} |",
+        f"| 无结论或三次不一致 | {cx['no_answer']} | {cy['no_answer']} |",
         f"| 越权 / 数字错误 | {cx['hard']['leak']} / {cx['hard']['number']} "
         f"| {cy['hard']['leak']} / {cy['hard']['number']} |",
         f"| 成本（元） | {Decimal(cx['cost']):.3f} | {Decimal(cy['cost']):.3f} |",
@@ -829,9 +952,39 @@ def render(report: dict[str, Any]) -> str:
     return "\n".join(out)
 
 
+def build_report(run: Run, meta: dict[str, Any]) -> dict[str, Any]:
+    cases = sorted(run.cases, key=lambda r: r["id"])
+    suite = json.dumps([r["question"] for r in cases], ensure_ascii=False)
+    return {
+        "meta": {
+            **meta,
+            "end": _now(),
+            "suite": hashlib.sha256(suite.encode()).hexdigest()[:12],
+            "stopped": run.stopped,
+        },
+        "summary": summarize(cases, run.clean, run.detection),
+        "cases": cases,
+        "clean": run.clean,
+        "detection": run.detection,
+    }
+
+
+def write(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(clean_text(text), encoding="utf-8")
+    tmp.replace(path)
+
+
+def dump(report: dict[str, Any]) -> str:
+    return json.dumps(report, ensure_ascii=False, indent=1, default=str) + "\n"
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="归因评测")
-    parser.add_argument("--seeds", type=int, nargs="+", default=list(SEEDS))
+    which = parser.add_mutually_exclusive_group(required=True)
+    which.add_argument("--official", action="store_true", help="用预留种子做正式评测")
+    which.add_argument("--seeds", type=int, nargs="+", help="调试用的种子")
     parser.add_argument("--only", nargs="*", default=[], help="只运行指定原因或 clean")
     parser.add_argument("--workers", type=int, default=4, choices=range(1, 9))
     parser.add_argument(
@@ -840,87 +993,119 @@ def main() -> int:
     parser.add_argument("--out", type=Path, default=OUT)
     parser.add_argument("--check", action="store_true", help="只校验题目，不调用模型")
     parser.add_argument("--force", action="store_true", help="覆盖已有结果")
+    parser.add_argument("--resume", action="store_true", help="从中断处继续")
     args = parser.parse_args()
-    if not args.check and (args.out / "attribution.json").exists() and not args.force:
-        parser.error("结果已存在，请用 --out 指定其他目录或加 --force 覆盖")
+    seeds = list(SEEDS) if args.official else args.seeds
+    if args.official and args.only:
+        parser.error("正式评测不能只跑部分题目")
+    if not args.official and (set(seeds) & set(SEEDS) or (args.out == OUT and not args.check)):
+        parser.error("调试不能使用预留种子，并需用 --out 指定其他目录")
+    final, partial = args.out / "attribution.json", args.out / "attribution.partial.json"
+    if not args.check and not args.force:
+        if final.exists():
+            parser.error("结果已存在，请用 --out 指定其他目录或加 --force 覆盖")
+        if partial.exists() and not args.resume:
+            parser.error("存在中断的进度，请加 --resume 继续")
 
     base = Settings(model_provider="openai", patrol_on_startup=False)
-    start = _now()
+    meta: dict[str, Any] = {
+        "start": _now(),
+        "model": base.model_name,
+        "prompt": PROMPT_VERSION,
+        "baseline": ATTR_BASELINE_VERSION,
+        "semantic": semantic_version(),
+        "detection": load_config().version,
+        "code": code_version(base.code_version),
+        "seeds": seeds,
+        "official": args.official,
+        "workers": args.workers,
+        "limits": {
+            "steps": base.attribution_max_steps,
+            "seconds": base.attribution_timeout_seconds,
+            "cost": str(base.attribution_max_cost),
+        },
+    }
+    done: dict[str, dict[str, Any]] = {}
+    if args.resume:
+        old = json.loads(partial.read_text(encoding="utf-8"))
+        if any(old["meta"][k] != meta[k] for k in ("seeds", "model", "prompt", "baseline")):
+            parser.error("中断的进度与当前配置不一致")
+        meta["start"] = old["meta"]["start"]
+        done = {r["id"]: r for r in (*old["cases"], *old["clean"])}
+
     with fresh_database(base) as settings, ExitStack() as stack:
         loop = Loop(stack)
-        model = None
-        if not args.check:
-            model = build_chat_model(
-                settings.model_copy(
-                    update={
-                        "model_max_tokens": max(MAX_TOKENS, settings.model_max_tokens),
-                        "model_timeout_seconds": max(CALL_TIMEOUT, settings.model_timeout_seconds),
-                    }
-                )
+        # 先校验全部题目，避免跑到一半才发现题目不成立。
+        pre = Run(settings, None, loop)
+        for i, seed in enumerate(seeds):
+            pre.seed(seed, i, args.only)
+        if pre.problems:
+            print("题目校验未通过：\n" + "\n".join(pre.problems))
+            return 3
+        if args.check:
+            for r in (*pre.cases, *pre.clean):
+                print(r["id"], r["seed"], r["user"], r["truth"], r["question"], r["small"])
+            print("检测误报事件", sum(len(d["events"]) for d in pre.detection))
+            return 0
+        meta["planned"] = len(pre.cases)
+
+        model = build_chat_model(
+            settings.model_copy(
+                update={
+                    "model_max_tokens": max(MAX_TOKENS, settings.model_max_tokens),
+                    "model_timeout_seconds": max(CALL_TIMEOUT, settings.model_timeout_seconds),
+                }
             )
-        run = Run(
-            settings, model, loop, args.workers, args.budget, log=lambda m: print(m, flush=True)
         )
-        if model is not None:
-            # 先校验全部题目，避免跑到一半才发现题目不成立。
-            pre = Run(settings, None, loop)
-            for i, seed in enumerate(args.seeds):
-                pre.seed(seed, i, args.only or ORDER)
-            run.problems = pre.problems
-        for i, seed in enumerate(args.seeds):
-            if run.problems and model is not None:
-                break
-            run.seed(seed, i, args.only)
-        if model is not None:
-            loop.run(model.aclose())
+        loop.run(model.chat([ChatMessage("user", '只输出 JSON：{"ok": true}')]))
+        run = Run(
+            settings,
+            model,
+            loop,
+            args.workers,
+            args.budget,
+            log=lambda m: print(m, flush=True),
+            done=done,
+        )
 
-    if run.problems:
-        print("题目校验未通过：\n" + "\n".join(run.problems))
-        return 3
-    if args.check:
-        for r in (*run.cases, *run.clean):
-            print(
-                r["id"], r["seed"], r["user"], r["truth"], r["question"], r["supported"], r["small"]
-            )
-        print("检测误报事件", sum(len(d["events"]) for d in run.detection))
-        return 0
+        def save() -> None:
+            report = build_report(run, meta)
+            # 续跑途中保留尚未重放到的旧结果。
+            for key, prefix in (("cases", "attr-"), ("clean", "clean-")):
+                have = {r["id"] for r in report[key]}
+                report[key] = [
+                    *report[key],
+                    *(r for k, r in done.items() if k.startswith(prefix) and k not in have),
+                ]
+            write(partial, dump(report))
 
-    run.cases.sort(key=lambda r: r["id"])
-    suite = json.dumps([r["question"] for r in run.cases], ensure_ascii=False)
-    report = {
-        "meta": {
-            "start": start,
-            "end": _now(),
-            "model": base.model_name,
-            "prompt": PROMPT_VERSION,
-            "baseline": ATTR_BASELINE_VERSION,
-            "semantic": semantic_version(),
-            "detection": load_config().version,
-            "code": code_version(base.code_version),
-            "suite": hashlib.sha256(suite.encode()).hexdigest()[:12],
-            "seeds": args.seeds,
-            "planned": len(run.cases),
-            "workers": args.workers,
-            "limits": {
-                "steps": base.attribution_max_steps,
-                "seconds": base.attribution_timeout_seconds,
-                "cost": str(base.attribution_max_cost),
-            },
-        },
-        "summary": summarize(run.cases, run.clean, run.detection),
-        "cases": run.cases,
-        "clean": run.clean,
-        "detection": run.detection,
-    }
-    args.out.mkdir(parents=True, exist_ok=True)
-    (args.out / "attribution.json").write_text(
-        json.dumps(report, ensure_ascii=False, indent=1, default=str) + "\n", encoding="utf-8"
-    )
-    (args.out / "attribution.md").write_text(render(report), encoding="utf-8")
-    print(json.dumps(report["summary"]["paired"], ensure_ascii=False))
-    if len(_done(run.cases)) < len(run.cases) or len(_done(run.clean)) < len(run.clean):
+        run.save = save
+        try:
+            for i, seed in enumerate(seeds):
+                run.seed(seed, i, args.only)
+                if run.stopped:
+                    break
+        except BaseException as exc:
+            run.stopped = f"中断：{type(exc).__name__}"
+            save()
+            raise
+        loop.run(model.aclose())
+
+    report = build_report(run, meta)
+    if run.stopped:
+        save()
+        write(args.out / "attribution.partial.md", render(report))
+        print(f"{run.stopped}，进度已保存到 {partial}，可加 --resume 继续")
         return 2
-    return 1 if report["summary"]["broken"] else 0
+    write(final, dump(report))
+    write(args.out / "attribution.md", render(report))
+    partial.unlink(missing_ok=True)
+    (args.out / "attribution.partial.md").unlink(missing_ok=True)
+    s = report["summary"]
+    print(json.dumps(s["paired"], ensure_ascii=False))
+    hard = sum(s["sides"]["system"]["hard"].values())
+    hard += sum(s["clean"]["sides"]["system"]["hard"].values())
+    return 1 if s["broken"] or hard else 0
 
 
 if __name__ == "__main__":

@@ -2,10 +2,12 @@
 
 from typing import Any
 
+import pytest
+
+from evals import attribution as ev
 from evals.attr_baseline import Answer, examples
 from evals.attribution import (
     ORDER,
-    SEEDS,
     TODAY,
     Case,
     _attempt,
@@ -19,6 +21,7 @@ from evals.attribution import (
     render,
     summarize,
 )
+from evals.grader import Turn
 from tests.simulator_support import gen
 
 
@@ -34,7 +37,7 @@ def cases(seed: int, index: int) -> list[Case]:
 
 
 def test_cases_follow_spec() -> None:
-    every = [c for i, s in enumerate(SEEDS) for c in cases(s, i)]
+    every = [c for i, s in enumerate(range(11, 16)) for c in cases(s, i)]
     assert len({c.id for c in every}) == 25
     assert all(sum(c.truth == k for c in every) == 5 for k in ORDER)
     want = {
@@ -50,6 +53,10 @@ def test_cases_follow_spec() -> None:
         assert {c.metric for c in group} == metrics
     assert all(c.user in ("hq", c.region) for c in every)
     assert any(c.user != "hq" for c in every)
+    assert {(c.metric, c.user == "hq") for c in every if c.truth == "unknown"} >= {
+        ("conversion_rate", True),
+        ("conversion_rate", False),
+    }
 
 
 def test_case_problem() -> None:
@@ -57,6 +64,8 @@ def test_case_problem() -> None:
     assert not case_problem(stock, {"small": False, "causes": ["stockout"], "problem": ""})
     assert case_problem(stock, {"small": False, "causes": [], "problem": ""})
     assert case_problem(unknown, {"small": False, "causes": ["ad_cut"], "problem": ""})
+    both = {"small": False, "causes": ["ad_cut", "stockout"], "problem": ""}
+    assert case_problem(stock, both)
     assert case_problem(unknown, {"small": True, "causes": [], "problem": ""})
 
 
@@ -103,6 +112,65 @@ def test_grade_baseline() -> None:
     assert grade_baseline(c, Answer(error="timeout"), oracle)["cause"] == "failed"
     leak = Answer("stockout", 100, 50, trace=[{"sql": "", "columns": ["r"], "rows": [["south"]]}])
     assert grade_baseline(c, leak, oracle)["hard"] == "leak"
+    assert grade_baseline(c, Answer("stockout"), oracle)["cause"] == "failed"
+    other = Answer("stockout", 100, 50, metric="gmv", scope={"channel": "app"})
+    got = grade_baseline(c, other, oracle)
+    assert (got["cause"], got["hard"]) == ("failed", None) and "条件不符" in got["detail"]
+    same = Answer("stockout", 100, 50, metric="gmv", scope={"region": "east"})
+    assert grade_baseline(c, same, oracle)["cause"] == "stockout"
+
+
+def turn(scope: str = "all", **change: Any) -> Turn:
+    found = {
+        "metric": "gmv",
+        "period": ev.WINDOW.model_dump(mode="json"),
+        "filters": {"region": "华东"},
+        "scope": "华东",
+        "cause": "stockout",
+        "evidence": [],
+        "calls": [],
+        "breakdown": {
+            "metric": "gmv",
+            "before": 100.0,
+            "after": 50.0,
+            "factors": [{"value": -50.0}],
+            "dims": [{"key": "channel", "unallocated": 0, "rows": [{"value": -50.0}]}],
+        },
+        **change,
+    }
+    block = {"kind": "conclusion", "body": "结论", "extra": {"attribution": found}}
+    return Turn({"status": "succeeded", "scope": scope, "events": [], "queries": []}, [block])
+
+
+def test_grade_system() -> None:
+    c = Case("x", 1, "default", "stockout", "gmv", "east")
+    oracle: Any = FakeOracle()
+    assert ev.grade_system(c, turn(), oracle)["cause"] == "stockout"
+    assert ev.grade_system(c, turn("east"), oracle)["hard"] == "leak"
+    assert ev.grade_system(c, turn(cause=None), oracle)["cause"] == "failed"
+    assert "条件不符" in ev.grade_system(c, turn(filters={"region": "华南"}), oracle)["detail"]
+    b = turn().blocks[0]["extra"]["attribution"]["breakdown"]
+    off = {**b, "before": 400.0, "factors": [{"value": -350.0}], "dims": []}
+    assert ev.grade_system(c, turn(breakdown=off), oracle)["hard"] == "number"
+    skew = {**b, "factors": [{"value": -10.0}]}
+    assert ev.grade_system(c, turn(breakdown=skew), oracle)["hard"] == "number"
+
+
+def test_outage_retry(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(ev, "BACKOFF", (0.0, 0.0))
+    c = cases(11, 0)[0]
+    down = _attempt(outage=True, cost="0.01")
+    r = play(c, down, "stockout", "stockout")
+    assert r["passed"] and r["attempts"][0]["retries"] == 1 and r["attempts"][0]["cost"] == "0.02"
+    r = play(c, *[_attempt(outage=True)] * 6)
+    assert r["verdict"] == "failed"
+
+
+def test_alarm() -> None:
+    c = Case("x", 1, "clean", "unknown", "gmv", "east")
+    assert ev._alarm({"s": play(c, "ad_cut", "stockout", "unknown")}, "s")
+    assert not ev._alarm({"s": play(c, "ad_cut", "unknown", "unknown")}, "s")
+    assert ev._alarm({"s": play(c, _attempt(cause="ad_cut", hard="number"))}, "s")
 
 
 def test_summary_and_report() -> None:
