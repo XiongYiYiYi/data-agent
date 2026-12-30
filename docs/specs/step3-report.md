@@ -16,7 +16,7 @@
 
 - `modules/report/evaluation.py` 在启动时读取 `backend/evals/results` 及其下一级目录中的 `attribution.json`、`compare.json`、`regression.json`。每个文件是一轮真实运行，按时间排序。后续完整轮次用 `--out backend/evals/results/新目录` 保存即可进入趋势；归因需同时加 `--official`。调试运行、中途停止的运行和同一题集的子集不展示。
 - 三类评测分标签展示，趋势只连接同类评测。只有一轮时画一个点并说明。
-- `GET /api/evals` 返回汇总，所有登录账号可读。`GET /api/evals/{run_id}/cases` 返回逐题明细，仅管理员可读。
+- `GET /api/evaluations` 返回汇总，所有登录账号可读。`GET /api/evaluations/{run_id}/cases` 返回逐题明细，仅管理员可读。
 - 页面放在 `frontend/src/features/evals`，挂载方式与指标字典相同。
 - 端到端测试使用真实的管理员登录，`E2E_NO_DATA=1` 让独立环境跳过灌数。
 
@@ -32,5 +32,7 @@
 | 没有结果或读取失败 | 空状态或重试入口 |
 
 ## 测试
+
+`test_baseline_stays_out_of_product` 原先禁止产品代码出现 `evals` 字样，现在只放行结果目录这一处路径，导入评测代码仍被禁止。
 
 `backend/tests/unit/test_eval_reports.py`、`backend/tests/integration/test_eval_api.py`、`frontend/e2e/evals.spec.ts`。

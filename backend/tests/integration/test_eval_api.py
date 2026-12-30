@@ -24,16 +24,16 @@ def test_eval_access(url: str) -> None:
     with app(url, None, admin_password=SecretStr(PASSWORD)) as client:
         for user in ("hq", "east"):
             login(client, user)
-            body = client.get("/api/evals").json()
+            body = client.get("/api/evaluations").json()
             assert body["runs"] and not body["canViewCases"]
             run = body["runs"][0]["id"]
-            assert client.get(f"/api/evals/{run}/cases").status_code == 403
-            assert client.get("/api/evals/missing/cases").status_code == 403
+            assert client.get(f"/api/evaluations/{run}/cases").status_code == 403
+            assert client.get("/api/evaluations/missing/cases").status_code == 403
         admin(client)
-        assert client.get("/api/evals").json()["canViewCases"]
-        cases = client.get(f"/api/evals/{run}/cases").json()["cases"]
+        assert client.get("/api/evaluations").json()["canViewCases"]
+        cases = client.get(f"/api/evaluations/{run}/cases").json()["cases"]
         assert cases and cases[0]["question"]
-        assert client.get("/api/evals/missing/cases").status_code == 404
+        assert client.get("/api/evaluations/missing/cases").status_code == 404
         client.cookies.clear()
-        assert client.get("/api/evals").status_code == 401
-        assert client.get(f"/api/evals/{run}/cases").status_code == 401
+        assert client.get("/api/evaluations").status_code == 401
+        assert client.get(f"/api/evaluations/{run}/cases").status_code == 401

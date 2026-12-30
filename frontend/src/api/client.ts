@@ -78,14 +78,14 @@ export async function fetchDictionary(): Promise<Dictionary | null> {
 
 /** 读取评测汇总。登录失效时返回 null。 */
 export async function fetchEvals(): Promise<EvalOverview | null> {
-  const response = await fetch("/api/evals");
+  const response = await fetch("/api/evaluations");
   if (response.status === 401) return null;
   return parseJson<EvalOverview>(response);
 }
 
 /** 读取逐题明细，仅管理员可用。登录失效时返回 null。 */
 export async function fetchEvalCases(runId: string): Promise<EvalCases | null> {
-  const response = await fetch(`/api/evals/${encodeURIComponent(runId)}/cases`);
+  const response = await fetch(`/api/evaluations/${encodeURIComponent(runId)}/cases`);
   if (response.status === 401) return null;
   return parseJson<EvalCases>(response);
 }

@@ -162,7 +162,13 @@ def test_sql_guard_and_prompt() -> None:
 
 def test_baseline_stays_out_of_product() -> None:
     app = Path(__file__).parents[2] / "app"
-    assert not [p for p in app.rglob("*.py") if "evals" in p.read_text(encoding="utf-8")]
+    # 评测报告页只读取结果目录，其余引用仍然禁止。
+    allowed = '"backend/evals/results"'
+    assert not [
+        p
+        for p in app.rglob("*.py")
+        if "evals" in p.read_text(encoding="utf-8").replace(allowed, "")
+    ]
 
 
 def item(verdict: str, **kw: Any) -> dict[str, Any]:

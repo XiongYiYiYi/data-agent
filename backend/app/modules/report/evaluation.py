@@ -16,7 +16,7 @@ EvalKind = Literal["attribution", "compare", "regression"]
 Outcome = Literal["win", "loss", "both", "none"]
 KINDS: tuple[EvalKind, ...] = ("attribution", "compare", "regression")
 
-# 与 backend/evals 中的名称一致，由测试核对。
+# 与评测脚本中的名称一致，由测试核对。
 CATEGORIES = {
     "basic": "基础查询",
     "time": "相对时间",

@@ -2454,10 +2454,10 @@
         "summary": "Logout"
       }
     },
-    "/api/evals": {
+    "/api/evaluations": {
       "get": {
         "description": "历次评测的汇总，所有登录账号可读。",
-        "operationId": "list_evals_api_evals_get",
+        "operationId": "list_evaluations_api_evaluations_get",
         "responses": {
           "200": {
             "content": {
@@ -2470,13 +2470,13 @@
             "description": "Successful Response"
           }
         },
-        "summary": "List Evals"
+        "summary": "List Evaluations"
       }
     },
-    "/api/evals/{run_id}/cases": {
+    "/api/evaluations/{run_id}/cases": {
       "get": {
         "description": "一轮评测的逐题明细，仅管理员可读。",
-        "operationId": "eval_cases_api_evals__run_id__cases_get",
+        "operationId": "eval_cases_api_evaluations__run_id__cases_get",
         "parameters": [
           {
             "in": "path",

@@ -13,7 +13,7 @@ const cases = (page: Page) => main(page).getByRole("list", { name: "逐题明细
 const of = (runs: EvalRun[], kind: EvalRun["kind"]) => runs.filter((r) => r.kind === kind);
 
 async function overview(page: Page): Promise<EvalOverview> {
-  return (await env.get(page, "/api/evals")).json();
+  return (await env.get(page, "/api/evaluations")).json();
 }
 
 async function noOverflow(page: Page) {
@@ -48,7 +48,7 @@ test.describe("评测报告页", () => {
     expect(canViewCases).toBe(false);
     expect(skipped).toBe(0);
     const attr = of(runs, "attribution").at(-1)!;
-    expect((await env.get(page, `/api/evals/${attr.id}/cases`)).status()).toBe(403);
+    expect((await env.get(page, `/api/evaluations/${attr.id}/cases`)).status()).toBe(403);
 
     await env.goto(page, "/ask");
     await page.getByRole("navigation", { name: "主导航" }).getByRole("link", { name: "评测" }).click();
@@ -88,7 +88,7 @@ test.describe("评测报告页", () => {
     await env.login(page, "admin");
     const { runs } = await overview(page);
     const attr = of(runs, "attribution").at(-1)!;
-    const detail: EvalCases = await (await env.get(page, `/api/evals/${attr.id}/cases`)).json();
+    const detail: EvalCases = await (await env.get(page, `/api/evaluations/${attr.id}/cases`)).json();
     await env.goto(page, "/evals");
     await expect(cases(page)).toHaveCount(detail.cases.filter((c) => !c.clean).length);
     await noOverflow(page);
@@ -103,7 +103,7 @@ test.describe("评测报告页", () => {
 
     await tab(page, "问数对比").click();
     const asked = of(runs, "compare").at(-1)!;
-    const more: EvalCases = await (await env.get(page, `/api/evals/${asked.id}/cases`)).json();
+    const more: EvalCases = await (await env.get(page, `/api/evaluations/${asked.id}/cases`)).json();
     await expect(cases(page)).toHaveCount(more.cases.length);
     await main(page).getByLabel("按结果筛选").selectOption("都对");
     await expect(cases(page)).toHaveCount(asked.paired!.both);
@@ -121,12 +121,12 @@ test.describe("评测报告页", () => {
 
   test("读取失败和空结果", async ({ page }) => {
     await env.login(page);
-    await page.route("**/api/evals", (route) => route.fulfill({ status: 500, json: {} }));
+    await page.route("**/api/evaluations", (route) => route.fulfill({ status: 500, json: {} }));
     await env.goto(page, "/evals");
     const alert = page.getByRole("alert");
     await expect(alert).toContainText("评测结果读取失败");
-    await page.unroute("**/api/evals");
-    await page.route("**/api/evals", (route) => route.fulfill({ json: { runs: [], canViewCases: false, skipped: 0 } }));
+    await page.unroute("**/api/evaluations");
+    await page.route("**/api/evaluations", (route) => route.fulfill({ json: { runs: [], canViewCases: false, skipped: 0 } }));
     await alert.getByRole("button", { name: "重试" }).click();
     await expect(main(page)).toContainText("还没有评测结果");
   });

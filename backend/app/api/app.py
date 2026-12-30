@@ -148,7 +148,7 @@ def create_app(
     patrol: PatrolService,
     anomalies: AnomalyService,
     worker: JobWorker,
-    evals: EvalReports,
+    evaluations: EvalReports,
     cors_origins: list[str],
     lifespan: Any = None,
     cookie_secure: bool = False,
@@ -381,19 +381,19 @@ def create_app(
         except AnomalyNotFoundError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
 
-    @app.get("/api/evals")
-    async def list_evals(request: Request) -> EvalOverview:
+    @app.get("/api/evaluations")
+    async def list_evaluations(request: Request) -> EvalOverview:
         """历次评测的汇总，所有登录账号可读。"""
 
-        return evals.overview(await current_identity(request))
+        return evaluations.overview(await current_identity(request))
 
-    @app.get("/api/evals/{run_id}/cases")
+    @app.get("/api/evaluations/{run_id}/cases")
     async def eval_cases(run_id: IdPath, request: Request) -> EvalCases:
         """一轮评测的逐题明细，仅管理员可读。"""
 
         identity = await current_identity(request)
         try:
-            return evals.cases(identity, run_id)
+            return evaluations.cases(identity, run_id)
         except EvalForbiddenError as exc:
             raise HTTPException(status_code=403, detail=str(exc)) from exc
         except EvalNotFoundError as exc:

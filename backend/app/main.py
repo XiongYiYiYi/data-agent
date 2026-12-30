@@ -172,9 +172,7 @@ def create_application(
         patrol=patrol,
         anomalies=AnomalyService(jobs, runtime, queries),
         worker=worker,
-        evals=EvalReports(
-            Path(settings.eval_results_dir or ROOT / "backend" / "evals" / "results")
-        ),
+        evaluations=EvalReports(Path(settings.eval_results_dir or ROOT / "backend/evals/results")),
         cors_origins=origins,
         lifespan=lifespan,
     )

@@ -1488,23 +1488,23 @@ export type LogoutApiAuthLogoutPostResponses = {
 
 export type LogoutApiAuthLogoutPostResponse = LogoutApiAuthLogoutPostResponses[keyof LogoutApiAuthLogoutPostResponses];
 
-export type ListEvalsApiEvalsGetData = {
+export type ListEvaluationsApiEvaluationsGetData = {
     body?: never;
     path?: never;
     query?: never;
-    url: '/api/evals';
+    url: '/api/evaluations';
 };
 
-export type ListEvalsApiEvalsGetResponses = {
+export type ListEvaluationsApiEvaluationsGetResponses = {
     /**
      * Successful Response
      */
     200: EvalOverview;
 };
 
-export type ListEvalsApiEvalsGetResponse = ListEvalsApiEvalsGetResponses[keyof ListEvalsApiEvalsGetResponses];
+export type ListEvaluationsApiEvaluationsGetResponse = ListEvaluationsApiEvaluationsGetResponses[keyof ListEvaluationsApiEvaluationsGetResponses];
 
-export type EvalCasesApiEvalsRunIdCasesGetData = {
+export type EvalCasesApiEvaluationsRunIdCasesGetData = {
     body?: never;
     path: {
         /**
@@ -1513,26 +1513,26 @@ export type EvalCasesApiEvalsRunIdCasesGetData = {
         run_id: string;
     };
     query?: never;
-    url: '/api/evals/{run_id}/cases';
+    url: '/api/evaluations/{run_id}/cases';
 };
 
-export type EvalCasesApiEvalsRunIdCasesGetErrors = {
+export type EvalCasesApiEvaluationsRunIdCasesGetErrors = {
     /**
      * Validation Error
      */
     422: HttpValidationError;
 };
 
-export type EvalCasesApiEvalsRunIdCasesGetError = EvalCasesApiEvalsRunIdCasesGetErrors[keyof EvalCasesApiEvalsRunIdCasesGetErrors];
+export type EvalCasesApiEvaluationsRunIdCasesGetError = EvalCasesApiEvaluationsRunIdCasesGetErrors[keyof EvalCasesApiEvaluationsRunIdCasesGetErrors];
 
-export type EvalCasesApiEvalsRunIdCasesGetResponses = {
+export type EvalCasesApiEvaluationsRunIdCasesGetResponses = {
     /**
      * Successful Response
      */
     200: EvalCases;
 };
 
-export type EvalCasesApiEvalsRunIdCasesGetResponse = EvalCasesApiEvalsRunIdCasesGetResponses[keyof EvalCasesApiEvalsRunIdCasesGetResponses];
+export type EvalCasesApiEvaluationsRunIdCasesGetResponse = EvalCasesApiEvaluationsRunIdCasesGetResponses[keyof EvalCasesApiEvaluationsRunIdCasesGetResponses];
 
 export type HealthApiHealthGetData = {
     body?: never;
