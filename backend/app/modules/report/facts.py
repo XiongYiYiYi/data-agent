@@ -225,6 +225,8 @@ def _sentence(
     if kind in TRENDS:
         assert start is not None
         begin = f"{_subject(catalog, result, start)} 的 {_show(catalog, result, start, metric)}"
+        if kind == "mixed":
+            return f"{where}{name}{WORDS[kind]}（期初 {begin}，期末 {subject} 的 {value}）"
         return f"{where}{name}{WORDS[kind]}，从 {begin} 到 {subject} 的 {value}"
     _, _, ties = _extreme(kind, _ranked(result, _column(kind, metric), rows))
     if ties > 1:
@@ -409,7 +411,10 @@ def check_fact(
         holds["mixed"] = not any(holds.values())
         _expect(holds[fact.kind], wrong)
         begin = f"{re.escape(_subject(catalog, result, a))} 的 {re.escape(opening)}"
-        _expect(matches(f"{where}{name}{word}，从 {begin} 到 {who} 的 {value}"), mismatch)
+        span = f"，从 {begin} 到 {who} 的 {value}"
+        if fact.kind == "mixed":
+            span = f"（期初 {begin}，期末 {who} 的 {value}）"
+        _expect(matches(where + name + word + span), mismatch)
         return
 
     top = _top(result, fact.metric)
