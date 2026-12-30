@@ -45,6 +45,7 @@ test("未登录访问指标字典跳到登录页", async ({ page }) => {
 test("从导航进入指标字典并搜索", async ({ page }, testInfo) => {
   await signIn(page, "hq");
   await page.goto("/ask");
+  await expect(nav(page).getByRole("link", { name: "指标字典" })).toHaveAttribute("href", "/metrics");
   await nav(page).getByRole("link", { name: "指标字典" }).click();
   await expect(page).toHaveURL(/\/metrics$/);
   await expect(nav(page).getByRole("link", { name: "指标字典" })).toHaveAttribute("aria-current", "page");
