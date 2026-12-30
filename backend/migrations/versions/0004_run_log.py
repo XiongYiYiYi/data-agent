@@ -22,6 +22,7 @@ def upgrade() -> None:
     op.create_table(
         "runs",
         sa.Column("run_id", sa.String(length=32), nullable=False),
+        sa.Column("client_run_id", sa.String(length=128), nullable=True),
         sa.Column("thread_id", sa.String(length=128), nullable=False),
         sa.Column("turn_id", sa.String(length=128), nullable=False),
         sa.Column("user_id", sa.String(length=64), nullable=False),

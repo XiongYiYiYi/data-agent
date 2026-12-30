@@ -1,5 +1,6 @@
 """执行日志的记录和读取权限。"""
 
+import asyncio
 from collections.abc import AsyncIterator, Iterator
 from datetime import timedelta
 from decimal import Decimal
@@ -8,6 +9,7 @@ from uuid import uuid4
 import psycopg
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy.exc import DBAPIError
 
 from app.agent.recorded_query import recorded_query
 from app.infra.clock import FakeClock, SystemClock
@@ -16,6 +18,7 @@ from app.infra.model import FakeModelClient
 from app.infra.settings import Settings
 from app.main import create_application
 from app.modules.identity.catalog import Identity
+from app.modules.runtime import runlog
 from app.modules.runtime.runlog import Reader, RunLog, RunRecorder, Versions
 from app.modules.runtime.service import RuntimeService, ThreadAccessError
 from app.modules.semantic.access import ScopedQueries
@@ -175,21 +178,62 @@ async def test_read_permissions_and_paging(env: Env) -> None:
     assert (await env.log.get_query(admin, query_id)).scope == "all"
 
 
+async def test_cancelled_step_is_error(env: Env) -> None:
+    _, rec = await env.start(EAST)
+    with pytest.raises(TimeoutError):
+        async with asyncio.timeout(0.05), rec.step("model", "slow"):
+            await asyncio.sleep(5)
+    run = await env.log.get_run(Reader("east", "east"), rec.run_id)
+    assert run.events[0].status == "error"
+
+
+async def test_log_failures(env: Env, db_url: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(runlog, "WRITE_TIMEOUT", 0.3)
+    thread, rec = await env.start(EAST)
+    with psycopg.connect(plain(db_url)) as blocker:
+        blocker.execute("LOCK TABLE app.runs, app.run_events IN EXCLUSIVE MODE")
+        async with asyncio.timeout(10):
+            assert await env.log.start(thread, "u1", "east", "east") is None
+            await rec.event("step", "blocked", "ok", 1)
+            await rec.finish("succeeded")
+        blocker.rollback()
+        blocker.execute("REVOKE INSERT ON app.query_results FROM app_rw")
+    try:
+        with pytest.raises(DBAPIError):
+            await recorded_query(env.queries, rec, EAST, {"metrics": ["gmv"], "time_range": WEEK})
+    finally:
+        with psycopg.connect(plain(db_url)) as conn:
+            conn.execute("GRANT INSERT ON app.query_results TO app_rw")
+    run = await env.log.get_run(Reader("east", "east"), rec.run_id)
+    assert run.status == "running" and [e.status for e in run.events] == ["error"]
+
+
+def test_api_works_without_log(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(runlog, "WRITE_TIMEOUT", 0)
+    login(client, "hq")
+    thread = new_thread()
+    interrupt_id_of(post_agui(client, ask(thread)))
+    assert runs_of(client, thread) == []
+
+
 def runs_of(client: TestClient, thread: str) -> list[dict]:
-    items = client.get("/api/runs", params={"page_size": 100}).json()["items"]
-    return [r for r in items if r["threadId"] == thread]
+    items = client.get("/api/runs", params={"thread_id": thread}).json()["items"]
+    return items
 
 
 def test_api_records_runs(client: TestClient) -> None:
     assert client.get("/api/runs").status_code == 401
     login(client, "east")
     thread = new_thread()
-    pending = interrupt_id_of(post_agui(client, ask(thread, "记录这次提问")))
+    first = ask(thread, "记录这次提问")
+    pending = interrupt_id_of(post_agui(client, first))
     post_agui(client, resume(thread, pending))
 
     done, paused = runs_of(client, thread)
     assert (paused["status"], done["status"]) == ("interrupted", "succeeded")
     assert paused["turnId"] == done["turnId"] == "u1"
+    found = client.get("/api/runs", params={"client_run_id": first["runId"]}).json()["items"]
+    assert [r["runId"] for r in found] == [paused["runId"]]
     assert done["question"] == "记录这次提问" and done["scope"] == "east"
     assert done["model"] == "fake" and done["codeVersion"]
     detail = client.get(f"/api/runs/{paused['runId']}").json()

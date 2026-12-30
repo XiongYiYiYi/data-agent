@@ -43,7 +43,7 @@ from app.modules.identity.service import (
 )
 from app.modules.runtime.runlog import (
     MAX_PAGE_SIZE,
-    FinalStatus,
+    EndStatus,
     Reader,
     RunDetail,
     RunLog,
@@ -122,7 +122,7 @@ async def _read_run_input(request: Request) -> RunAgentInput:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
-def _final_status(terminal: Any, payload: RunAgentInput) -> FinalStatus:
+def _final_status(terminal: Any, payload: RunAgentInput) -> EndStatus:
     if not isinstance(terminal, RunFinishedEvent):
         return "failed"
     if isinstance(terminal.outcome, RunFinishedInterruptOutcome):
@@ -246,8 +246,16 @@ def create_app(
         page: Annotated[int, Query(ge=1, le=10000)] = 1,
         page_size: Annotated[int, Query(ge=1, le=MAX_PAGE_SIZE)] = 20,
         status: RunStatus | None = None,
+        thread_id: Annotated[
+            str | None, Query(max_length=MAX_ID_LENGTH, pattern=ID_PATTERN)
+        ] = None,
+        client_run_id: Annotated[
+            str | None, Query(max_length=MAX_ID_LENGTH, pattern=ID_PATTERN)
+        ] = None,
     ) -> RunPage:
-        return await run_log.list_runs(await reader(request), page, page_size, status)
+        return await run_log.list_runs(
+            await reader(request), page, page_size, status, thread_id, client_run_id
+        )
 
     @app.get("/api/runs/{run_id}")
     async def get_run(
@@ -382,7 +390,9 @@ def create_app(
                 )
             await stack.enter_async_context(runtime.run_lock(payload.thread_id))
             turn_id = await prepare_turn(payload)
-            recorder = await run_log.start(payload.thread_id, turn_id, identity.id, identity.scope)
+            recorder = await run_log.start(
+                payload.thread_id, turn_id, identity.id, identity.scope, payload.run_id
+            )
         except ThreadAccessError as exc:
             await stack.aclose()
             raise HTTPException(status_code=403, detail=str(exc)) from exc

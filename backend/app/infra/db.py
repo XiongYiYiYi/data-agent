@@ -62,7 +62,9 @@ def apply_role_passwords(conn: Connection, settings: Settings) -> None:
 def create_engine(settings: Settings) -> AsyncEngine:
     """创建应用数据使用的异步引擎。"""
 
-    return create_async_engine(role_url(settings, APP_ROLE), pool_pre_ping=True)
+    return create_async_engine(
+        role_url(settings, APP_ROLE), pool_pre_ping=True, hide_parameters=True
+    )
 
 
 def create_read_engines(settings: Settings) -> dict[str, AsyncEngine]:

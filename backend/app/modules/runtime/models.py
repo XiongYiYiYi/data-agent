@@ -157,6 +157,8 @@ class RunRecord(Base):
     )
 
     run_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    # 客户端传来的 runId 可能重复，只用于关联。
+    client_run_id: Mapped[str | None] = mapped_column(String(128))
     thread_id: Mapped[str] = mapped_column(String(128))
     turn_id: Mapped[str] = mapped_column(String(128))
     user_id: Mapped[str] = mapped_column(String(64))

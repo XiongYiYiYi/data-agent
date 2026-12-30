@@ -117,6 +117,10 @@ export type PendingInterrupt = {
  */
 export type RunDetail = {
     /**
+     * Clientrunid
+     */
+    clientRunId: string | null;
+    /**
      * Codeversion
      */
     codeVersion: string;
@@ -248,6 +252,10 @@ export type RunPage = {
  * RunSummary
  */
 export type RunSummary = {
+    /**
+     * Clientrunid
+     */
+    clientRunId: string | null;
     /**
      * Codeversion
      */
@@ -659,6 +667,14 @@ export type ListRunsApiRunsGetData = {
          * Status
          */
         status?: 'running' | 'succeeded' | 'interrupted' | 'rejected' | 'forbidden' | 'invalid' | 'failed' | 'cancelled' | null;
+        /**
+         * Thread Id
+         */
+        thread_id?: string | null;
+        /**
+         * Client Run Id
+         */
+        client_run_id?: string | null;
     };
     url: '/api/runs';
 };

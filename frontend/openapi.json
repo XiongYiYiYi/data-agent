@@ -156,6 +156,17 @@
       },
       "RunDetail": {
         "properties": {
+          "clientRunId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clientrunid"
+          },
           "codeVersion": {
             "title": "Codeversion",
             "type": "string"
@@ -269,6 +280,7 @@
         },
         "required": [
           "runId",
+          "clientRunId",
           "threadId",
           "turnId",
           "userId",
@@ -374,6 +386,17 @@
       },
       "RunSummary": {
         "properties": {
+          "clientRunId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clientrunid"
+          },
           "codeVersion": {
             "title": "Codeversion",
             "type": "string"
@@ -473,6 +496,7 @@
         },
         "required": [
           "runId",
+          "clientRunId",
           "threadId",
           "turnId",
           "userId",
@@ -988,6 +1012,42 @@
                 }
               ],
               "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "thread_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "pattern": "^[A-Za-z0-9_.:-]+$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Thread Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "client_run_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "pattern": "^[A-Za-z0-9_.:-]+$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Client Run Id"
             }
           }
         ],

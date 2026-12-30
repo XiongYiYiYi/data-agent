@@ -45,12 +45,12 @@
 
 `modules/runtime/runlog.py` 负责写入和读取。
 
-- `app.runs` 每次执行一行，编号由服务端生成。状态有 `running`、`succeeded`、`interrupted`、`rejected`、`forbidden`、`invalid`、`failed`、`cancelled`，拒答和无权限必须写原因。时间取真实时间，代码版本取 `CODE_VERSION` 或本地提交号。
+- `app.runs` 每次执行一行，编号由服务端生成，客户端的 `runId` 另存在 `client_run_id` 供关联。状态有 `running`、`succeeded`、`interrupted`、`rejected`、`forbidden`、`invalid`、`failed`、`cancelled`，拒答和无权限必须写原因。时间取真实时间，代码版本取 `CODE_VERSION` 或本地提交号。
 - `app.run_events` 记录步骤、模型调用、工具调用和查询。异常只记类型。
 - `app.query_results` 保存实际生效的查询条件、SQL 和结果，小数存为字符串。`data_as_of` 是业务时钟的前一天，`semantic_version` 是定义文件的摘要。
 - 子表用复合外键继承所属执行的 `scope`。
-- 日志写失败不影响执行；查询结果写失败则查询失败，保证交付的数字都有据可查。进程异常退出留下的运行中记录，在该会话下次执行时记为失败。
-- 读取接口：`GET /api/runs`（`page`、`page_size`、`status`）、`GET /api/runs/{run_id}`、`GET /api/query-results/{query_id}`。普通账号只看本人，管理员看全部，且记录范围不能超出当前权限。
+- 日志每次写入最多等 2 秒，写失败不影响执行；查询结果写失败则查询失败，保证交付的数字都有据可查。进程异常退出或收尾写入失败留下的运行中记录，在该会话下次执行时记为失败。
+- 读取接口：`GET /api/runs`（`page`、`page_size`、`status`、`thread_id`、`client_run_id`）、`GET /api/runs/{run_id}`、`GET /api/query-results/{query_id}`。普通账号只看本人，管理员看全部，且记录范围不能超出当前权限。
 
 ## 前端
 

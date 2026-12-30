@@ -1,5 +1,6 @@
 """执行日志的写入和按权限读取。"""
 
+import asyncio
 import logging
 import time
 from collections.abc import AsyncIterator
@@ -41,7 +42,10 @@ FinalStatus = Literal[
 ]
 EventKind = Literal["step", "model", "tool", "query"]
 EventStatus = Literal["ok", "invalid", "forbidden", "error"]
+# 拒答和无权限只能经 set_outcome 带原因声明。
+EndStatus = Literal["succeeded", "interrupted", "invalid", "failed", "cancelled"]
 MAX_PAGE_SIZE = 100
+WRITE_TIMEOUT = 2.0
 
 
 def _text(value: str) -> str:
@@ -100,6 +104,7 @@ class Reader:
 
 class RunSummary(ApiModel):
     run_id: str
+    client_run_id: str | None
     thread_id: str
     turn_id: str
     user_id: str
@@ -207,7 +212,7 @@ class RunRecorder:
             detail=to_json(detail or {}),
         )
         try:
-            async with self._log.sessions() as session:
+            async with asyncio.timeout(WRITE_TIMEOUT), self._log.sessions() as session:
                 session.add(record)
                 await session.commit()
         except Exception:
@@ -219,8 +224,8 @@ class RunRecorder:
         start = time.monotonic()
         try:
             yield step
-        except Exception as exc:
-            # 只记异常类型，异常文本可能带内部信息。
+        except BaseException as exc:
+            # 超时取消也算失败。只记异常类型，异常文本可能带内部信息。
             step.status = "error"
             step.detail["error"] = type(exc).__name__
             raise
@@ -255,19 +260,20 @@ class RunRecorder:
             await session.commit()
         return query_id
 
-    async def finish(self, status: FinalStatus) -> None:
+    async def finish(self, status: EndStatus) -> None:
         """结束执行。执行出错时以出错为准，否则采用已声明的业务结果。"""
 
+        final: FinalStatus = status
         reason = None
         if self._outcome and status != "failed":
-            status, reason = self._outcome
+            final, reason = self._outcome
         try:
-            async with self._log.sessions() as session:
+            async with asyncio.timeout(WRITE_TIMEOUT), self._log.sessions() as session:
                 await session.execute(
                     update(RunRecord)
                     .where(RunRecord.run_id == self.run_id, RunRecord.status == "running")
                     .values(
-                        status=status,
+                        status=final,
                         reject_reason=_text(reason) if reason else None,
                         intent=self._intent,
                         duration_ms=elapsed_ms(self._start),
@@ -304,13 +310,18 @@ class RunLog:
         self.versions = versions
 
     async def start(
-        self, thread_id: str, turn_id: str, user_id: str, scope: str
+        self,
+        thread_id: str,
+        turn_id: str,
+        user_id: str,
+        scope: str,
+        client_run_id: str | None = None,
     ) -> RunRecorder | None:
         """登记一次执行。调用方须持有该会话的运行锁。登记失败返回 None。"""
 
         run_id = uuid4().hex
         try:
-            async with self.sessions() as session:
+            async with asyncio.timeout(WRITE_TIMEOUT), self.sessions() as session:
                 thread = await session.get(ThreadRecord, thread_id)
                 if thread is None or thread.owner_id != user_id:
                     raise ThreadAccessError("无权访问该会话")
@@ -323,6 +334,7 @@ class RunLog:
                 session.add(
                     RunRecord(
                         run_id=run_id,
+                        client_run_id=client_run_id,
                         thread_id=thread_id,
                         turn_id=turn_id,
                         user_id=user_id,
@@ -350,11 +362,17 @@ class RunLog:
         page: int = 1,
         page_size: int = 20,
         status: RunStatus | None = None,
+        thread_id: str | None = None,
+        client_run_id: str | None = None,
     ) -> RunPage:
         page_size = max(1, min(page_size, MAX_PAGE_SIZE))
         where = reader.conditions()
         if status:
             where.append(RunRecord.status == status)
+        if thread_id:
+            where.append(RunRecord.thread_id == thread_id)
+        if client_run_id:
+            where.append(RunRecord.client_run_id == client_run_id)
         async with self.sessions() as session:
             total = await session.scalar(select(func.count()).select_from(RunRecord).where(*where))
             rows = await session.execute(
