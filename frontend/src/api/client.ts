@@ -1,4 +1,5 @@
 import type {
+  AdminLoginBody,
   IdentityBody,
   IdentityListResponse,
   IdentityResponse,
@@ -20,7 +21,7 @@ export async function fetchIdentities(): Promise<IdentityResponse[]> {
 export async function selectIdentity(identityId: string): Promise<IdentityResponse> {
   const body: IdentityBody = { identity_id: identityId };
   return parseJson<IdentityResponse>(
-    await fetch("/api/test-identity", {
+    await fetch("/api/auth/demo", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
@@ -40,4 +41,27 @@ export async function fetchThread(threadId: string): Promise<ThreadSnapshot> {
   return parseJson<ThreadSnapshot>(
     await fetch(`/api/threads/${encodeURIComponent(threadId)}`),
   );
+}
+
+export class LoginError extends Error {}
+
+export async function loginAdmin(password: string): Promise<IdentityResponse> {
+  const body: AdminLoginBody = { password };
+  const response = await fetch("/api/auth/admin", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (response.status === 401 || response.status === 429) {
+    const data = (await response.json()) as { detail: string };
+    throw new LoginError(data.detail);
+  }
+  return parseJson<IdentityResponse>(response);
+}
+
+export async function logout(): Promise<void> {
+  const response = await fetch("/api/auth/logout", { method: "POST" });
+  if (!response.ok) {
+    throw new Error(`请求失败：${response.status}`);
+  }
 }

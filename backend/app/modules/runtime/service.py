@@ -2,7 +2,7 @@
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, Literal
 
 from sqlalchemy import delete, select, text
@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.content import ApiModel, ContentBlock, StoredContentBlock
 from app.modules.runtime.models import (
+    ClockRecord,
     ContentBlockRecord,
     InterruptRecord,
     MessageRecord,
@@ -88,6 +89,20 @@ def _interrupt(record: InterruptRecord) -> ThreadInterrupt:
     return ThreadInterrupt.model_validate({**record.payload, "turn_id": record.turn_id})
 
 
+def _check_access(
+    thread: ThreadRecord | None, owner_id: str, scope: str, any_owner: bool = False
+) -> ThreadRecord:
+    """校验归属，并确认会话产生时的范围没有超出当前权限。"""
+
+    if (
+        thread is None
+        or (thread.owner_id != owner_id and not any_owner)
+        or scope not in ("all", thread.scope)
+    ):
+        raise ThreadAccessError("无权访问该会话")
+    return thread
+
+
 class RuntimeService:
     """会话与内容块服务。"""
 
@@ -101,29 +116,30 @@ class RuntimeService:
         self._lock_factory = lock_factory
         self._active_runs = 0
 
-    async def ensure_thread(self, thread_id: str, owner_id: str, now: datetime) -> None:
+    async def business_date(self) -> date | None:
+        """读取业务时钟的日期，尚未初始化时为空。"""
+
+        async with self._session_factory() as session:
+            return await session.scalar(select(ClockRecord.current_date_cn))
+
+    async def ensure_thread(self, thread_id: str, owner_id: str, scope: str, now: datetime) -> None:
         """创建会话或校验归属。"""
 
         async with self._session_factory() as session:
             await session.execute(
                 insert(ThreadRecord)
-                .values(id=thread_id, owner_id=owner_id, created_at=now)
+                .values(id=thread_id, owner_id=owner_id, scope=scope, created_at=now)
                 .on_conflict_do_nothing(index_elements=[ThreadRecord.id])
             )
-            owner = await session.scalar(
-                select(ThreadRecord.owner_id).where(ThreadRecord.id == thread_id)
-            )
+            thread = await session.get(ThreadRecord, thread_id)
             await session.commit()
-        if owner != owner_id:
-            raise ThreadAccessError("无权访问该会话")
+        _check_access(thread, owner_id, scope)
 
-    async def require_owner(self, thread_id: str, owner_id: str) -> None:
+    async def require_owner(self, thread_id: str, owner_id: str, scope: str) -> None:
         """恢复前校验归属，会话不存在同样拒绝。"""
 
         async with self._session_factory() as session:
-            thread = await session.get(ThreadRecord, thread_id)
-            if thread is None or thread.owner_id != owner_id:
-                raise ThreadAccessError("无权访问该会话")
+            _check_access(await session.get(ThreadRecord, thread_id), owner_id, scope)
 
     @asynccontextmanager
     async def run_lock(self, thread_id: str) -> AsyncIterator[None]:
@@ -235,8 +251,13 @@ class RuntimeService:
             )
             await session.commit()
 
-    async def load_thread(self, thread_id: str, owner_id: str) -> ThreadSnapshot:
-        """读取会话、消息、内容块和待处理中断。尚未创建的会话返回空记录。"""
+    async def load_thread(
+        self, thread_id: str, owner_id: str, scope: str, any_owner: bool = False
+    ) -> ThreadSnapshot:
+        """读取会话、消息、内容块和待处理中断。尚未创建的会话返回空记录。
+
+        any_owner 只给管理员的只读查看使用。
+        """
 
         async with self._session_factory() as session:
             thread = await session.get(ThreadRecord, thread_id)
@@ -244,8 +265,7 @@ class RuntimeService:
                 return ThreadSnapshot(
                     thread_id=thread_id, messages=[], content_blocks=[], interrupt=None
                 )
-            if thread.owner_id != owner_id:
-                raise ThreadAccessError("无权访问该会话")
+            _check_access(thread, owner_id, scope, any_owner)
             messages = (
                 await session.scalars(
                     select(MessageRecord)

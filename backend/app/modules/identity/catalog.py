@@ -1,28 +1,39 @@
-"""服务端测试身份目录。客户端不能自行声明身份。"""
+"""账号和数据范围。"""
 
 from dataclasses import dataclass
 
+SESSION_COOKIE = "data_agent_session"
+ADMIN_ID = "admin"
+ALL_SCOPE = "all"
+# 应用账号读不到 biz.regions，区域名称在这里固定。
+REGIONS = {"east": "华东", "south": "华南", "north": "华北", "southwest": "西南"}
+
 
 @dataclass(frozen=True)
-class TestIdentity:
-    """一个测试身份。"""
+class Identity:
+    """已登录的账号。"""
 
     id: str
     display_name: str
     role: str
+    region_id: str | None = None
 
+    @property
+    def scope(self) -> str:
+        """数据范围：all 或某个区域编号。"""
 
-TEST_IDENTITIES: dict[str, TestIdentity] = {
-    "hq": TestIdentity(id="hq", display_name="总部测试账号", role="headquarters"),
-    "east": TestIdentity(id="east", display_name="华东测试账号", role="region"),
-}
+        if self.role == "region":
+            if self.region_id not in REGIONS:
+                raise ValueError(f"账号 {self.id} 的区域无效")
+            return self.region_id
+        if self.role in ("headquarters", "admin") and self.region_id is None:
+            return ALL_SCOPE
+        raise ValueError(f"账号 {self.id} 的角色无效")
 
-IDENTITY_COOKIE = "data_agent_test_identity"
+    @property
+    def region_name(self) -> str | None:
+        return REGIONS.get(self.scope)
 
-
-def get_test_identity(identity_id: str | None) -> TestIdentity | None:
-    """只接受目录里的测试身份。"""
-
-    if identity_id is None:
-        return None
-    return TEST_IDENTITIES.get(identity_id)
+    @property
+    def is_admin(self) -> bool:
+        return self.role == "admin"
