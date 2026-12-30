@@ -95,11 +95,16 @@ def test_merge(case: dict[str, Any]) -> None:
     events = []
     for region in {s["region"] for s in case["signals"]}:
         group = [s for s in case["signals"] if s["region"] == region]
-        group.sort(key=lambda s: -s["impact"])
+        group.sort(key=lambda s: (-s["impact"], list(RULES).index(s["rule"]), s["object"]))
         top = next((s for s in group if s["rule"] == "region_gmv"), group[0])
         lead = next((s for s in group if s["rule"] == "product_refund"), top)
         events.append(
-            {"region": region, "impact": top["impact"], "lead": lead["rule"], "count": len(group)}
+            {
+                "region": region,
+                "impact": top["impact"],
+                "lead": [lead["rule"], lead["object"]],
+                "count": len(group),
+            }
         )
     assert sorted(events, key=lambda e: -e["impact"]) == case["expect"]
 
@@ -148,6 +153,21 @@ def test_small_change(case: dict[str, Any]) -> None:
     if case["metric"] == "gmv":
         size = size / base if base else (Fraction(1) if cur else Fraction(0))
     assert (size < Fraction(SMALL[case["metric"]])) == case["small"]
+
+
+@cases("share")
+def test_share(case: dict[str, Any]) -> None:
+    match case["method"]:
+        case "gmv":
+            share = case["object"] / case["total"]
+        case "ratio":
+            a0, b0, a1, b1 = case["object"]
+            n0, d0, n1, d1 = case["scope"]
+            share = (a1 / b1 - a0 / b0) * (b0 / d0 + b1 / d1) / 2 / (n1 / d1 - n0 / d0)
+        case _:
+            sign = 1 if case["direction"] == "up" else -1
+            share = case["object"] / case["total"] if sign * case["total"] > 0 else None
+    assert share == (None if case["expect"] is None else pytest.approx(case["expect"]))
 
 
 def supported(case: dict[str, Any]) -> bool:
