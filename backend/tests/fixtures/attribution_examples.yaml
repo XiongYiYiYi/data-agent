@@ -1,0 +1,252 @@
+# docs/attribution-spec.md 中的手算例子。后续实现直接用这些数据做测试。
+# 金额单位为元，比率为小数。星期几用 0（周一）到 6（周日）表示。
+
+baseline:
+  - id: weekday_aligned
+    # 本期 12-26（周六）至 12-28（周一），基期 11-28 至 12-25。
+    period: [2026-12-26, 2026-12-28]
+    data_start: 2026-10-01
+    excluded: [2026-12-12]
+    daily:
+      gmv:
+        2026-11-28: 100
+        2026-12-05: 200
+        2026-12-12: 9000
+        2026-12-19: 300
+        2026-11-29: 400
+        2026-12-06: 400
+        2026-12-13: 600
+        2026-12-20: 600
+        # 11-30 没有成交，按 0 计。
+        2026-12-07: 80
+        2026-12-14: 120
+        2026-12-21: 200
+    expect:
+      window: [2026-11-28, 2026-12-25]
+      samples: {5: 3, 6: 4, 0: 4}
+      totals: {gmv: 800}
+
+  - id: repeated_weekday
+    # 本期 8 天，周一出现两次。
+    period: [2026-12-21, 2026-12-28]
+    data_start: 2026-10-01
+    excluded: []
+    # 基期每天 gmv 为 100，周一为 300。
+    fill: {gmv: 100, weekday_gmv: {0: 300}}
+    expect:
+      window: [2026-11-23, 2026-12-20]
+      totals: {gmv: 1200}
+
+  - id: ratio_of_totals
+    period: [2026-12-28, 2026-12-29]
+    data_start: 2026-10-01
+    excluded: [2026-11-30, 2026-12-01, 2026-12-07, 2026-12-08]
+    daily:
+      paid_orders: {2026-12-14: 10, 2026-12-21: 30, 2026-12-15: 20, 2026-12-22: 20}
+      visitors: {2026-12-14: 100, 2026-12-21: 900, 2026-12-15: 500, 2026-12-22: 500}
+    expect:
+      window: [2026-11-30, 2026-12-27]
+      totals: {paid_orders: 40, visitors: 1000}
+      conversion_rate: 0.04
+
+  - id: insufficient
+    period: [2026-12-23, 2026-12-29]
+    data_start: 2026-12-14
+    excluded: []
+    expect:
+      window: [2026-11-25, 2026-12-22]
+      samples: {0: 2, 1: 2, 2: 1, 3: 1, 4: 1, 5: 1, 6: 1}
+      insufficient: [2, 3, 4, 5, 6]
+
+detection:
+  # GMV 规则给出两期 GMV；退款率规则给出两期退款金额和 GMV。
+  - {id: region_edge, rule: region_gmv, base: 400000, current: 340000, hit: true, impact: 60000}
+  - {id: region_amount_edge, rule: region_gmv, base: 250000, current: 200000, hit: true, impact: 50000}
+  - {id: region_small_rate, rule: region_gmv, base: 1000000, current: 860000, hit: false}
+  - {id: region_small_amount, rule: region_gmv, base: 200000, current: 160000, hit: false}
+  - {id: region_up, rule: region_gmv, base: 400000, current: 600000, hit: false}
+  - {id: channel_edge, rule: channel_gmv, base: 150000, current: 120000, hit: true, impact: 30000}
+  - {id: channel_small_rate, rule: channel_gmv, base: 300000, current: 250000, hit: false}
+  - {id: product_edge, rule: product_gmv, base: 40000, current: 26000, hit: true, impact: 14000}
+  - {id: product_zero, rule: product_gmv, base: 10000, current: 0, hit: true, impact: 10000}
+  - {id: product_no_base, rule: product_gmv, base: 0, current: 0, hit: false}
+  - id: refund_edge
+    rule: product_refund
+    base: {refund_amount: 1000, gmv: 20000}
+    current: {refund_amount: 4500, gmv: 30000}
+    hit: true
+    impact: 3000
+  - id: refund_small_amount
+    rule: product_refund
+    base: {refund_amount: 1000, gmv: 20000}
+    current: {refund_amount: 3500, gmv: 20000}
+    hit: false
+  - id: refund_small_rate
+    rule: product_refund
+    base: {refund_amount: 5000, gmv: 100000}
+    current: {refund_amount: 14000, gmv: 100000}
+    hit: false
+  - id: refund_no_current
+    rule: product_refund
+    base: {refund_amount: 1000, gmv: 20000}
+    current: {refund_amount: 5000, gmv: 0}
+    hit: false
+
+merge:
+  - id: with_region
+    signals:
+      - {region: east, rule: region_gmv, object: east, impact: 80000}
+      - {region: east, rule: channel_gmv, object: app, impact: 90000}
+      - {region: south, rule: product_gmv, object: 降噪耳机, impact: 20000}
+      - {region: south, rule: product_refund, object: 降噪耳机, impact: 5000}
+    expect:
+      - {region: east, impact: 80000, lead: region_gmv, count: 2}
+      - {region: south, impact: 20000, lead: product_refund, count: 2}
+
+lmdi:
+  - id: draft_example
+    factors: [visitors, conversion_rate, aov]
+    base: [1000, 0.05, 200]
+    current: [800, 0.045, 200]
+    expect: {total: -2800, parts: [-1901.96, -898.04, 0], zero: false}
+  - id: product
+    factors: [units_sold, unit_price]
+    base: [100, 50]
+    current: [80, 55]
+    expect: {total: -600, parts: [-1047.35, 447.35], zero: false}
+  - id: zero
+    factors: [units_sold, unit_price]
+    base: [100, 50]
+    current: [0, null]
+    expect: {total: -5000, parts: [-5000, 0], zero: true}
+  - id: unchanged_total
+    factors: [units_sold, unit_price]
+    base: [100, 50]
+    current: [125, 40]
+    expect: {total: 0, parts: [1115.72, -1115.72], zero: false}
+
+midpoint:
+  - id: two_groups
+    # [基期分子, 基期分母, 本期分子, 本期分母]
+    groups: {app: [300, 6000, 160, 4000], web: [80, 4000, 60, 6000]}
+    expect:
+      base: 0.038
+      current: 0.022
+      groups: {app: {mix: -0.003, rate: -0.005}, web: {mix: -0.003, rate: -0.005}}
+  - id: new_group
+    groups: {app: [400, 10000, 200, 5000], web: [0, 0, 100, 5000]}
+    expect:
+      base: 0.04
+      current: 0.03
+      groups: {app: {mix: -0.0025, rate: 0}, web: {mix: -0.0075, rate: 0}}
+  - id: refund_without_sales
+    # 乙本期没有成交，却有 300 元退款。
+    groups: {a: [400, 8000, 500, 10000], b: [200, 2000, 300, 0]}
+    expect:
+      base: 0.06
+      current: 0.08
+      groups: {a: {mix: -0.004, rate: 0}, b: {mix: -0.006, rate: 0}}
+      unallocated: 0.03
+
+small_change:
+  - {id: gmv_small, metric: gmv, base: 100000, current: 96000, small: true}
+  - {id: gmv_edge, metric: gmv, base: 100000, current: 95000, small: false}
+  - {id: gmv_from_zero, metric: gmv, base: 0, current: 1000, small: false}
+  - {id: cvr_small, metric: conversion_rate, base: 0.04, current: 0.039, small: true}
+  - {id: cvr_edge, metric: conversion_rate, base: 0.04, current: 0.038, small: false}
+  - {id: refund_small, metric: refund_rate, base: 0.05, current: 0.054, small: true}
+  - {id: refund_edge, metric: refund_rate, base: 0.05, current: 0.055, small: false}
+
+evidence:
+  # share 为证据对象对本次总变化的贡献占比。
+  - id: stockout_ok
+    cause: stockout
+    metric: gmv
+    direction: down
+    days: 7
+    facts: {zero_days: 5, base_zero_ratio: 0, units_change: -0.7, share: 0.6}
+    pass: true
+  - id: stockout_one_day
+    cause: stockout
+    metric: gmv
+    direction: down
+    days: 7
+    facts: {zero_days: 1, base_zero_ratio: 0, units_change: -0.5, share: 0.6}
+    pass: false
+  - id: stockout_chronic
+    cause: stockout
+    metric: gmv
+    direction: down
+    days: 7
+    facts: {zero_days: 4, base_zero_ratio: 0.5, units_change: -0.5, share: 0.6}
+    pass: false
+  - id: ad_cut_ok
+    cause: ad_cut
+    metric: gmv
+    direction: down
+    days: 7
+    facts: {budget_change: -0.7, visitors_change: -0.4, share: 0.9}
+    pass: true
+  - id: ad_cut_traffic_flat
+    cause: ad_cut
+    metric: gmv
+    direction: down
+    days: 7
+    facts: {budget_change: -0.5, visitors_change: -0.02, share: 0.9}
+    pass: false
+  - id: ad_cut_small_share
+    cause: ad_cut
+    metric: gmv
+    direction: down
+    days: 7
+    facts: {budget_change: -0.7, visitors_change: -0.4, share: 0.1}
+    pass: false
+  - id: quality_ok
+    cause: quality_issue
+    metric: refund_rate
+    direction: up
+    days: 7
+    facts: {feedback: 20, base_feedback: 2, object_change: 0.2, share: 0.8}
+    pass: true
+  - id: quality_few
+    cause: quality_issue
+    metric: refund_rate
+    direction: up
+    days: 7
+    facts: {feedback: 5, base_feedback: 0.5, object_change: 0.2, share: 0.8}
+    pass: false
+  - id: quality_short_window
+    cause: quality_issue
+    metric: gmv
+    direction: down
+    days: 3
+    facts: {feedback: 4, base_feedback: 0.5, object_change: -0.4, share: 0.8}
+    pass: true
+  - id: campaign_ended
+    cause: campaign_change
+    metric: gmv
+    direction: down
+    days: 7
+    facts: {base_coverage: 0.5, coverage: 0, object_change: -0.3, share: 0.7}
+    pass: true
+  - id: campaign_started
+    cause: campaign_change
+    metric: conversion_rate
+    direction: up
+    days: 7
+    facts: {base_coverage: 0, coverage: 1, object_change: 0.008, share: 0.7}
+    pass: true
+  - id: campaign_wrong_direction
+    cause: campaign_change
+    metric: gmv
+    direction: up
+    days: 7
+    facts: {base_coverage: 0.5, coverage: 0, object_change: 0.3, share: 0.7}
+    pass: false
+  - id: unsupported_metric
+    cause: ad_cut
+    metric: conversion_rate
+    direction: down
+    days: 7
+    facts: {budget_change: -0.7, visitors_change: -0.4, share: 0.9}
+    pass: false
