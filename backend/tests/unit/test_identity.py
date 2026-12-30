@@ -31,9 +31,15 @@ def test_password_hash() -> None:
 
 
 def test_role_credentials() -> None:
-    settings = Settings(database_url="postgresql+psycopg://root:pw@127.0.0.1/db")
+    settings = Settings(database_url="postgresql+psycopg://data_agent:data_agent@127.0.0.1/db")
     assert len({role_password(settings, r) for r in DB_ROLES}) == len(DB_ROLES)
     url = role_url(settings, "ro_east")
-    assert (url.username, url.database) == ("ro_east", "db") and url.password != "pw"
-    with pytest.raises(RuntimeError, match="DB_ROLE_SECRET"):
-        role_password(Settings(database_url="postgresql://root:pw@db.example.com/db"), "app_rw")
+    assert (url.username, url.database) == ("ro_east", "db") and url.password != "data_agent"
+    for base in (
+        "postgresql://data_agent:data_agent@db.example.com/db",
+        "postgresql://root:pw@127.0.0.1/db",
+    ):
+        with pytest.raises(RuntimeError, match="DB_ROLE_SECRET"):
+            role_password(Settings(database_url=base), "app_rw")
+        with pytest.raises(RuntimeError, match="DB_ROLE_SECRET"):
+            role_password(Settings(checkpoint_database_url=base), "app_rw")

@@ -9,14 +9,22 @@ import pytest
 from psycopg.errors import InsufficientPrivilege, ReadOnlySqlTransaction
 
 from app.infra.clock import FakeClock
-from app.infra.db import DB_ROLES, READ_ROLES, create_read_engines, ensure_restricted
+from app.infra.db import (
+    DB_ROLES,
+    READ_ROLES,
+    create_engine,
+    create_read_engines,
+    create_session_factory,
+    ensure_restricted,
+)
 from app.infra.settings import Settings
 from app.modules.identity.catalog import REGIONS, Identity
+from app.modules.identity.service import AuthService
 from app.modules.semantic.access import ScopedQueries
 from app.modules.semantic.compiler import ALL_REGIONS
 from app.modules.semantic.query import ScopeError
 from app.modules.semantic.service import SemanticService
-from tests.db_support import connect_as, plain, temp_database
+from tests.db_support import connect_as, migrate, plain, temp_database
 from tests.simulator_support import gen, loader
 
 pytestmark = pytest.mark.integration
@@ -133,6 +141,7 @@ def test_read_role_cannot_write_or_escalate(db_url: str) -> None:
             "ALTER TABLE biz.orders DISABLE ROW LEVEL SECURITY",
             "SET ROLE ro_hq",
             "CREATE TEMP TABLE t (i int)",
+            "SELECT lo_from_bytea(0, 'x')",
             "SELECT * FROM biz.schema_marker",
             "SELECT * FROM app.users",
             "SELECT * FROM eval.ground_truth",
@@ -205,3 +214,27 @@ async def test_queries_follow_identity(db_url: str) -> None:
     finally:
         for engine in engines.values():
             await engine.dispose()
+
+
+async def test_migration_round_trip_with_threads() -> None:
+    with temp_database() as url:
+        with psycopg.connect(plain(url)) as conn:
+            conn.execute(
+                "INSERT INTO app.users (id, display_name, role, password_hash)"
+                " VALUES ('admin', '管理员', 'admin', 'x')"
+            )
+            conn.execute(
+                "INSERT INTO app.threads VALUES ('t1', 'south', now(), 'south'),"
+                " ('t2', 'admin', now(), 'all')"
+            )
+        migrate(url, "downgrade", "0002_sim_data")
+        migrate(url, "upgrade", "head")
+        with psycopg.connect(plain(url)) as conn:
+            rows = conn.execute("SELECT id, scope FROM app.threads ORDER BY id").fetchall()
+            assert rows == [("t1", "south"), ("t2", "all")]
+        engine = create_engine(Settings(database_url=url))
+        auth = AuthService(create_session_factory(engine), FakeClock())
+        await auth.configure_admin("round-trip-password")
+        identity, _ = await auth.login_admin("round-trip-password")
+        assert identity.is_admin
+        await engine.dispose()

@@ -35,6 +35,14 @@ BIZ_TABLES = (*REGION_TABLES, "products")
 READERS = ", ".join(READ_ROLES.values())
 REGION_READERS = ", ".join(r for s, r in READ_ROLES.items() if s != "all")
 PRODUCT_COLUMNS = "product_id, name, category, list_price"
+LO_WRITERS = (
+    "lo_create(oid)",
+    "lo_creat(integer)",
+    "lo_from_bytea(oid, bytea)",
+    "lo_put(oid, bigint, bytea)",
+    "lowrite(integer, bytea)",
+    "lo_unlink(oid)",
+)
 SCOPES = "'all', 'east', 'south', 'north', 'southwest'"
 
 
@@ -46,14 +54,18 @@ def _users() -> None:
         sa.Column("is_demo", sa.Boolean(), nullable=False, server_default=sa.false()),
         schema="app",
     )
-    op.execute("UPDATE app.users SET is_demo = true WHERE id IN ('hq', 'east')")
-    op.execute("UPDATE app.users SET region_id = 'east' WHERE id = 'east'")
+    # 回滚后再次升级时，已有会话的账号可能还在，这里统一补齐。
     op.execute(
         "INSERT INTO app.users (id, display_name, role, region_id, is_demo) VALUES "
+        "('hq', '总部测试账号', 'headquarters', NULL, true), "
+        "('east', '华东测试账号', 'region', 'east', true), "
         "('south', '华南测试账号', 'region', 'south', true), "
         "('north', '华北测试账号', 'region', 'north', true), "
-        "('southwest', '西南测试账号', 'region', 'southwest', true)"
+        "('southwest', '西南测试账号', 'region', 'southwest', true) "
+        "ON CONFLICT (id) DO UPDATE SET region_id = EXCLUDED.region_id, is_demo = true"
     )
+    # 残留的管理员先写入无法通过校验的摘要，启动时再按配置重设。
+    op.execute("UPDATE app.users SET password_hash = 'disabled$$' WHERE role = 'admin'")
     op.create_check_constraint(
         "ck_users_role",
         "users",
@@ -112,6 +124,9 @@ def _roles() -> None:
         "DO $$ BEGIN EXECUTE format('REVOKE TEMPORARY ON DATABASE %I FROM PUBLIC',"
         " current_database()); END $$"
     )
+
+    for fn in LO_WRITERS:
+        op.execute(f"REVOKE EXECUTE ON FUNCTION {fn} FROM PUBLIC")
 
     op.execute("GRANT USAGE ON SCHEMA app TO app_rw, biz_writer")
     op.execute("GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA app TO app_rw")
@@ -189,6 +204,8 @@ def downgrade() -> None:
     )
     op.execute(f"DROP OWNED BY {', '.join(DB_ROLES)}")
     op.execute("GRANT USAGE ON SCHEMA public TO PUBLIC")
+    for fn in LO_WRITERS:
+        op.execute(f"GRANT EXECUTE ON FUNCTION {fn} TO PUBLIC")
     op.execute(
         "DO $$ BEGIN EXECUTE format('GRANT TEMPORARY ON DATABASE %I TO PUBLIC',"
         " current_database()); END $$"

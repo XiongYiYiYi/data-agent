@@ -26,6 +26,16 @@ def connect_as(url: str, role: str) -> psycopg.Connection[Any]:
     return psycopg.connect(target.render_as_string(hide_password=False), autocommit=True)
 
 
+def migrate(url: str, *args: str) -> None:
+    subprocess.run(
+        ["uv", "run", "alembic", "-c", "backend/alembic.ini", *args],
+        cwd=ROOT,
+        env={**os.environ, "DATABASE_URL": url, "PYTHONPATH": str(ROOT / "backend")},
+        check=True,
+        capture_output=True,
+    )
+
+
 @contextmanager
 def temp_database() -> Iterator[str]:
     """建一个已迁移到最新版本的临时库，结束后删除。"""
@@ -36,13 +46,7 @@ def temp_database() -> Iterator[str]:
     with psycopg.connect(plain(base), autocommit=True) as conn:
         conn.execute(f'CREATE DATABASE "{name}"'.encode())
         try:
-            subprocess.run(
-                ["uv", "run", "alembic", "-c", "backend/alembic.ini", "upgrade", "head"],
-                cwd=ROOT,
-                env={**os.environ, "DATABASE_URL": url, "PYTHONPATH": str(ROOT / "backend")},
-                check=True,
-                capture_output=True,
-            )
+            migrate(url, "upgrade", "head")
             yield url
         finally:
             conn.execute(f'DROP DATABASE "{name}" WITH (FORCE)'.encode())

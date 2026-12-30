@@ -25,6 +25,7 @@ READ_ROLES = {
     "southwest": "ro_southwest",
 }
 DB_ROLES = (APP_ROLE, *READ_ROLES.values(), "biz_writer", "eval_rw")
+DEV_ACCOUNT = ("data_agent", "data_agent")
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
 
 
@@ -32,8 +33,14 @@ def role_password(settings: Settings, role: str) -> str:
     """由同一个密钥为每个角色派生不同的口令。"""
 
     secret = settings.db_role_secret.get_secret_value()
-    if secret == DEV_DB_ROLE_SECRET and make_url(settings.database_url).host not in LOCAL_HOSTS:
-        raise RuntimeError("连接非本机数据库时必须配置 DB_ROLE_SECRET")
+    if secret == DEV_DB_ROLE_SECRET:
+        # 占位密钥只配合本机开发库的默认账号使用。
+        for raw in (settings.database_url, settings.checkpoint_database_url):
+            url = make_url(raw)
+            if url.host not in LOCAL_HOSTS or (url.username, url.password) != DEV_ACCOUNT:
+                raise RuntimeError("使用非默认的数据库连接时必须配置 DB_ROLE_SECRET")
+    elif len(secret) < 16:
+        raise RuntimeError("DB_ROLE_SECRET 至少 16 个字符")
     return hmac.new(secret.encode(), role.encode(), hashlib.sha256).hexdigest()
 
 

@@ -54,6 +54,7 @@ class SemanticService:
     async def _fetch(self, compiled: Compiled) -> list[tuple[Any, ...]]:
         async with self._engine.connect() as conn:
             await conn.execute(text("SET TRANSACTION READ ONLY"))
+            await conn.execute(text("SET LOCAL statement_timeout = '10s'"))
             result = await conn.execute(text(compiled.sql), compiled.params)
             return [tuple(row) for row in result]
 
