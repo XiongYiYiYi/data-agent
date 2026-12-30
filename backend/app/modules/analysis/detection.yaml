@@ -1,0 +1,12 @@
+# 巡检检测配置，规则见 docs/attribution-spec.md。数值用字符串书写，避免浮点误差。
+
+# GMV 规则的 rate 为相对降幅，退款率规则的 rate 为上升的差值。amount 单位为元。
+rules:
+  region_gmv: {rate: "0.15", amount: "50000"}
+  channel_gmv: {rate: "0.20", amount: "30000"}
+  product_gmv: {rate: "0.35", amount: "10000"}
+  product_refund: {rate: "0.10", amount: "3000"}
+
+# 计算基期时剔除的已知异常日。regions 省略时作用于全部区域。
+# 例：- {start: 2026-12-11, end: 2026-12-12, regions: [east], note: 系统故障}
+known_anomalies: []

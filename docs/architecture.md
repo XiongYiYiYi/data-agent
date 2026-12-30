@@ -7,7 +7,7 @@
 - `main.py` 组装数据库、模型、假时钟和检查点连接池。
 - `api` 负责身份、请求清洗、参数校验和 SSE 编码。
 - `agent` 定义验证图（`ingest` → `clarify` → `finish`），封装 `ag-ui-langgraph` 的事件转换；另有问答图 `ask.py`，见“问答流程”。`turns.py` 编排一轮运行：归属校验、会话锁、执行日志、后台执行、落库和停机等待。
-- `modules/identity` 负责登录会话和数据范围；`modules/runtime` 负责会话归属、会话锁、历史存取和后台任务队列；`modules/semantic` 见下节；`retrieval` 负责召回，`analysis` 负责意图解析、追问合并、澄清候选和巡检，`report` 负责生成和校验结论、决定图表和追问建议，`feedback` 负责赞踩。其余业务模块只有空目录。
+- `modules/identity` 负责登录会话和数据范围；`modules/runtime` 负责会话归属、会话锁、历史存取和后台任务队列；`modules/semantic` 见下节；`retrieval` 负责召回，`analysis` 负责意图解析、追问合并、澄清候选、巡检和检测，`report` 负责生成和校验结论、决定图表和追问建议，`feedback` 负责赞踩。其余业务模块只有空目录。
 - `infra` 放具体实现，`core` 放模型、时钟接口和内容块结构。
 
 数据库分四个 schema：`biz`、`app`、`eval`、`checkpoint`。`checkpoint` 里的表由 LangGraph 启动时创建，Alembic 忽略。表设计见 `docs/data-model.md`。
@@ -113,6 +113,17 @@
 - 巡检按任务的 `scope` 构造查询身份，经 `ScopedQueries` 取数。执行前发现时钟版本已变则直接失败。
 - `POST /api/patrols` 手动重跑，返回 202 和 `{created, patrol}`；`GET /api/patrols/latest` 返回最近一次巡检。两者仅管理员可用，业务时钟未初始化时重跑返回 409。
 - `app.anomalies` 每个触发项一行，`event_id` 相同的属于同一事件，`anomaly_date` 是窗口最后一天。`app.tasks` 预留给行动闭环，用复合外键保证与异常同区域。
+
+## 检测
+
+规则见 `docs/attribution-spec.md`。
+
+- `modules/analysis/baseline.py` 计算基期和剔除日。`detection.py` 判定阈值并合并事件，阈值和登记的已知异常日在 `detection.yaml`。比较使用分数运算，避免舍入影响边界。
+- `anomaly_store.py` 按区域经 `ScopedQueries` 读取 35 天的逐日 GMV 和退款金额，按对象分批，保证单次不超过 500 行。区域 GMV 由各渠道相加。
+- 写入在 `JobQueue.holding` 的事务里进行，同时核对租约和时钟版本。同一窗口重跑时沿用原有编号，删除不再成立且没有关联任务的记录。
+- `object_id`：区域和渠道存编号，商品存语义层使用的名称。事件影响金额可由触发项重新算出，不单独存储。
+- 巡检结果包含检查对象数、事件数、触发项数和被跳过的对象。`cause` 在接入归因前为空。
+- 模拟器重新灌数时清空 `app.anomalies` 和 `app.tasks`。
 
 ## 前端
 

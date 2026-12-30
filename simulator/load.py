@@ -18,6 +18,10 @@ def is_empty(conn: psycopg.Connection[Any]) -> bool:
 def load(conn: psycopg.Connection[Any], data: Dataset) -> None:
     """在调用方的事务里清空并重写模拟数据，同时重置业务时钟。"""
 
+    # 旧数据上的检测结果作废。先锁时钟行，与巡检写入互斥。
+    conn.execute("SELECT 1 FROM app.clock FOR UPDATE")
+    conn.execute("DELETE FROM app.tasks")
+    conn.execute("DELETE FROM app.anomalies")
     names = [sql.Identifier(*name.split(".")) for name in COLUMNS]
     conn.execute(sql.SQL("TRUNCATE {}").format(sql.SQL(", ").join(names)))
     with conn.cursor() as cur:

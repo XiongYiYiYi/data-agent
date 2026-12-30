@@ -3,7 +3,8 @@
 import asyncio
 import contextlib
 import logging
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any, Literal
@@ -49,6 +50,10 @@ class PermanentJobError(Exception):
     """重试也不会成功的错误，任务直接失败。"""
 
 
+class LeaseLostError(Exception):
+    """租约已被别人接手或任务已作废。"""
+
+
 def _job(r: JobRecord) -> Job:
     return Job(**{name: getattr(r, name) for name in Job.__dataclass_fields__})
 
@@ -69,7 +74,7 @@ class JobQueue:
         clock: Clock,
         policy: JobPolicy | None = None,
     ) -> None:
-        self._sessions = sessions
+        self.sessions = sessions
         self.clock = clock
         self.policy = policy or JobPolicy()
 
@@ -90,7 +95,7 @@ class JobQueue:
         同类任务同时只允许一个未完成，该字段不同的旧任务会被作废。
         """
 
-        async with self._sessions() as session, session.begin():
+        async with self.sessions() as session, session.begin():
             # 同类任务的入队串行执行。
             await session.execute(
                 text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
@@ -137,12 +142,12 @@ class JobQueue:
             return _job(record), True
 
     async def get(self, job_id: str) -> Job | None:
-        async with self._sessions() as session:
+        async with self.sessions() as session:
             record = await session.get(JobRecord, job_id)
             return _job(record) if record else None
 
     async def latest(self, kind: str) -> Job | None:
-        async with self._sessions() as session:
+        async with self.sessions() as session:
             record = await session.scalar(
                 select(JobRecord)
                 .where(JobRecord.kind == kind)
@@ -156,7 +161,7 @@ class JobQueue:
 
         now = self.clock.now()
         expired = and_(JobRecord.status == "running", JobRecord.locked_until <= now)
-        async with self._sessions() as session, session.begin():
+        async with self.sessions() as session, session.begin():
             await session.execute(
                 update(JobRecord)
                 .where(expired, JobRecord.attempts >= JobRecord.max_attempts)
@@ -189,7 +194,7 @@ class JobQueue:
     async def _update_held(self, job: Job, **values: Any) -> bool:
         """只有仍持有租约的执行者能修改任务。"""
 
-        async with self._sessions() as session, session.begin():
+        async with self.sessions() as session, session.begin():
             done = await session.scalar(
                 update(JobRecord)
                 .where(
@@ -201,6 +206,24 @@ class JobQueue:
                 .returning(JobRecord.job_id)
             )
             return done is not None
+
+    @asynccontextmanager
+    async def holding(self, job: Job) -> AsyncIterator[AsyncSession]:
+        """在持有租约的前提下开一个事务，供处理器写入业务结果。"""
+
+        async with self.sessions() as session, session.begin():
+            held = await session.scalar(
+                select(JobRecord.job_id)
+                .where(
+                    JobRecord.job_id == job.job_id,
+                    JobRecord.status == "running",
+                    JobRecord.lease_token == job.lease_token,
+                )
+                .with_for_update()
+            )
+            if held is None:
+                raise LeaseLostError(job.job_id)
+            yield session
 
     async def renew(self, job: Job) -> bool:
         return await self._update_held(job, locked_until=self.clock.now() + self.policy.lease)

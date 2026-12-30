@@ -4,6 +4,8 @@ from datetime import date, datetime
 from typing import Any
 
 from app.core.content import ApiModel
+from app.modules.analysis.anomaly_store import load_series, recorded_anomalies, save_events
+from app.modules.analysis.detection import DetectionConfig, detect, load_config
 from app.modules.identity.catalog import ALL_SCOPE, REGIONS, Identity
 from app.modules.runtime.jobs import SYSTEM, Job, JobQueue, JobStatus, PermanentJobError
 from app.modules.runtime.service import RuntimeService
@@ -12,7 +14,7 @@ from app.modules.semantic.query import DateRange, TimeRange, resolve_range
 
 PATROL = "patrol"
 # 巡检规则变化时递增，让同一份数据重新自动巡检。
-PATROL_VERSION = "1"
+PATROL_VERSION = "2"
 
 
 class PatrolForbiddenError(Exception):
@@ -75,7 +77,14 @@ def job_identity(job: Job) -> Identity:
 
 
 class PatrolService:
-    def __init__(self, queue: JobQueue, runtime: RuntimeService, queries: ScopedQueries) -> None:
+    def __init__(
+        self,
+        queue: JobQueue,
+        runtime: RuntimeService,
+        queries: ScopedQueries,
+        config: DetectionConfig | None = None,
+    ) -> None:
+        self._config = config or load_config()
         self._queue = queue
         self._runtime = runtime
         self._queries = queries
@@ -129,4 +138,25 @@ class PatrolService:
         by_name = {name: key for key, name in REGIONS.items()}
         names = await self._queries.dimension_values(identity, "region")
         regions = sorted(by_name[n] for n in names if n in by_name)
-        return {"start": window.start, "end": window.end, "regions": regions}
+        series = await load_series(self._queries, identity, regions, window)
+        found = detect(
+            self._config,
+            series,
+            window.start,
+            window.end,
+            await self._queries.data_start(identity),
+            await recorded_anomalies(self._queue, regions, window.start),
+        )
+        await save_events(self._queue, job, regions, window, found.events)
+        return {
+            "start": window.start,
+            "end": window.end,
+            "regions": regions,
+            "checked": found.checked,
+            "events": len(found.events),
+            "signals": sum(len(e.signals) for e in found.events),
+            "skipped": [
+                {"region": s.region_id, "object_type": s.object_type, "object_id": s.object_id}
+                for s in found.skipped
+            ],
+        }
