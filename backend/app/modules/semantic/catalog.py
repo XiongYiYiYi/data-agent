@@ -1,5 +1,6 @@
 """加载并校验语义层定义。"""
 
+import hashlib
 from functools import cache
 from pathlib import Path
 from typing import Any, Literal, Self
@@ -120,3 +121,13 @@ def _read(name: str) -> dict[str, Any]:
 @cache
 def load_catalog() -> Catalog:
     return Catalog.model_validate({**_read("model.yaml"), **_read("templates.yaml")})
+
+
+@cache
+def semantic_version() -> str:
+    """定义文件内容的摘要，用来标明查询结果依据的口径版本。"""
+
+    digest = hashlib.sha256()
+    for name in ("model.yaml", "templates.yaml"):
+        digest.update((DEFINITIONS / name).read_bytes())
+    return digest.hexdigest()[:12]

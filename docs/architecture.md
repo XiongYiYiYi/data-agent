@@ -30,7 +30,7 @@
 - 只按时间拆分时补齐没有数据的时间桶。没有数据的日期一律按 0 处理，包括早于数据起点的日期。
 - 默认返回 100 行，最多 500 行。未指定排序的时间趋势被截断时保留最近的数据。
 - 同名商品的名称后附编号，例如 `空气炸锅 (#1)`。
-- `main` 组装 `ScopedQueries`，这是按身份取只读连接和 `Scope` 的唯一入口，相对日期以 `app.clock` 为准。对外的查询接口随执行日志和模型接入提供。
+- `main` 组装 `ScopedQueries`，这是按身份取只读连接和 `Scope` 的唯一入口，相对日期以 `app.clock` 为准。`agent/recorded_query.py` 在执行查询时写入日志，随模型接入对外开放。
 
 ## 登录与权限
 
@@ -40,6 +40,17 @@
 - `app.threads.scope` 记录会话创建时的数据范围，读写都要求它不超出当前权限。管理员可读他人会话，不能写入。
 - `DATABASE_URL` 是迁移账号。运行时用 `app_rw` 访问应用数据和检查点，用 `ro_hq` 和四个区域角色只读访问业务数据。角色口令由 `DB_ROLE_SECRET` 派生（只有本机开发库的默认账号可以省略），更换后运行 `PYTHONPATH=backend uv run python -m app.infra.rotate_db_passwords`。
 - 业务表强制开启行级安全，没有策略的角色读不到数据。区域角色只能读 `biz.products` 除成本外的列。
+
+## 执行日志
+
+`modules/runtime/runlog.py` 负责写入和读取。
+
+- `app.runs` 每次执行一行，编号由服务端生成，客户端的 `runId` 另存在 `client_run_id` 供关联。状态有 `running`、`succeeded`、`interrupted`、`rejected`、`forbidden`、`invalid`、`failed`、`cancelled`，拒答和无权限必须写原因。时间取真实时间，代码版本取 `CODE_VERSION` 或本地提交号。
+- `app.run_events` 记录步骤、模型调用、工具调用和查询。异常只记类型。
+- `app.query_results` 保存实际生效的查询条件、SQL 和结果，小数存为字符串。`data_as_of` 是业务时钟的前一天，`semantic_version` 是定义文件的摘要。
+- 子表用复合外键继承所属执行的 `scope`。
+- 日志每次写入最多等 2 秒，写失败不影响执行；查询结果写失败则查询失败，保证交付的数字都有据可查。进程异常退出或收尾写入失败留下的运行中记录，在该会话下次执行时记为失败。
+- 读取接口：`GET /api/runs`（`page`、`page_size`、`status`、`thread_id`、`client_run_id`）、`GET /api/runs/{run_id}`、`GET /api/query-results/{query_id}`。普通账号只看本人，管理员看全部，且记录范围不能超出当前权限。
 
 ## 前端
 

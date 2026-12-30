@@ -3,6 +3,7 @@
 import asyncio
 import json
 import logging
+import time
 from collections.abc import AsyncIterator, Callable
 from contextlib import AsyncExitStack
 from typing import Annotated, Any, Literal
@@ -13,10 +14,12 @@ from ag_ui.core import (
     RunErrorEvent,
     RunFinishedEvent,
     RunFinishedInterruptOutcome,
+    StepFinishedEvent,
+    StepStartedEvent,
     UserMessage,
 )
 from ag_ui.encoder import EventEncoder
-from fastapi import FastAPI, HTTPException, Path, Request, Response
+from fastapi import FastAPI, HTTPException, Path, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
@@ -37,6 +40,18 @@ from app.modules.identity.service import (
     AuthService,
     LoginError,
     TooManyAttemptsError,
+)
+from app.modules.runtime.runlog import (
+    MAX_PAGE_SIZE,
+    EndStatus,
+    Reader,
+    RunDetail,
+    RunLog,
+    RunPage,
+    RunRecorder,
+    RunStatus,
+    StoredQuery,
+    elapsed_ms,
 )
 from app.modules.runtime.service import (
     DuplicateMessageError,
@@ -107,10 +122,21 @@ async def _read_run_input(request: Request) -> RunAgentInput:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
+def _final_status(terminal: Any, payload: RunAgentInput) -> EndStatus:
+    if not isinstance(terminal, RunFinishedEvent):
+        return "failed"
+    if isinstance(terminal.outcome, RunFinishedInterruptOutcome):
+        return "interrupted"
+    if any(entry.status == "cancelled" for entry in payload.resume or []):
+        return "cancelled"
+    return "succeeded"
+
+
 def create_app(
     *,
     runtime: RuntimeService,
     auth: AuthService,
+    run_log: RunLog,
     clock: Clock,
     get_graph: Callable[[], Any],
     cors_origins: list[str],
@@ -210,6 +236,47 @@ def create_app(
         except ThreadAccessError as exc:
             raise HTTPException(status_code=403, detail=str(exc)) from exc
 
+    async def reader(request: Request) -> Reader:
+        identity = await current_identity(request)
+        return Reader(identity.id, identity.scope, all_users=identity.is_admin)
+
+    @app.get("/api/runs")
+    async def list_runs(
+        request: Request,
+        page: Annotated[int, Query(ge=1, le=10000)] = 1,
+        page_size: Annotated[int, Query(ge=1, le=MAX_PAGE_SIZE)] = 20,
+        status: RunStatus | None = None,
+        thread_id: Annotated[
+            str | None, Query(max_length=MAX_ID_LENGTH, pattern=ID_PATTERN)
+        ] = None,
+        client_run_id: Annotated[
+            str | None, Query(max_length=MAX_ID_LENGTH, pattern=ID_PATTERN)
+        ] = None,
+    ) -> RunPage:
+        return await run_log.list_runs(
+            await reader(request), page, page_size, status, thread_id, client_run_id
+        )
+
+    @app.get("/api/runs/{run_id}")
+    async def get_run(
+        run_id: Annotated[str, Path(max_length=MAX_ID_LENGTH, pattern=ID_PATTERN)],
+        request: Request,
+    ) -> RunDetail:
+        try:
+            return await run_log.get_run(await reader(request), run_id)
+        except ThreadAccessError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+
+    @app.get("/api/query-results/{query_id}")
+    async def get_query_result(
+        query_id: Annotated[str, Path(max_length=MAX_ID_LENGTH, pattern=ID_PATTERN)],
+        request: Request,
+    ) -> StoredQuery:
+        try:
+            return await run_log.get_query(await reader(request), query_id)
+        except ThreadAccessError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+
     async def prepare_turn(payload: RunAgentInput) -> str:
         """在会话锁内校验本轮请求，返回所属轮次。"""
 
@@ -265,12 +332,20 @@ def create_app(
         turn_id: str,
         stack: AsyncExitStack,
         queue: asyncio.Queue[str | None],
+        recorder: RunRecorder | None,
     ) -> None:
         encoder = EventEncoder()
         terminal: Any = None
+        steps: dict[str, float] = {}
         try:
             async for event in stream_events(graph, payload):
                 event = await persist(event, payload.thread_id, turn_id)
+                if recorder and isinstance(event, StepStartedEvent):
+                    steps[event.step_name] = time.monotonic()
+                elif recorder and isinstance(event, StepFinishedEvent):
+                    if event.step_name in steps:
+                        spent = elapsed_ms(steps.pop(event.step_name))
+                        await recorder.event("step", event.step_name, "ok", spent)
                 if isinstance(event, RunFinishedEvent | RunErrorEvent):
                     terminal = event
                 else:
@@ -279,9 +354,17 @@ def create_app(
             logger.exception("运行处理失败")
             terminal = RunErrorEvent(message=RUN_ERROR_MESSAGE)
         finally:
-            # 先释放锁再推送结束事件，客户端收到后可以立刻发起下一次请求。
+            # 先写完日志、释放锁，再推送结束事件，客户端收到后可以立刻发起下一次请求。
             try:
-                await stack.aclose()
+                try:
+                    if recorder:
+                        status = _final_status(terminal, payload)
+                        for name, started in steps.items():
+                            outcome = "error" if status == "failed" else "ok"
+                            await recorder.event("step", name, outcome, elapsed_ms(started))
+                        await recorder.finish(status)
+                finally:
+                    await stack.aclose()
             finally:
                 if terminal is not None:
                     queue.put_nowait(encoder.encode(terminal))
@@ -307,6 +390,9 @@ def create_app(
                 )
             await stack.enter_async_context(runtime.run_lock(payload.thread_id))
             turn_id = await prepare_turn(payload)
+            recorder = await run_log.start(
+                payload.thread_id, turn_id, identity.id, identity.scope, payload.run_id
+            )
         except ThreadAccessError as exc:
             await stack.aclose()
             raise HTTPException(status_code=403, detail=str(exc)) from exc
@@ -321,7 +407,7 @@ def create_app(
             raise
 
         queue: asyncio.Queue[str | None] = asyncio.Queue()
-        task = asyncio.create_task(execute(graph, payload, turn_id, stack, queue))
+        task = asyncio.create_task(execute(graph, payload, turn_id, stack, queue, recorder))
         running.add(task)
         task.add_done_callback(running.discard)
 

@@ -19,3 +19,4 @@ class Settings(BaseSettings):
     db_role_secret: SecretStr = SecretStr(DEV_DB_ROLE_SECRET)
     admin_password: SecretStr | None = None
     cookie_secure: bool = False
+    code_version: str = ""
