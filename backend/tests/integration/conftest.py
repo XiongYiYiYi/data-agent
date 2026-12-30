@@ -22,8 +22,6 @@ def _database_url() -> str:
 @pytest.fixture(scope="session", autouse=True)
 def migrate_database() -> None:
     os.environ["DATABASE_URL"] = _database_url()
-    # 集成测试固定使用假模型，不受本机配置影响。
-    os.environ["MODEL_PROVIDER"] = "fake"
     os.environ.setdefault(
         "CHECKPOINT_DATABASE_URL",
         "postgresql://data_agent:data_agent@127.0.0.1:5432/data_agent",
