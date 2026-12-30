@@ -537,7 +537,11 @@
               "conclusion",
               "evidence",
               "clarification",
-              "step"
+              "step",
+              "table",
+              "notice",
+              "rejection",
+              "error"
             ],
             "title": "Kind",
             "type": "string"
@@ -776,6 +780,21 @@
           }
         },
         "summary": "Agui"
+      }
+    },
+    "/api/ask": {
+      "post": {
+        "description": "问答入口。请求和事件格式与 /api/agui 相同，暂不支持恢复。",
+        "operationId": "ask_api_ask_post",
+        "responses": {
+          "200": {
+            "content": {
+              "text/event-stream": {}
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Ask"
       }
     },
     "/api/auth/admin": {

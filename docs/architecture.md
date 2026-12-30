@@ -4,10 +4,10 @@
 
 ## 后端
 
-- `main.py` 组装数据库、假模型、假时钟和检查点连接池。
+- `main.py` 组装数据库、模型、假时钟和检查点连接池。
 - `api` 负责身份、请求清洗、校验和事件落库。
-- `agent` 定义验证图（`ingest` → `clarify` → `finish`），并封装 `ag-ui-langgraph` 的事件转换。
-- `modules/identity` 负责登录会话和数据范围；`modules/runtime` 负责会话归属、会话锁和历史存取；`modules/semantic` 见下节。其余业务模块只有空目录。
+- `agent` 定义验证图（`ingest` → `clarify` → `finish`），封装 `ag-ui-langgraph` 的事件转换；另有问答图 `ask.py`，见“问答流程”。
+- `modules/identity` 负责登录会话和数据范围；`modules/runtime` 负责会话归属、会话锁和历史存取；`modules/semantic` 见下节；`retrieval` 负责召回，`analysis` 负责意图解析和追问合并，`report` 负责结论填充和数字校验。其余业务模块只有空目录。
 - `infra` 放具体实现，`core` 放模型、时钟接口和内容块结构。
 
 数据库分四个 schema：`biz`、`app`、`eval`、`checkpoint`。`checkpoint` 里的表由 LangGraph 启动时创建，Alembic 忽略。表设计见 `docs/data-model.md`。
@@ -30,7 +30,24 @@
 - 只按时间拆分时补齐没有数据的时间桶。没有数据的日期一律按 0 处理，包括早于数据起点的日期。
 - 默认返回 100 行，最多 500 行。未指定排序的时间趋势被截断时保留最近的数据。
 - 同名商品的名称后附编号，例如 `空气炸锅 (#1)`。
-- `main` 组装 `ScopedQueries`，这是按身份取只读连接和 `Scope` 的唯一入口，相对日期以 `app.clock` 为准。`agent/recorded_query.py` 在执行查询时写入日志，随模型接入对外开放。
+- `main` 组装 `ScopedQueries`，这是按身份取只读连接和 `Scope` 的唯一入口，相对日期以 `app.clock` 为准。`agent/recorded_query.py` 在执行查询时写入日志。
+
+## 问答流程
+
+`POST /api/ask` 的请求、事件、鉴权、会话锁和落库方式与 `/api/agui` 相同，暂不接受 `resume`。执行记录登记失败时返回 503。
+
+1. `recall`：区域账号的问题涉及总部、全国或其他区域时直接拒答。随后用同义词词典做最长匹配，召回指标和模板。问题与模板触发问法完全一致时直接执行模板。
+2. `parse`：一次模型调用得到意图和查询参数，召回模板的触发问法作为少样本示例。
+3. `execute`：经 `recorded_query` 执行。`ScopeError` 直接拒答；`QueryError` 和格式错误进入 `repair`，合计最多修正两次，仍失败则拒答。
+4. `conclude`：模型只写带占位符的草稿，如 `{{0.gmv}}`，代码填入查询结果。草稿自带数字或引用无效时不展示结论。
+
+- 身份、`RunRecorder` 和中间结果放在 LangGraph 运行上下文，图状态只有问题和路由，不对外发送状态快照。
+- 追问：最近一次成功的查询存在 `app.threads.last_query`。模型声明 `follow_up` 后只给修改的字段，由代码合并。筛选按维度替换，值为 `null` 表示去掉。
+- 内容块依次为 `notice`（早于数据起点）、`table`、`evidence`、`conclusion` 或 `error`，`extra` 带 `runId` 和 `queryId`。拒答为 `rejection`，歧义为 `clarification`（日志记为 `rejected`，意图 `clarify`）。
+- 拒答和澄清的说明含数字时换成固定文案。
+- 单次执行限制步数、时间和成本。成本在每次模型调用前检查，因此可能超出一次调用的费用。超限或模型不可用时返回 `error` 块，执行记为 `failed`。
+- 模型客户端在 `infra/model.py`，对超时、429 和 5xx 有限重试。只有 `MODEL_PROVIDER=openai` 才启用真实模型。成本按配置单价估算，默认取高峰价。
+- 真实模型冒烟：`PYTHONPATH=backend uv run python -m evals.smoke --save`，案例和结果在 `backend/evals`。
 
 ## 登录与权限
 

@@ -41,6 +41,8 @@ class ThreadRecord(Base):
     owner_id: Mapped[str] = mapped_column(String(64), index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     scope: Mapped[str] = mapped_column(String(32))
+    # 最近一次成功执行的结构化查询，供追问使用。
+    last_query: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
 
 
 class MessageRecord(Base):

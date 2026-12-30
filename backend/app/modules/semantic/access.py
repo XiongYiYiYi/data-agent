@@ -50,3 +50,11 @@ class ScopedQueries:
     async def dimension_values(self, identity: Identity, dim: str) -> list[str]:
         service, scope = await self._bind(identity)
         return await service.dimension_values(dim, scope)
+
+    async def data_start(self, identity: Identity) -> date | None:
+        service, scope = await self._bind(identity)
+        return await service.data_start(scope)
+
+    async def today(self, identity: Identity) -> date:
+        service, _ = await self._bind(identity)
+        return service.today()

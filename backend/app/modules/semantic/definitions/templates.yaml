@@ -4,6 +4,7 @@ templates:
   metric_trend:
     name: 指标趋势
     examples: [最近 7 天 GMV 走势, 近 30 天转化率趋势]
+    keywords: [趋势, 走势, 变化趋势, 每天, 逐日]
     params:
       metric: {type: metric, default: gmv}
       period: {type: period, default: last_7_days}
@@ -15,6 +16,7 @@ templates:
   metric_by_dimension:
     name: 按维度对比
     examples: [各渠道客单价对比, 上周各品类销量排名]
+    keywords: [对比, 排名, 分布, 拆分]
     params:
       metric: {type: metric, default: gmv}
       dimension: {type: dimension, default: channel}
@@ -28,6 +30,7 @@ templates:
   overview:
     name: 经营概览
     examples: [昨天经营情况怎么样, 上周整体数据]
+    keywords: [经营情况, 经营概览, 整体数据, 大盘, 经营状况]
     params:
       period: {type: period, default: yesterday}
     query:
@@ -37,6 +40,7 @@ templates:
   region_compare:
     name: 区域对比
     examples: [各区域 GMV 对比, 哪个区域卖得最好]
+    keywords: [各区域, 哪个区域, 区域对比, 各地区, 区域排名]
     params:
       metric: {type: metric, default: gmv}
       period: {type: period, default: last_7_days}
@@ -49,6 +53,7 @@ templates:
   top_products:
     name: 商品排行
     examples: [近 30 天销量前 10 的商品, 卖得最好的商品]
+    keywords: [排行, 排行榜, 热销, 卖得最好的商品, 爆款]
     params:
       metric: {type: metric, default: gmv}
       period: {type: period, default: last_30_days}

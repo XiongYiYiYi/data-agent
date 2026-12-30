@@ -16,6 +16,7 @@ from app.modules.semantic.compiler import (
     Plan,
     Scope,
     compile_query,
+    data_start_query,
     plan_query,
     values_query,
 )
@@ -67,6 +68,13 @@ class SemanticService:
         if definition.values:
             return list(definition.values.values())
         return [row[0] for row in await self._fetch(values_query(self.catalog, dim, scope))]
+
+    async def data_start(self, scope: Scope) -> date | None:
+        (row,) = await self._fetch(data_start_query(self.catalog, scope))
+        return row[0]
+
+    def today(self) -> date:
+        return today_of(self._clock)
 
     async def _check_values(self, plan: Plan) -> None:
         for dim, values in plan.filters.items():

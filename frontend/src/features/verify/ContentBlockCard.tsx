@@ -5,6 +5,10 @@ const KIND_LABEL: Record<ContentBlock["kind"], string> = {
   evidence: "依据",
   clarification: "澄清",
   step: "步骤",
+  table: "表格",
+  notice: "提示",
+  rejection: "拒答",
+  error: "出错",
 };
 
 export function ContentBlockCard({ block }: { block: ContentBlock }) {

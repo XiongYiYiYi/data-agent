@@ -5,7 +5,16 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
-ContentKind = Literal["conclusion", "evidence", "clarification", "step"]
+ContentKind = Literal[
+    "conclusion",
+    "evidence",
+    "clarification",
+    "step",
+    "table",
+    "notice",
+    "rejection",
+    "error",
+]
 
 
 class ApiModel(BaseModel):

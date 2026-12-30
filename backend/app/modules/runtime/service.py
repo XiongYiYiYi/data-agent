@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from datetime import date, datetime
 from typing import Any, Literal
 
-from sqlalchemy import delete, select, text
+from sqlalchemy import delete, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -185,6 +185,17 @@ class RuntimeService:
         if inserted is None:
             raise DuplicateMessageError("消息号已存在，不支持编辑或重新生成")
 
+    async def drop_message(self, thread_id: str, message_id: str) -> None:
+        """撤回尚未执行的消息，让客户端可以用同一消息号重试。"""
+
+        async with self._session_factory() as session:
+            await session.execute(
+                delete(MessageRecord).where(
+                    MessageRecord.thread_id == thread_id, MessageRecord.message_id == message_id
+                )
+            )
+            await session.commit()
+
     async def save_block(
         self, thread_id: str, turn_id: str, block: ContentBlock, now: datetime
     ) -> StoredContentBlock:
@@ -213,6 +224,20 @@ class RuntimeService:
             stored = _stored_block(record)
             await session.commit()
         return stored
+
+    async def last_query(self, thread_id: str, owner_id: str, scope: str) -> dict[str, Any] | None:
+        async with self._session_factory() as session:
+            thread = _check_access(await session.get(ThreadRecord, thread_id), owner_id, scope)
+            return thread.last_query
+
+    async def save_last_query(self, thread_id: str, query: dict[str, Any]) -> None:
+        """调用方须已校验归属并持有会话锁。"""
+
+        async with self._session_factory() as session:
+            await session.execute(
+                update(ThreadRecord).where(ThreadRecord.id == thread_id).values(last_query=query)
+            )
+            await session.commit()
 
     async def get_interrupt(self, thread_id: str) -> ThreadInterrupt | None:
         """读取待恢复中断。"""

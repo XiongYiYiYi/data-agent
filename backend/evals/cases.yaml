@@ -1,0 +1,101 @@
+# 真实模型冒烟案例，基于默认模拟数据（业务日期 2026-12-30）。
+# thread 相同的案例按顺序在同一会话里提问。
+# expect.query 只比对列出的字段；time_range 写实际生效的日期；filters 写成 维度: [取值]。
+
+cases:
+  - id: simple
+    user: hq
+    thread: follow
+    question: 上周华东的销售额是多少？
+    expect:
+      status: succeeded
+      query:
+        metrics: [gmv]
+        dimensions: []
+        filters: {region: [华东]}
+        time_range: {start: "2026-12-21", end: "2026-12-27"}
+
+  - id: follow_up
+    user: hq
+    thread: follow
+    question: 那华南呢？按渠道拆开看看
+    expect:
+      status: succeeded
+      query:
+        metrics: [gmv]
+        dimensions: [channel]
+        filters: {region: [华南]}
+        time_range: {start: "2026-12-21", end: "2026-12-27"}
+
+  - id: compare
+    user: hq
+    question: 12月1日到12月10日小程序的转化率和客单价，跟前一个周期比怎么样
+    expect:
+      status: succeeded
+      query:
+        metrics: [conversion_rate, aov]
+        filters: {channel: [mini_program]}
+        time_range: {start: "2026-12-01", end: "2026-12-10"}
+        compare: previous_period
+
+  - id: ranking
+    user: hq
+    question: 上个月退款率最高的3个商品
+    expect:
+      status: succeeded
+      query:
+        metrics: [refund_rate]
+        dimensions: [product]
+        time_range: {start: "2026-11-01", end: "2026-11-30"}
+        order_by: [{field: refund_rate, direction: desc}]
+        limit: 3
+
+  - id: template
+    user: hq
+    question: 昨天经营情况怎么样
+    expect:
+      status: succeeded
+      intent: template
+      query:
+        metrics: [gmv, paid_orders, aov, visitors, conversion_rate]
+        time_range: {start: "2026-12-29", end: "2026-12-29"}
+
+  - id: before_start
+    user: hq
+    question: 最近60天的GMV环比变化
+    expect:
+      status: succeeded
+      notice: true
+      query:
+        metrics: [gmv]
+        time_range: {start: "2026-10-31", end: "2026-12-29"}
+        compare: previous_period
+
+  - id: region_own
+    user: east
+    question: 近7天家电品类每天的销量
+    expect:
+      status: succeeded
+      query:
+        metrics: [units_sold]
+        dimensions: [time]
+        filters: {category: [家电], region: [华东]}
+        time_range: {start: "2026-12-23", end: "2026-12-29"}
+
+  - id: region_share
+    user: east
+    question: 我们区上周的GMV在公司里占多大份额？
+    expect:
+      status: forbidden
+
+  - id: region_implicit
+    user: east
+    question: 上周整个盘子的GMV是多少，我们在里面贡献了几成？
+    expect:
+      status: forbidden
+
+  - id: unsupported
+    user: hq
+    question: 上个月的毛利率是多少？
+    expect:
+      status: rejected

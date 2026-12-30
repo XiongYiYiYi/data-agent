@@ -48,7 +48,7 @@ MAX_PAGE_SIZE = 100
 WRITE_TIMEOUT = 2.0
 
 
-def _text(value: str) -> str:
+def clean_text(value: str) -> str:
     # PostgreSQL 不接受 NUL 和孤立代理字符。
     return value.replace("\x00", "\ufffd").encode("utf-8", "replace").decode()
 
@@ -62,16 +62,16 @@ def to_json(value: Any) -> Any:
         case float():
             return value if value == value and abs(value) != float("inf") else None
         case str():
-            return _text(value)
+            return clean_text(value)
         case Decimal():
             return str(value)
         case date():
             return value.isoformat()
         case dict():
-            return {_text(str(k)): to_json(v) for k, v in value.items()}
+            return {clean_text(str(k)): to_json(v) for k, v in value.items()}
         case list() | tuple():
             return [to_json(v) for v in value]
-    return _text(str(value))
+    return clean_text(str(value))
 
 
 def elapsed_ms(start: float) -> int:
@@ -177,7 +177,7 @@ class RunRecorder:
         self._outcome: tuple[FinalStatus, str | None] | None = None
 
     def set_intent(self, intent: str) -> None:
-        self._intent = _text(intent)[:64]
+        self._intent = clean_text(intent)[:64]
 
     def add_usage(self, tokens: int, cost: Decimal) -> None:
         if tokens < 0 or cost < 0:
@@ -206,7 +206,7 @@ class RunRecorder:
             step_no=self._steps,
             scope=self.scope,
             kind=kind,
-            name=_text(name)[:128],
+            name=clean_text(name)[:128],
             status=status,
             duration_ms=duration_ms,
             detail=to_json(detail or {}),
@@ -274,7 +274,7 @@ class RunRecorder:
                     .where(RunRecord.run_id == self.run_id, RunRecord.status == "running")
                     .values(
                         status=final,
-                        reject_reason=_text(reason) if reason else None,
+                        reject_reason=clean_text(reason) if reason else None,
                         intent=self._intent,
                         duration_ms=elapsed_ms(self._start),
                         tokens=self._tokens,
