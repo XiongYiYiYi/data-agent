@@ -48,7 +48,7 @@ test("归因卡片：瀑布图、维度贡献、证据和依据", async ({ page 
   await expect(chart.locator(".recharts-bar-rectangle").last()).toBeVisible();
   await expect(chart).toContainText("访客数");
   await noOverflow(page);
-  await page.screenshot({ path: `e2e-screenshots/attr-card-${info.project.name}.png` });
+  await page.screenshot({ path: `e2e-screenshots/attribution-card-${info.project.name}.png` });
 
   await turn.getByRole("button", { name: "表格" }).click();
   await expect(turn.getByRole("table", { name: "因子拆解明细" })).toContainText("客单价");
@@ -90,7 +90,7 @@ test("归因卡片：各类状态", async ({ page }, info) => {
   await expect(unknown.getByTestId("waterfall")).toContainText("结构变化");
   await expect(unknown.getByRole("region", { name: "证据" })).toBeVisible();
   await noOverflow(page);
-  await page.screenshot({ path: `e2e-screenshots/attr-unknown-${info.project.name}.png` });
+  await page.screenshot({ path: `e2e-screenshots/attribution-unknown-${info.project.name}.png` });
 
   const short = await ask(page, "2026-10-05 至 2026-10-11 华南 GMV 为什么变化", "insufficient");
   await expect(short.getByRole("note")).toContainText("数据不足");

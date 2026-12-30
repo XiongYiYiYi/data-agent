@@ -56,13 +56,28 @@ def main() -> None:
                 PATROL_ON_STARTUP="true",
                 ADMIN_PASSWORD=os.environ["E2E_ADMIN_PASSWORD"],
             )
-            subprocess.run(
-                [sys.executable, "-m", "alembic", "-c", "backend/alembic.ini", "upgrade", "head"],
-                cwd=ROOT,
-                env={**os.environ, "PYTHONPATH": str(ROOT / "backend")},
-                check=True,
-                capture_output=True,
-            )
+            # 迁移会修改整个实例共用的角色，多套环境同时启动时排队。
+            conn.execute("SELECT pg_advisory_lock(hashtext('e2e-migrate'))")
+            try:
+                done = subprocess.run(
+                    [
+                        sys.executable,
+                        "-m",
+                        "alembic",
+                        "-c",
+                        "backend/alembic.ini",
+                        "upgrade",
+                        "head",
+                    ],
+                    cwd=ROOT,
+                    env={**os.environ, "PYTHONPATH": str(ROOT / "backend")},
+                    capture_output=True,
+                    text=True,
+                )
+            finally:
+                conn.execute("SELECT pg_advisory_unlock(hashtext('e2e-migrate'))")
+            if done.returncode:
+                raise SystemExit(f"迁移失败：{done.stderr[-2000:]}")
             from simulator.generate import generate
             from simulator.load import load
 
