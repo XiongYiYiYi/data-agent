@@ -267,6 +267,9 @@ class RunRecorder:
         reason = None
         if self._outcome and status != "failed":
             final, reason = self._outcome
+        elif self._outcome and self._outcome[0] == "failed":
+            # 保留失败代码，页面刷新后仍能提示原因。
+            reason = self._outcome[1]
         try:
             async with asyncio.timeout(WRITE_TIMEOUT), self._log.sessions() as session:
                 await session.execute(

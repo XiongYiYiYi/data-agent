@@ -445,6 +445,34 @@ export type ThreadMessage = {
 };
 
 /**
+ * ThreadRun
+ *
+ * 会话最近一次执行的状态。
+ */
+export type ThreadRun = {
+    /**
+     * Clientrunid
+     */
+    clientRunId: string | null;
+    /**
+     * Reason
+     */
+    reason: string | null;
+    /**
+     * Runid
+     */
+    runId: string;
+    /**
+     * Status
+     */
+    status: string;
+    /**
+     * Turnid
+     */
+    turnId: string;
+};
+
+/**
  * ThreadSnapshot
  *
  * 从数据库读出的会话历史。
@@ -455,10 +483,15 @@ export type ThreadSnapshot = {
      */
     contentBlocks: Array<StoredContentBlock>;
     interrupt: ThreadInterrupt | null;
+    lastRun: ThreadRun | null;
     /**
      * Messages
      */
     messages: Array<ThreadMessage>;
+    /**
+     * Running
+     */
+    running: boolean;
     /**
      * Threadid
      */

@@ -1,6 +1,11 @@
-"""问答流程：召回 → 解析 → 查询（失败时修正）→ 结论与数字校验。"""
+"""问答流程：召回 → 解析 →（澄清）→ 查询（失败时修正）→ 结论与校验。
+
+待恢复的中断以业务库为准。图跑完后先把待交付内容写进检查点，再在一个事务里落库。
+落库失败时，下次运行前对账补写。
+"""
 
 import asyncio
+import json
 import logging
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
@@ -9,39 +14,54 @@ from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
 from typing import Any, Literal, NotRequired, TypedDict
+from uuid import uuid4
 
 from ag_ui.core import (
     CustomEvent,
+    Interrupt,
     RunAgentInput,
+    RunErrorEvent,
+    RunFinishedCancelledOutcome,
     RunFinishedEvent,
+    RunFinishedInterruptOutcome,
     RunStartedEvent,
     StepFinishedEvent,
     StepStartedEvent,
 )
+from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.runtime import Runtime
+from langgraph.types import Command, interrupt
 from pydantic import ValidationError
 
-from app.agent.prompts import conclude_prompt, parse_prompt, repair_prompt
+from app.agent.prompts import chosen_prompt, conclude_prompt, parse_prompt, repair_prompt
 from app.agent.recorded_query import recorded_query
 from app.agent.runner import CONTENT_BLOCK_EVENT
+from app.core.clock import Clock
 from app.core.content import ContentBlock, ContentKind
 from app.core.model import ChatMessage, ChatModel, ModelError
+from app.modules.analysis.clarify import candidates, compatible, executable, fill, pin_time
 from app.modules.analysis.intent import ParsedIntent, load_json, merge_query
 from app.modules.identity.catalog import Identity
 from app.modules.report.answer import (
     CheckError,
     basis,
     coverage_notices,
-    render_conclusion,
     safe_text,
     table,
 )
+from app.modules.report.facts import build_facts, compose, default_picks, needs_choice, pick
 from app.modules.retrieval.recall import Recall, Retriever
-from app.modules.runtime.runlog import RunLog, RunRecorder, clean_text, to_json
-from app.modules.runtime.service import RuntimeService
+from app.modules.runtime.runlog import FinalStatus, RunLog, RunRecorder, clean_text, to_json
+from app.modules.runtime.service import (
+    PendingInterrupt,
+    RuntimeService,
+    StoredInterrupt,
+    ThreadInterrupt,
+)
 from app.modules.semantic.access import ScopedQueries
 from app.modules.semantic.catalog import REGION, TIME, load_catalog
+from app.modules.semantic.compiler import Scope
 from app.modules.semantic.guard import check_question_scope, check_raw_scope
 from app.modules.semantic.query import QueryError, ScopeError
 from app.modules.semantic.service import QueryResult
@@ -52,7 +72,8 @@ logger = logging.getLogger(__name__)
 MAX_REPAIRS = 2
 UNSUPPORTED = "这个问题超出了当前支持的指标和维度范围，暂时无法回答。"
 UNPARSED = "没能把这个问题转换成可执行的查询，请换个说法或调整条件后再试。"
-CLARIFY = "还不能确定你想看哪个指标，请补充后重新提问。"
+CLARIFY = "你想查看哪个指标？"
+EXPIRED = "这次澄清已失效，请重新提问。"
 
 
 @dataclass(frozen=True)
@@ -71,11 +92,42 @@ class LimitError(Exception):
         self.message = message
 
 
+class TurnError(Exception):
+    """请求在开始执行前被拒绝。"""
+
+    def __init__(self, status: int, message: str) -> None:
+        super().__init__(message)
+        self.status = status
+        self.message = message
+
+
 class AskState(TypedDict):
-    """图状态只放问题和路由，身份、日志句柄和中间结果都在运行上下文里。"""
+    """写入检查点的图状态。身份和日志句柄不在这里。"""
 
     question: str
+    turn: str
     next: NotRequired[str]
+    # 澄清所需的候选指标和已确定的查询条件。
+    pending: NotRequired[dict[str, Any]]
+    # 待交付到业务库的结果，落库失败后据此补写。
+    delivery: NotRequired[dict[str, Any]]
+
+
+@dataclass(frozen=True)
+class Resume:
+    """校验过的恢复请求。metric 为空表示取消。"""
+
+    stored: StoredInterrupt
+    internal: dict[str, Any]
+    metric: str | None
+
+
+def _config(thread_id: str, checkpoint_id: str | None = None) -> dict[str, Any]:
+    # 会话号不含斜杠，加前缀后不会和验证流程的检查点冲突。
+    conf = {"thread_id": f"ask/{thread_id}"}
+    if checkpoint_id:
+        conf["checkpoint_id"] = checkpoint_id
+    return {"configurable": conf}
 
 
 @dataclass
@@ -98,23 +150,58 @@ class AskContext:
     error: str = ""
     result: QueryResult | None = None
     query_id: str = ""
+    blocks: list[dict[str, Any]] = field(default_factory=list)
+    outcome: tuple[FinalStatus, str | None] = ("succeeded", None)
+    last_query: dict[str, Any] | None = None
+    pending: dict[str, Any] | None = None
+    resumed: str | None = None
+    chosen: str | None = None
+    draft: dict[str, Any] = field(default_factory=dict)
 
     def spend_step(self) -> None:
         self.steps += 1
         if self.steps > self.limits.max_steps:
             raise LimitError("max_steps", "本次分析的步骤过多，已停止。请简化问题后重试。")
 
-    def block(self, kind: ContentKind, title: str, body: str, **extra: Any) -> dict[str, Any]:
+    def settle(self, status: FinalStatus, reason: str | None = None) -> None:
+        self.outcome = (status, reason)
+        self.recorder.set_outcome(status, reason)
+
+    def block(self, kind: ContentKind, title: str, body: str, **extra: Any) -> None:
         extra = {"runId": self.recorder.run_id, **extra}
         if self.query_id:
             extra["queryId"] = self.query_id
         block = ContentBlock(
             id=f"{self.turn_id}:{kind}", kind=kind, title=title, body=body, extra=to_json(extra)
         )
-        return {"block": block.model_dump(by_alias=True)}
+        self.blocks.append(block.model_dump(by_alias=True))
 
 
 Node = Callable[[AskState, Runtime[AskContext]], Awaitable[str]]
+
+
+def _delivery(ctx: AskContext) -> dict[str, Any]:
+    return to_json(
+        {
+            "turn": ctx.turn_id,
+            "scope": ctx.identity.scope,
+            "resumed": ctx.resumed,
+            "chosen": ctx.chosen,
+            "blocks": ctx.blocks,
+            "query": ctx.last_query,
+            "outcome": list(ctx.outcome),
+        }
+    )
+
+
+def _clarify(state: AskState) -> dict[str, str]:
+    # 只做中断。选择由服务端校验后放进运行上下文，重试时不会沿用上次的值。
+    interrupt({"turn": state["turn"]})
+    return {"next": "apply"}
+
+
+def _deliver(state: AskState, runtime: Runtime[AskContext]) -> dict[str, Any]:
+    return {"delivery": _delivery(runtime.context)}
 
 
 class AskAgent:
@@ -124,69 +211,204 @@ class AskAgent:
         queries: ScopedQueries,
         runtime: RuntimeService,
         run_log: RunLog,
+        clock: Clock,
         limits: Limits | None = None,
     ) -> None:
         self._model = model
         self._queries = queries
         self._runtime = runtime
         self.run_log = run_log
+        self._clock = clock
         self._limits = limits or Limits()
         self._catalog = load_catalog()
         self._retriever = Retriever(self._catalog)
-        self._graph = self._build()
+        self._saver: BaseCheckpointSaver | None = None
+        self._graph: Any = None
 
-    def _build(self) -> Any:
+    def attach(self, checkpointer: BaseCheckpointSaver) -> None:
+        """检查点连接在应用启动后才可用。"""
+
+        self._saver = checkpointer
+        self._graph = self._build(checkpointer)
+
+    def _build(self, checkpointer: BaseCheckpointSaver) -> Any:
         nodes: dict[str, Node] = {
             "recall": self._recall,
             "parse": self._parse,
+            "apply": self._apply,
             "execute": self._execute,
             "repair": self._repair,
             "conclude": self._conclude,
         }
         builder = StateGraph(AskState, context_schema=AskContext)
+        targets = [*nodes, "clarify", "deliver"]
         for name, node in nodes.items():
             builder.add_node(name, self._wrap(name, node))
-            builder.add_conditional_edges(name, lambda s: s["next"], [*nodes, END])
+            builder.add_conditional_edges(name, lambda s: s["next"], targets)
+        builder.add_node("clarify", _clarify)
+        builder.add_edge("clarify", "apply")
+        builder.add_node("deliver", _deliver)
+        builder.add_edge("deliver", END)
         builder.add_edge(START, "recall")
-        return builder.compile()
+        return builder.compile(checkpointer=checkpointer)
 
     @staticmethod
-    def _wrap(name: str, node: Node) -> Callable[..., Awaitable[dict[str, str]]]:
-        async def run(state: AskState, runtime: Runtime[AskContext]) -> dict[str, str]:
+    def _wrap(name: str, node: Node) -> Callable[..., Awaitable[dict[str, Any]]]:
+        async def run(state: AskState, runtime: Runtime[AskContext]) -> dict[str, Any]:
             ctx = runtime.context
             ctx.spend_step()
             runtime.stream_writer({"start": name})
             async with ctx.recorder.step("step", name) as step:
-                # 在节点内限时，不打断调用方落库。
                 async with asyncio.timeout(ctx.deadline - time.monotonic()):
                     target = await node(state, runtime)
                 step.detail["next"] = "end" if target == END else target
             runtime.stream_writer({"end": name})
-            return {"next": target}
+            update: dict[str, Any] = {"next": "deliver" if target == END else target}
+            if target == "clarify":
+                update["pending"] = ctx.pending
+            return update
 
         return run
 
-    async def stream(
-        self, payload: RunAgentInput, identity: Identity, recorder: RunRecorder, question: str
-    ) -> AsyncIterator[Any]:
-        """产出 AG-UI 事件。内容块由调用方落库后再推送。"""
+    async def _forget(self, thread_id: str) -> None:
+        assert self._saver is not None
+        await self._saver.adelete_thread(_config(thread_id)["configurable"]["thread_id"])
 
+    async def _forget_quietly(self, thread_id: str) -> None:
+        # 结果已经落库，残留的检查点留到下次对账时清理。
+        try:
+            await self._forget(thread_id)
+        except Exception:
+            logger.exception("清理检查点失败")
+
+    async def _commit(self, thread_id: str, delivery: dict[str, Any]) -> list[Any]:
+        blocks = [ContentBlock.model_validate(b) for b in delivery["blocks"]]
+        stored = await self._runtime.commit_turn(
+            thread_id, delivery["turn"], blocks, self._clock.now(), last_query=delivery["query"]
+        )
+        await self._forget_quietly(thread_id)
+        return [
+            CustomEvent(name=CONTENT_BLOCK_EVENT, value=b.model_dump(by_alias=True)) for b in stored
+        ]
+
+    async def reconcile(self, thread_id: str, identity: Identity) -> StoredInterrupt | None:
+        """持锁后、运行前对账，返回仍然有效的中断。"""
+
+        stored = await self._runtime.stored_interrupt(thread_id)
+        if stored is not None:
+            return stored
+        snapshot = await self._graph.aget_state(_config(thread_id))
+        if snapshot.created_at is None:
+            return None
+        delivery = snapshot.values.get("delivery")
+        if (
+            delivery
+            and delivery["resumed"] is None
+            and identity.scope in ("all", delivery["scope"])
+            and not await self._runtime.has_blocks(thread_id, [b["id"] for b in delivery["blocks"]])
+        ):
+            await self._commit(thread_id, delivery)
+        else:
+            # 中断没能写进业务库，或结果早已交付，这份检查点作废。
+            await self._forget(thread_id)
+        return None
+
+    async def _expire(self, thread_id: str, turn_id: str) -> None:
+        block = ContentBlock(
+            id=f"{turn_id}:error",
+            kind="error",
+            title="澄清已失效",
+            body=EXPIRED,
+            extra={"code": "expired"},
+        )
+        await self._runtime.commit_turn(thread_id, turn_id, [block], self._clock.now())
+        await self._forget_quietly(thread_id)
+
+    async def prepare_resume(
+        self, payload: RunAgentInput, identity: Identity, stored: StoredInterrupt | None
+    ) -> Resume:
+        """重新校验权限和候选值。不通过时中断保持不变。"""
+
+        if stored is None:
+            raise TurnError(409, "当前没有待恢复的中断")
+        entries = payload.resume or []
+        expected = [item.id for item in stored.interrupt.interrupts]
+        if stored.internal is None or [e.interrupt_id for e in entries] != expected:
+            raise TurnError(409, "恢复内容与待处理中断不匹配")
+        internal, entry = stored.internal, entries[0]
+        if entry.status == "cancelled":
+            return Resume(stored, internal, None)
+        if internal["scope"] != identity.scope:
+            raise TurnError(403, "数据权限已变化，请取消后重新提问")
+        metric = (entry.payload or {}).get("metric")
+        if not metric or metric not in internal["options"]:
+            raise TurnError(422, "请从候选项中选择一个指标")
+        if not compatible(self._catalog, internal["draft"], metric):
+            raise TurnError(422, "该指标已不可用，请选择其他指标或取消")
+        paused = await self._graph.aget_state(_config(payload.thread_id, internal["checkpoint"]))
+        if paused.created_at is None or "clarify" not in paused.next:
+            await self._expire(payload.thread_id, stored.interrupt.turn_id)
+            raise TurnError(409, EXPIRED)
+        return Resume(stored, internal, metric)
+
+    async def stream(
+        self,
+        payload: RunAgentInput,
+        identity: Identity,
+        recorder: RunRecorder,
+        turn_id: str,
+        question: str,
+        resume: Resume | None = None,
+    ) -> AsyncIterator[Any]:
+        """产出 AG-UI 事件。内容块整轮落库后才推送。"""
+
+        thread = payload.thread_id
         ctx = AskContext(
             identity,
             recorder,
-            payload.thread_id,
-            str(payload.messages[-1].id),
+            thread,
+            turn_id,
             self._limits,
             deadline=time.monotonic() + self._limits.timeout,
         )
-        yield RunStartedEvent(thread_id=payload.thread_id, run_id=payload.run_id)
+        yield RunStartedEvent(thread_id=thread, run_id=payload.run_id)
+        done = RunFinishedEvent(thread_id=thread, run_id=payload.run_id)
+
+        graph_input: Any = {"question": question, "turn": turn_id}
+        config = _config(thread)
+        if resume is not None:
+            recorder.set_intent("clarify")
+            ctx.resumed = resume.stored.interrupt.interrupts[0].id
+            if resume.metric is None:
+                ctx.block("notice", "已取消", "已取消这次提问。", code="cancelled")
+                await recorder.event("step", "cancel", "ok", 0)
+                recorder.set_outcome("cancelled")
+                for event in await self._commit(thread, _delivery(ctx)):
+                    yield event
+                yield RunFinishedEvent(
+                    thread_id=thread, run_id=payload.run_id, outcome=RunFinishedCancelledOutcome()
+                )
+                return
+            ctx.chosen = resume.metric
+            latest = (await self._graph.aget_state(config)).values.get("delivery")
+            if latest and (latest["resumed"], latest["chosen"]) == (ctx.resumed, ctx.chosen):
+                # 上次用同样的选择已经跑完，只是没落库，直接补写。
+                await recorder.event("step", "backfill", "ok", 0)
+                status, reason = latest["outcome"]
+                recorder.set_outcome(status, reason)
+                for event in await self._commit(thread, latest):
+                    yield event
+                yield done
+                return
+            # 每次都从暂停时的检查点开始，失败重试时采用新的选择。
+            config = _config(thread, resume.internal["checkpoint"])
+            graph_input = Command(resume=True)
+
+        config["recursion_limit"] = self._limits.max_steps + 5
         failure: tuple[str, str] | None = None
         try:
             events = self._graph.astream(
-                {"question": question},
-                {"recursion_limit": self._limits.max_steps + 5},
-                context=ctx,
-                stream_mode="custom",
+                graph_input, config, context=ctx, stream_mode="custom", durability="exit"
             )
             async with aclosing(events):
                 async for event in events:
@@ -194,8 +416,6 @@ class AskAgent:
                         yield StepStartedEvent(step_name=event["start"])
                     elif "end" in event:
                         yield StepFinishedEvent(step_name=event["end"])
-                    else:
-                        yield CustomEvent(name=CONTENT_BLOCK_EVENT, value=event["block"])
         except LimitError as exc:
             failure = (exc.code, exc.message)
         except TimeoutError:
@@ -203,13 +423,96 @@ class AskAgent:
         except ModelError as exc:
             logger.warning("模型调用失败：%s", exc)
             failure = ("model_error", "模型服务暂时不可用，请稍后重试。")
+
         if failure:
             code, message = failure
             await recorder.event("step", "abort", "error", 0, {"code": code})
-            recorder.set_outcome("failed", code)
-            block = ctx.block("error", "执行出错", message, code=code)["block"]
-            yield CustomEvent(name=CONTENT_BLOCK_EVENT, value=block)
-        yield RunFinishedEvent(thread_id=payload.thread_id, run_id=payload.run_id)
+            ctx.settle("failed", code)
+            if resume is not None:
+                # 保留中断，用户可以重试或取消。
+                yield RunErrorEvent(message=message, code=code)
+                return
+            ctx.block("error", "执行出错", message, code=code)
+            delivery = _delivery(ctx)
+        else:
+            snapshot = await self._graph.aget_state(_config(thread))
+            if snapshot.interrupts and ctx.pending and resume is None:
+                for event in await self._pause(
+                    ctx, payload, snapshot.config["configurable"]["checkpoint_id"]
+                ):
+                    yield event
+                return
+            delivery = snapshot.values.get("delivery")
+            if not delivery or (delivery["turn"], delivery["chosen"]) != (turn_id, ctx.chosen):
+                raise RuntimeError("问答图没有产出本轮结果")
+            if resume is not None and ctx.result is None and ctx.outcome[0] == "rejected":
+                # 没有查出结果，保留中断，让用户改选或取消。
+                ctx.settle("failed", "no_result")
+                yield RunErrorEvent(
+                    message="没能按所选指标完成查询，请重试、改选其他指标或取消。",
+                    code="no_result",
+                )
+                return
+        for event in await self._commit(thread, delivery):
+            yield event
+        yield done
+
+    async def _pause(
+        self, ctx: AskContext, payload: RunAgentInput, checkpoint_id: str
+    ) -> list[Any]:
+        assert ctx.pending is not None
+        options, message = ctx.pending["options"], ctx.pending["message"]
+        choices = [{"key": k, "name": self._catalog.metrics[k].name} for k in options]
+        interrupt_id = uuid4().hex
+        schema = {
+            "type": "object",
+            "properties": {
+                "metric": {
+                    "type": "string",
+                    "title": "指标",
+                    "oneOf": [{"const": c["key"], "title": c["name"]} for c in choices],
+                }
+            },
+            "required": ["metric"],
+        }
+        item = PendingInterrupt(
+            id=interrupt_id, reason="clarification", message=message, response_schema=schema
+        )
+        internal = {
+            "checkpoint": checkpoint_id,
+            "scope": ctx.identity.scope,
+            "options": options,
+            "draft": ctx.pending["draft"],
+        }
+        ctx.block(
+            "clarification", "需要补充信息", message, options=choices, interruptId=interrupt_id
+        )
+        stored = await self._runtime.commit_turn(
+            ctx.thread_id,
+            ctx.turn_id,
+            [ContentBlock.model_validate(b) for b in ctx.blocks],
+            self._clock.now(),
+            pause=StoredInterrupt(
+                ThreadInterrupt(turn_id=ctx.turn_id, interrupts=[item]), internal
+            ),
+        )
+        outcome = RunFinishedInterruptOutcome(
+            interrupts=[
+                Interrupt(
+                    id=interrupt_id,
+                    reason="clarification",
+                    message=message,
+                    response_schema=schema,
+                )
+            ]
+        )
+        return [
+            *(
+                CustomEvent(name=CONTENT_BLOCK_EVENT, value=b.model_dump(by_alias=True))
+                for b in stored
+            ),
+            RunFinishedEvent(thread_id=payload.thread_id, run_id=payload.run_id, outcome=outcome),
+        ]
 
     async def _chat(self, ctx: AskContext, name: str, messages: list[ChatMessage]) -> str:
         if ctx.cost >= ctx.limits.max_cost:
@@ -235,9 +538,9 @@ class AskAgent:
         reason: str,
     ) -> str:
         ctx = runtime.context
-        ctx.recorder.set_outcome(status, reason[:500])
+        ctx.settle(status, reason[:500])
         title = "无权查看" if status == "forbidden" else "暂时无法回答"
-        runtime.stream_writer(ctx.block("rejection", title, message, status=status))
+        ctx.block("rejection", title, message, status=status)
         return END
 
     def _forbid(self, runtime: Runtime[AskContext], message: str) -> str:
@@ -270,6 +573,11 @@ class AskAgent:
             ctx.query = spec.model_dump(mode="json", exclude_none=True)
             return "execute"
 
+        await self._open_dialog(ctx, question)
+        return "parse"
+
+    async def _open_dialog(self, ctx: AskContext, question: str) -> None:
+        who = ctx.identity
         ctx.previous = await self._runtime.last_query(ctx.thread_id, who.id, who.scope)
         values = {
             d: await self._queries.dimension_values(who, d)
@@ -286,7 +594,66 @@ class AskAgent:
             ctx.previous,
         )
         ctx.messages = [ChatMessage("system", prompt), ChatMessage("user", question)]
-        return "parse"
+        if ctx.chosen:
+            ctx.messages.append(
+                ChatMessage("system", chosen_prompt(self._catalog, ctx.chosen, ctx.draft))
+            )
+
+    async def _ask_back(self, runtime: Runtime[AskContext], parsed: ParsedIntent) -> str:
+        ctx = runtime.context
+        # 空值表示没有这项条件。
+        draft = {k: v for k, v in (parsed.query or {}).items() if v is not None}
+        if parsed.follow_up and ctx.previous:
+            draft = merge_query(ctx.previous, parsed.query or {})
+        draft.pop("metrics", None)
+        draft = pin_time(draft, ctx.today)
+        try:
+            check_raw_scope(ctx.identity, draft)
+        except ScopeError as exc:
+            ctx.recorder.set_intent("forbidden")
+            await ctx.recorder.event("step", "scope_check", "forbidden", 0, {"code": exc.code})
+            return self._forbid(runtime, exc.message)
+        options = candidates(self._catalog, draft, parsed.options, ctx.recall.metrics)
+        if not options:
+            return self._reject(runtime, "rejected", UNPARSED, "没有可用的候选指标")
+        ctx.pending = to_json(
+            {"options": options, "draft": draft, "message": safe_text(parsed.message, CLARIFY)}
+        )
+        return "clarify"
+
+    async def _apply(self, state: AskState, runtime: Runtime[AskContext]) -> str:
+        """用当前身份重新检查后，按用户的选择继续。"""
+
+        ctx, question = runtime.context, state["question"]
+        pending = state.get("pending")
+        if not pending or ctx.chosen not in pending["options"]:
+            raise RuntimeError("缺少已校验的澄清选择")
+        assert ctx.chosen is not None
+        who = ctx.identity
+        ctx.draft = pending["draft"]
+        query = fill(self._catalog, ctx.draft, ctx.chosen)
+        try:
+            check_question_scope(who, question)
+            check_raw_scope(who, query)
+            ctx.today = await self._queries.today(who)
+            ready = executable(self._catalog, query, Scope(who.region_name), ctx.today)
+        except ScopeError as exc:
+            ctx.recorder.set_intent("forbidden")
+            await ctx.recorder.event("step", "scope_check", "forbidden", 0, {"code": exc.code})
+            return self._forbid(runtime, exc.message)
+        await ctx.recorder.event("step", "clarified", "ok", 0, {"metric": ctx.chosen})
+        ctx.recorder.set_intent("query")
+        ctx.data_start = await self._queries.data_start(who)
+        ctx.recall = self._retriever.recall(question)
+        await self._open_dialog(ctx, question)
+        if not ready or not pending["draft"]:
+            # 条件不全或有误时，带着选定的指标重新解析。
+            return "parse"
+        ctx.query = query
+        ctx.messages.append(
+            ChatMessage("assistant", json.dumps({"intent": "query", "query": query}))
+        )
+        return "execute"
 
     async def _parse(self, state: AskState, runtime: Runtime[AskContext]) -> str:
         return await self._understand(runtime, "parse_intent")
@@ -356,17 +723,9 @@ class AskAgent:
                 message = safe_text(parsed.message, UNSUPPORTED)
                 return self._reject(runtime, "rejected", message, message)
             case "clarify":
-                options = [
-                    {"key": k, "name": self._catalog.metrics[k].name}
-                    for k in dict.fromkeys(parsed.options)
-                    if k in self._catalog.metrics
-                ]
-                message = safe_text(parsed.message, CLARIFY)
-                ctx.recorder.set_outcome("rejected", f"需要澄清：{message}")
-                runtime.stream_writer(
-                    ctx.block("clarification", "需要补充信息", message, options=options)
-                )
-                return END
+                if ctx.chosen:
+                    return self._retry(runtime, "用户已选定指标，不能再次澄清")
+                return await self._ask_back(runtime, parsed)
             case "template":
                 assert parsed.template is not None
                 try:
@@ -386,6 +745,9 @@ class AskAgent:
                 ctx.query = parsed.query
                 if parsed.follow_up and ctx.previous:
                     ctx.query = merge_query(ctx.previous, parsed.query)
+        if ctx.chosen:
+            # 恢复后只能查询用户选定的指标。
+            ctx.query = fill(self._catalog, ctx.query, ctx.chosen)
         return "execute"
 
     async def _execute(self, state: AskState, runtime: Runtime[AskContext]) -> str:
@@ -404,63 +766,62 @@ class AskAgent:
         if ctx.identity.region_name:
             # 本区域由权限自动限定，追问时不必带着。
             saved["filters"] = [f for f in saved["filters"] if f["dimension"] != REGION]
-        await self._runtime.save_last_query(ctx.thread_id, saved)
+        ctx.last_query = saved
 
         notices = coverage_notices(result, ctx.data_start)
         if notices:
-            runtime.stream_writer(
-                ctx.block(
-                    "notice",
-                    "数据覆盖提示",
-                    "\n".join(notices),
-                    code="before_data_start",
-                    dataStart=ctx.data_start,
-                )
+            ctx.block(
+                "notice",
+                "数据覆盖提示",
+                "\n".join(notices),
+                code="before_data_start",
+                dataStart=ctx.data_start,
             )
         summary = f"共 {len(result.rows)} 行" + ("，结果已截断" if result.truncated else "")
-        runtime.stream_writer(
-            ctx.block("table", "查询结果", summary, **table(self._catalog, result))
-        )
+        ctx.block("table", "查询结果", summary, **table(self._catalog, result))
         text, detail = basis(self._catalog, result)
-        runtime.stream_writer(ctx.block("evidence", "口径说明", text, **detail))
+        ctx.block("evidence", "口径说明", text, **detail)
         return "conclude"
 
     async def _conclude(self, state: AskState, runtime: Runtime[AskContext]) -> str:
         ctx, result = runtime.context, runtime.context.result
         assert result is not None
         if not result.rows:
-            runtime.stream_writer(
-                ctx.block("conclusion", "结论", "所选条件下没有数据。", verified=True)
-            )
+            ctx.block("conclusion", "结论", "所选条件下没有数据。", verified=True)
             return END
-        system, user = conclude_prompt(
-            self._catalog, result, state["question"], bool(coverage_notices(result, ctx.data_start))
-        )
-        text = await self._chat(
-            ctx, "write_conclusion", [ChatMessage("system", system), ChatMessage("user", user)]
-        )
-        async with ctx.recorder.step("step", "check_numbers") as step:
+        facts = build_facts(self._catalog, result, ctx.data_start)
+        chosen = default_picks(facts, result)
+        source = "default"
+        if needs_choice(facts, result):
+            system, user = conclude_prompt(facts, state["question"])
+            text = await self._chat(
+                ctx, "pick_facts", [ChatMessage("system", system), ChatMessage("user", user)]
+            )
             try:
-                try:
-                    draft = load_json(text)
-                except (ValueError, RecursionError):
-                    draft = None
-                body = draft.get("text") if isinstance(draft, dict) else None
-                if not isinstance(body, str):
-                    raise CheckError("结论格式不正确")
-                conclusion = render_conclusion(self._catalog, result, body)
+                reply = load_json(text)
+            except (ValueError, RecursionError):
+                reply = None
+            picked = pick(facts, reply.get("facts") if isinstance(reply, dict) else None)
+            if picked:
+                chosen, source = picked, "model"
+            else:
+                source = "fallback"
+        async with ctx.recorder.step(
+            "step", "check_numbers", source=source, facts=[f.id for f in chosen]
+        ) as step:
+            try:
+                caution = bool(coverage_notices(result, ctx.data_start))
+                conclusion = compose(self._catalog, result, chosen, caution, ctx.data_start)
             except CheckError as exc:
                 step.status = "invalid"
                 step.detail["message"] = str(exc)
-                ctx.recorder.set_outcome("invalid", str(exc))
-                runtime.stream_writer(
-                    ctx.block(
-                        "error",
-                        "结论未通过校验",
-                        f"{exc}，已隐藏结论。请直接查看查询结果。",
-                        code="check_failed",
-                    )
+                ctx.settle("invalid", str(exc))
+                ctx.block(
+                    "error",
+                    "结论未通过校验",
+                    f"{exc}，已隐藏结论。请直接查看查询结果。",
+                    code="check_failed",
                 )
                 return END
-        runtime.stream_writer(ctx.block("conclusion", "结论", conclusion, verified=True))
+        ctx.block("conclusion", "结论", conclusion, verified=True)
         return END

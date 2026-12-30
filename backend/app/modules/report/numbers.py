@@ -2,7 +2,6 @@
 
 import re
 import unicodedata
-from collections.abc import Iterable
 
 _CN = "零〇一二两三四五六七八九十百千万亿壹贰叁肆伍陆柒捌玖拾佰仟"
 _UNITS = "个成倍元块单件人次名位天日周月年号点项条家款种类笔折季%"
@@ -35,14 +34,6 @@ _PLAIN = re.compile(
 
 def _normalize(text: str) -> str:
     return unicodedata.normalize("NFKC", text)
-
-
-def strip_known(text: str, known: Iterable[str]) -> str:
-    """去掉可以原样出现的名称，例如带编号的商品名。"""
-
-    for word in sorted({w for w in known if w}, key=len, reverse=True):
-        text = text.replace(word, "□")
-    return text
 
 
 def has_number(text: str) -> bool:

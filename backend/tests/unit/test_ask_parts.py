@@ -11,7 +11,8 @@ from pydantic import ValidationError
 from app.agent.prompts import parse_prompt
 from app.modules.analysis.intent import ParsedIntent, load_json, merge_query
 from app.modules.identity.catalog import Identity
-from app.modules.report.answer import CheckError, coverage_notices, render_conclusion, safe_text
+from app.modules.report.answer import CheckError, coverage_notices, safe_text
+from app.modules.report.facts import build_facts, compose, pick
 from app.modules.report.numbers import has_number
 from app.modules.retrieval.recall import Lexicon, Retriever, TemplateHit
 from app.modules.semantic.catalog import load_catalog
@@ -164,15 +165,11 @@ def make_result(**kw: Any) -> QueryResult:
 
 
 def test_render_conclusion() -> None:
-    text = render_conclusion(
-        CATALOG,
-        make_result(),
-        "{{period}}，GMV 为 {{0.gmv}}，环比{{0.gmv__change}}；"
-        "转化率 {{0.conversion_rate}}，环比{{0.conversion_rate__change}}。",
-    )
+    result = make_result()
+    text = compose(CATALOG, result, build_facts(CATALOG, result))
     assert text == (
-        "2026-12-28 至 2026-12-29，GMV 为 1,234.50元，环比上升 23.45%；"
-        "转化率 2.00%，环比下降 1.00个百分点。"
+        "2026-12-28 至 2026-12-29，全部区域：GMV为 1,234.50元，环比上升 23.45%（上期 1,000.00元）；"
+        "转化率为 2.00%，环比下降 1.00个百分点（上期 3.00%）。"
     )
 
 
@@ -181,19 +178,19 @@ def test_render_conclusion() -> None:
     [
         "",
         "表现不错",
-        "{{period}}表现不错",
-        "GMV 为 1234.5 元",
-        "GMV 为 {{0.gmv}}，增长 20%",
-        "GMV 为 {{0.gmv}}，约一千二百元",
-        "GMV 为 {{0.gmv}}，翻倍了",
-        "GMV 为 {{9.gmv}}",
-        "GMV 为 {{0.profit}}",
-        "GMV 为 {{0.gmv}} {gmv}",
+        [],
+        ["GMV 为 1234.5 元"],
+        ["f1", "f9"],
+        [1],
+        {"f1": True},
+        None,
     ],
 )
-def test_render_rejects(draft: str) -> None:
+def test_render_rejects(draft: Any) -> None:
+    result = make_result()
+    assert pick(build_facts(CATALOG, result), draft) is None
     with pytest.raises(CheckError):
-        render_conclusion(CATALOG, make_result(), draft)
+        compose(CATALOG, result, [])
 
 
 @pytest.mark.parametrize(

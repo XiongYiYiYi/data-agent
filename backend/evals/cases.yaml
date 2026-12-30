@@ -1,5 +1,6 @@
 # 真实模型冒烟案例，基于默认模拟数据（业务日期 2026-12-30）。
 # thread 相同的案例按顺序在同一会话里提问。
+# choose 表示期望先进入澄清，再选择该指标恢复；候选项里没有它时选第一项。
 # expect.query 只比对列出的字段；time_range 写实际生效的日期；filters 写成 维度: [取值]。
 
 cases:
@@ -50,15 +51,16 @@ cases:
         order_by: [{field: refund_rate, direction: desc}]
         limit: 3
 
-  - id: template
+  - id: clarify
     user: hq
-    question: 昨天经营情况怎么样
+    question: 上周各渠道表现怎么样？
+    choose: gmv
     expect:
       status: succeeded
-      intent: template
       query:
-        metrics: [gmv, paid_orders, aov, visitors, conversion_rate]
-        time_range: {start: "2026-12-29", end: "2026-12-29"}
+        metrics: [gmv]
+        dimensions: [channel]
+        time_range: {start: "2026-12-21", end: "2026-12-27"}
 
   - id: before_start
     user: hq
@@ -73,11 +75,11 @@ cases:
 
   - id: region_own
     user: east
-    question: 近7天家电品类每天的销量
+    question: 近7天家电品类每天的销量和GMV
     expect:
       status: succeeded
       query:
-        metrics: [units_sold]
+        metrics: [units_sold, gmv]
         dimensions: [time]
         filters: {category: [家电], region: [华东]}
         time_range: {start: "2026-12-23", end: "2026-12-29"}

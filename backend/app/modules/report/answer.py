@@ -1,26 +1,21 @@
-"""把查询结果整理成表格、口径说明和经过数字校验的结论。"""
+"""把查询结果整理成表格和口径说明。"""
 
-import re
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
-from app.modules.report.numbers import has_number, strip_known
+from app.modules.report.numbers import has_number
 from app.modules.runtime.runlog import clean_text
 from app.modules.semantic.catalog import REGION, TIME, Catalog
 from app.modules.semantic.query import DateRange
 from app.modules.semantic.service import QueryResult
 
-# 交给模型写结论的最大行数，完整结果在表格里。
-MAX_PROMPT_ROWS = 15
-MAX_TEXT = 600
 EMPTY = "无数据"
-_SLOT = re.compile(r"\{\{([^{}]+)\}\}")
 _GRAIN = {"day": "", "week": "当周", "month": "当月"}
 
 
 class CheckError(Exception):
-    """结论没有通过数字校验。信息是固定文案，不回显模型写的内容。"""
+    """结论没有通过数字校验。信息是固定文案。"""
 
 
 def _round(value: Decimal, places: str = "0.01") -> str:
@@ -78,51 +73,10 @@ def _filter_labels(catalog: Catalog, result: QueryResult) -> list[dict[str, Any]
     return filters
 
 
-def _filter_text(catalog: Catalog, result: QueryResult) -> str:
+def scope_text(catalog: Catalog, result: QueryResult) -> str:
     filters = sorted(_filter_labels(catalog, result), key=lambda f: f["dimension"] != REGION)
     labels = ["、".join(f["values"]) for f in filters]
     return " ".join(labels) or "全部区域"
-
-
-def slots(catalog: Catalog, result: QueryResult) -> dict[str, str]:
-    """结论可以引用的全部取值。"""
-
-    plan = result.plan
-    found = {"period": period_text(plan.period), "filters": _filter_text(catalog, result)}
-    if plan.previous:
-        found["previous_period"] = period_text(plan.previous)
-    for i, row in enumerate(result.rows[:MAX_PROMPT_ROWS]):
-        for column in result.columns:
-            found[f"{i}.{column}"] = format_value(catalog, result, column, row[column])
-    return found
-
-
-def _known_names(catalog: Catalog, result: QueryResult) -> list[str]:
-    names = [m.name for m in catalog.metrics.values()]
-    for row in result.rows[:MAX_PROMPT_ROWS]:
-        names += [str(row[d]) for d in result.plan.spec.dimensions if d != TIME]
-    names += [v for f in _filter_labels(catalog, result) for v in f["values"]]
-    return names
-
-
-def render_conclusion(catalog: Catalog, result: QueryResult, draft: str) -> str:
-    """校验模型草稿并用查询结果填入占位符。"""
-
-    draft = draft.strip()
-    if not draft or len(draft) > MAX_TEXT:
-        raise CheckError("结论为空或过长")
-    values = slots(catalog, result)
-    used = _SLOT.findall(draft)
-    if any(name not in values for name in used):
-        raise CheckError("结论引用了查询结果中不存在的数据")
-    if not any(_split(n.partition(".")[2])[0] in catalog.metrics for n in used):
-        raise CheckError("结论没有引用任何指标数值")
-    literal = _SLOT.sub("□", draft)
-    if "{" in literal or "}" in literal:
-        raise CheckError("结论中的占位符格式不正确")
-    if has_number(strip_known(literal, _known_names(catalog, result))):
-        raise CheckError("结论中出现了不是来自查询结果的数字")
-    return clean_text(_SLOT.sub(lambda m: values[m.group(1)], draft))
 
 
 def safe_text(text: str, fallback: str) -> str:

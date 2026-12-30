@@ -1,40 +1,25 @@
 """组装 FastAPI 应用。依赖由 main 注入。"""
 
-import asyncio
 import json
-import logging
-import time
-from collections.abc import AsyncIterator, Callable
-from contextlib import AsyncExitStack
+from collections.abc import AsyncIterator
 from typing import Annotated, Any, Literal
 
-from ag_ui.core import (
-    CustomEvent,
-    RunAgentInput,
-    RunErrorEvent,
-    RunFinishedEvent,
-    RunFinishedInterruptOutcome,
-    StepFinishedEvent,
-    StepStartedEvent,
-    UserMessage,
-)
+from ag_ui.core import RunAgentInput
 from ag_ui.encoder import EventEncoder
 from fastapi import FastAPI, HTTPException, Path, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from app.agent.ask import AskAgent
-from app.agent.runner import RUN_ERROR_MESSAGE, stream_events
+from app.agent.ask import TurnError
+from app.agent.turns import TurnRunner
 from app.api.sanitize import (
     ID_PATTERN,
     MAX_ID_LENGTH,
     InvalidRunInputError,
-    message_text,
     parse_run_input,
 )
-from app.core.clock import Clock
-from app.core.content import ApiModel, ContentBlock
+from app.core.content import ApiModel
 from app.modules.identity.catalog import SESSION_COOKIE, Identity
 from app.modules.identity.service import (
     SESSION_TTL,
@@ -44,28 +29,15 @@ from app.modules.identity.service import (
 )
 from app.modules.runtime.runlog import (
     MAX_PAGE_SIZE,
-    EndStatus,
     Reader,
     RunDetail,
     RunLog,
     RunPage,
-    RunRecorder,
     RunStatus,
     StoredQuery,
-    elapsed_ms,
 )
-from app.modules.runtime.service import (
-    DuplicateMessageError,
-    PendingInterrupt,
-    RuntimeService,
-    ThreadAccessError,
-    ThreadBusyError,
-    ThreadInterrupt,
-    ThreadSnapshot,
-    TooManyRunsError,
-)
+from app.modules.runtime.service import ThreadAccessError, ThreadSnapshot
 
-logger = logging.getLogger(__name__)
 MAX_BODY_BYTES = 256 * 1024
 
 
@@ -123,27 +95,28 @@ async def _read_run_input(request: Request) -> RunAgentInput:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
-def _final_status(terminal: Any, payload: RunAgentInput) -> EndStatus:
-    if not isinstance(terminal, RunFinishedEvent):
-        return "failed"
-    if isinstance(terminal.outcome, RunFinishedInterruptOutcome):
-        return "interrupted"
-    if any(entry.status == "cancelled" for entry in payload.resume or []):
-        return "cancelled"
-    return "succeeded"
+def _sse(events: AsyncIterator[Any]) -> StreamingResponse:
+    encoder = EventEncoder()
+
+    async def event_stream() -> AsyncIterator[str]:
+        async for event in events:
+            yield encoder.encode(event)
+
+    return StreamingResponse(
+        event_stream(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 def create_app(
     *,
-    runtime: RuntimeService,
     auth: AuthService,
     run_log: RunLog,
-    clock: Clock,
-    get_graph: Callable[[], Any],
+    turns: TurnRunner,
     cors_origins: list[str],
     lifespan: Any = None,
     cookie_secure: bool = False,
-    ask_agent: AskAgent | None = None,
 ) -> FastAPI:
     """创建应用。图在启动完成后才可用。"""
 
@@ -155,8 +128,6 @@ def create_app(
         allow_methods=["*"],
         allow_headers=["*"],
     )
-    # 持有后台运行任务的引用，客户端断开后运行仍会完成并落库。
-    running: set[asyncio.Task[None]] = set()
 
     async def current_identity(request: Request) -> Identity:
         identity = await auth.resolve(request.cookies.get(SESSION_COOKIE))
@@ -232,9 +203,7 @@ def create_app(
     ) -> ThreadSnapshot:
         identity = await current_identity(request)
         try:
-            return await runtime.load_thread(
-                thread_id, identity.id, identity.scope, any_owner=identity.is_admin
-            )
+            return await turns.load_thread(thread_id, identity)
         except ThreadAccessError as exc:
             raise HTTPException(status_code=403, detail=str(exc)) from exc
 
@@ -279,158 +248,6 @@ def create_app(
         except ThreadAccessError as exc:
             raise HTTPException(status_code=403, detail=str(exc)) from exc
 
-    async def prepare_turn(payload: RunAgentInput) -> str:
-        """在会话锁内校验本轮请求，返回所属轮次。"""
-
-        pending = await runtime.get_interrupt(payload.thread_id)
-        if payload.resume:
-            if pending is None:
-                raise HTTPException(status_code=409, detail="当前没有待恢复的中断")
-            answered = [entry.interrupt_id for entry in payload.resume]
-            expected = {item.id for item in pending.interrupts}
-            if len(answered) != len(expected) or set(answered) != expected:
-                raise HTTPException(status_code=409, detail="恢复内容与待处理中断不匹配")
-            return pending.turn_id
-        if pending is not None:
-            raise HTTPException(status_code=409, detail="请先处理待确认的中断")
-        message = payload.messages[-1] if payload.messages else None
-        if not isinstance(message, UserMessage):
-            raise HTTPException(status_code=422, detail="缺少用户消息")
-        await runtime.add_user_message(
-            payload.thread_id, message.id, message_text(message), clock.now()
-        )
-        return message.id
-
-    async def persist(event: Any, thread_id: str, turn_id: str) -> Any:
-        """先落库再推送。只有成功结束才清除中断。"""
-
-        if isinstance(event, CustomEvent):
-            block = ContentBlock.model_validate(event.value)
-            stored = await runtime.save_block(thread_id, turn_id, block, clock.now())
-            return CustomEvent(name=event.name, value=stored.model_dump(by_alias=True))
-        if isinstance(event, RunFinishedEvent):
-            if isinstance(event.outcome, RunFinishedInterruptOutcome):
-                interrupts = [
-                    PendingInterrupt(
-                        id=item.id,
-                        reason=item.reason,
-                        message=item.message,
-                        response_schema=item.response_schema,
-                    )
-                    for item in event.outcome.interrupts
-                ]
-                await runtime.save_interrupt(
-                    thread_id,
-                    ThreadInterrupt(turn_id=turn_id, interrupts=interrupts),
-                    clock.now(),
-                )
-            else:
-                await runtime.clear_interrupt(thread_id)
-        return event
-
-    async def execute(
-        events: AsyncIterator[Any],
-        payload: RunAgentInput,
-        turn_id: str,
-        stack: AsyncExitStack,
-        queue: asyncio.Queue[str | None],
-        recorder: RunRecorder | None,
-        record_steps: bool = True,
-    ) -> None:
-        encoder = EventEncoder()
-        terminal: Any = None
-        steps: dict[str, float] = {}
-        try:
-            async for event in events:
-                event = await persist(event, payload.thread_id, turn_id)
-                if recorder and record_steps and isinstance(event, StepStartedEvent):
-                    steps[event.step_name] = time.monotonic()
-                elif recorder and isinstance(event, StepFinishedEvent):
-                    if event.step_name in steps:
-                        spent = elapsed_ms(steps.pop(event.step_name))
-                        await recorder.event("step", event.step_name, "ok", spent)
-                if isinstance(event, RunFinishedEvent | RunErrorEvent):
-                    terminal = event
-                else:
-                    queue.put_nowait(encoder.encode(event))
-        except Exception:
-            logger.exception("运行处理失败")
-            terminal = RunErrorEvent(message=RUN_ERROR_MESSAGE)
-        finally:
-            # 先写完日志、释放锁，再推送结束事件，客户端收到后可以立刻发起下一次请求。
-            try:
-                try:
-                    if recorder:
-                        status = _final_status(terminal, payload)
-                        for name, started in steps.items():
-                            outcome = "error" if status == "failed" else "ok"
-                            await recorder.event("step", name, outcome, elapsed_ms(started))
-                        await recorder.finish(status)
-                finally:
-                    await stack.aclose()
-            finally:
-                if terminal is not None:
-                    queue.put_nowait(encoder.encode(terminal))
-                queue.put_nowait(None)
-
-    async def launch(
-        payload: RunAgentInput,
-        identity: Identity,
-        log: RunLog,
-        open_events: Callable[[RunRecorder | None], AsyncIterator[Any]],
-        ask_flow: bool = False,
-    ) -> StreamingResponse:
-        """校验归属、持有会话锁并在后台执行。"""
-
-        stack = AsyncExitStack()
-        try:
-            if payload.resume:
-                await runtime.require_owner(payload.thread_id, identity.id, identity.scope)
-                payload = payload.model_copy(update={"messages": []})
-            else:
-                await runtime.ensure_thread(
-                    payload.thread_id, identity.id, identity.scope, clock.now()
-                )
-            await stack.enter_async_context(runtime.run_lock(payload.thread_id))
-            turn_id = await prepare_turn(payload)
-            recorder = await log.start(
-                payload.thread_id, turn_id, identity.id, identity.scope, payload.run_id
-            )
-            if recorder is None and ask_flow:
-                # 查询结果必须挂在执行记录下，登记失败就不执行。
-                await runtime.drop_message(payload.thread_id, turn_id)
-                raise HTTPException(status_code=503, detail="服务暂时不可用，请稍后重试")
-            events = open_events(recorder)
-        except ThreadAccessError as exc:
-            await stack.aclose()
-            raise HTTPException(status_code=403, detail=str(exc)) from exc
-        except (ThreadBusyError, DuplicateMessageError) as exc:
-            await stack.aclose()
-            raise HTTPException(status_code=409, detail=str(exc)) from exc
-        except TooManyRunsError as exc:
-            await stack.aclose()
-            raise HTTPException(status_code=429, detail=str(exc)) from exc
-        except BaseException:
-            await stack.aclose()
-            raise
-
-        queue: asyncio.Queue[str | None] = asyncio.Queue()
-        task = asyncio.create_task(
-            execute(events, payload, turn_id, stack, queue, recorder, not ask_flow)
-        )
-        running.add(task)
-        task.add_done_callback(running.discard)
-
-        async def event_stream() -> AsyncIterator[str]:
-            while (chunk := await queue.get()) is not None:
-                yield chunk
-
-        return StreamingResponse(
-            event_stream(),
-            media_type="text/event-stream",
-            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
-        )
-
     @app.post(
         "/api/agui",
         response_class=StreamingResponse,
@@ -439,10 +256,10 @@ def create_app(
     async def agui(request: Request) -> StreamingResponse:
         identity = await current_identity(request)
         payload = await _read_run_input(request)
-        graph = get_graph()
-        if payload.resume:
-            payload = payload.model_copy(update={"messages": []})
-        return await launch(payload, identity, run_log, lambda _: stream_events(graph, payload))
+        try:
+            return _sse(await turns.start_verify(payload, identity))
+        except TurnError as exc:
+            raise HTTPException(status_code=exc.status, detail=exc.message) from exc
 
     @app.post(
         "/api/ask",
@@ -450,23 +267,15 @@ def create_app(
         responses={200: {"content": {"text/event-stream": {}}}},
     )
     async def ask(request: Request) -> StreamingResponse:
-        """问答入口。请求和事件格式与 /api/agui 相同，暂不支持恢复。"""
+        """问答入口。请求和事件格式与 /api/agui 相同，用 resume 回答或取消澄清。"""
 
         identity = await current_identity(request)
-        if ask_agent is None:
+        if not turns.ask_enabled:
             raise HTTPException(status_code=503, detail="问答服务未启用")
         payload = await _read_run_input(request)
-        if payload.resume:
-            raise HTTPException(status_code=422, detail="问答暂不支持恢复")
-        message = payload.messages[-1] if payload.messages else None
-        if not isinstance(message, UserMessage):
-            raise HTTPException(status_code=422, detail="缺少用户消息")
-        agent = ask_agent
-
-        def open_events(recorder: RunRecorder | None) -> AsyncIterator[Any]:
-            assert recorder is not None
-            return agent.stream(payload, identity, recorder, message_text(message).strip())
-
-        return await launch(payload, identity, agent.run_log, open_events, ask_flow=True)
+        try:
+            return _sse(await turns.start_ask(payload, identity))
+        except TurnError as exc:
+            raise HTTPException(status_code=exc.status, detail=exc.message) from exc
 
     return app

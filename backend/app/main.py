@@ -14,6 +14,7 @@ from psycopg_pool import AsyncConnectionPool
 from app.agent.ask import AskAgent, Limits
 from app.agent.graph import build_verify_graph
 from app.agent.prompts import PROMPT_VERSION
+from app.agent.turns import TurnRunner
 from app.api.app import create_app
 from app.core.clock import Clock
 from app.core.model import ChatModel, ModelClient
@@ -76,6 +77,7 @@ def create_application(
         RunLog(
             session_factory, SystemClock(), Versions(versions.code, PROMPT_VERSION, chat_model.name)
         ),
+        app_clock,
         Limits(settings.ask_max_steps, settings.ask_timeout_seconds, settings.ask_max_cost),
     )
     checkpoint_url = role_url(settings, APP_ROLE, settings.checkpoint_database_url)
@@ -92,6 +94,14 @@ def create_application(
         },
     )
 
+    def get_graph() -> Any:
+        graph = holder.get("graph")
+        if graph is None:
+            raise RuntimeError("验证图尚未就绪")
+        return graph
+
+    turns = TurnRunner(runtime, run_log, app_clock, get_graph, ask_agent)
+
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         await ensure_restricted(engine)
@@ -101,9 +111,12 @@ def create_application(
         checkpointer = AsyncPostgresSaver(cast(AsyncConnectionPool[AsyncConnection[DictRow]], pool))
         await checkpointer.setup()
         holder["graph"] = build_verify_graph(app_model, app_clock, checkpointer)
+        ask_agent.attach(checkpointer)
         try:
             yield
         finally:
+            # 先等运行结束，再关闭它们用到的连接。
+            await turns.drain()
             holder.clear()
             if owned:
                 await owned.aclose()
@@ -113,26 +126,18 @@ def create_application(
             for read_engine in read_engines.values():
                 await read_engine.dispose()
 
-    def get_graph() -> Any:
-        graph = holder.get("graph")
-        if graph is None:
-            raise RuntimeError("验证图尚未就绪")
-        return graph
-
     origins = [item.strip() for item in settings.cors_origins.split(",") if item.strip()]
     application = create_app(
-        runtime=runtime,
         auth=auth,
         run_log=run_log,
         cookie_secure=settings.cookie_secure,
-        clock=app_clock,
-        get_graph=get_graph,
+        turns=turns,
         cors_origins=origins,
         lifespan=lifespan,
-        ask_agent=ask_agent,
     )
     # 供测试直接使用分析查询。
     application.state.queries = queries
+    application.state.turns = turns
     return application
 
 
