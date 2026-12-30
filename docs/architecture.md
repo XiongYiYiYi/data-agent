@@ -55,6 +55,7 @@
 - 模型客户端在 `infra/model.py`，对超时、429 和 5xx 有限重试。只有 `MODEL_PROVIDER=openai` 才启用真实模型。成本按配置单价估算，默认取高峰价。
 - 默认的假模型是 `infra/demo_model.py`，按规则应答常见问法。问题含“慢速演示”时等待 20 秒，含“故障演示”时报模型错误。云端环境有 `DEEPSEEK_API_KEY` 时，`.cursor/start.sh` 只给它启动的开发后端设置 `MODEL_PROVIDER=openai`。
 - 真实模型冒烟：`PYTHONPATH=backend uv run python -m evals.smoke --save`，案例和结果在 `backend/evals`。
+- 回归集评测：`PYTHONPATH=backend uv run python -m evals.runner`。题目在 `backend/evals/regression.yaml`，标准答案由 `oracle.py` 用独立 SQL 按被测用户的只读身份计算，结果和失败分析在 `backend/evals/results`。规则见 `docs/specs/step2-regression.md`。
 
 ### 澄清与检查点
 
