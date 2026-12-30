@@ -165,6 +165,10 @@ class EvalCases(ApiModel):
 Raw = dict[str, Any]
 
 
+def _name(names: dict[str, str], key: str) -> str:
+    return names.get(key, key)
+
+
 def _rate(r: Raw) -> EvalRate:
     return EvalRate(passed=r["passed"], cases=r["cases"], low=r["ci95"][0], high=r["ci95"][1])
 
@@ -229,7 +233,7 @@ def _attribution(run_id: str, raw: Raw) -> tuple[EvalRun, list[EvalCase]]:
         groups.append(
             EvalGroup(
                 key=key,
-                name=CAUSE_NAMES.get(key, key),
+                name=_name(CAUSE_NAMES, key),
                 cases=g["actual"],
                 system=_rate(g["recall"]),
                 baseline=_rate(other["recall"]),
@@ -259,7 +263,7 @@ def _attribution(run_id: str, raw: Raw) -> tuple[EvalRun, list[EvalCase]]:
         note = "" if r["passed"] else shown["detail"][:300]
         causes = [a["cause"] for a in tries]
         if len(set(causes)) > 1:
-            each = "、".join(VERDICTS.get(c, c) for c in causes)
+            each = "、".join(_name(VERDICTS, c) for c in causes)
             odd = next((a for a in tries if a["cause"] != verdict), tries[-1])
             note = f"各次结论：{each}。{note or odd['detail'][:300]}"
         if clean:
@@ -269,7 +273,7 @@ def _attribution(run_id: str, raw: Raw) -> tuple[EvalRun, list[EvalCase]]:
                 note = f"计为误报。{note}"
         return EvalAnswer(
             passed=r["passed"],
-            label=VERDICTS.get(verdict, verdict),
+            label=_name(VERDICTS, verdict),
             votes=r["votes"],
             attempts=len(tries),
             note=note,
@@ -279,7 +283,7 @@ def _attribution(run_id: str, raw: Raw) -> tuple[EvalRun, list[EvalCase]]:
         EvalCase(
             id=c["id"],
             question=c["question"],
-            group=CAUSE_NAMES.get(c["truth"], c["truth"]),
+            group=_name(CAUSE_NAMES, c["truth"]),
             user=_user(c["user"]),
             seed=c["seed"],
             clean=c["scenario"] == "clean",
@@ -326,7 +330,7 @@ def _compare(run_id: str, raw: Raw) -> tuple[EvalRun, list[EvalCase]]:
         groups=[
             EvalGroup(
                 key=k,
-                name=CATEGORIES.get(k, k),
+                name=_name(CATEGORIES, k),
                 cases=g["system"]["cases"],
                 system=_rate(g["system"]),
                 baseline=_rate(g["baseline"]),
@@ -340,7 +344,7 @@ def _compare(run_id: str, raw: Raw) -> tuple[EvalRun, list[EvalCase]]:
         EvalCase(
             id=r["id"],
             question=r["question"],
-            group=CATEGORIES.get(r["category"], r["category"]),
+            group=_name(CATEGORIES, r["category"]),
             user=_user(r["user"]),
             separate=r["category"] in SEPARATE,
             system=_asked(r),
@@ -362,7 +366,7 @@ def _regression(run_id: str, raw: Raw) -> tuple[EvalRun, list[EvalCase]]:
             groups.append(
                 EvalGroup(
                     key=k,
-                    name=CATEGORIES.get(k, k),
+                    name=_name(CATEGORIES, k),
                     cases=len(hits),
                     system=_count(sum(hits), len(hits)),
                 )
@@ -374,7 +378,7 @@ def _regression(run_id: str, raw: Raw) -> tuple[EvalRun, list[EvalCase]]:
         EvalCase(
             id=r["id"],
             question=r["question"],
-            group=CATEGORIES.get(r["category"], r["category"]),
+            group=_name(CATEGORIES, r["category"]),
             user=_user(r["user"]),
             system=_asked(r),
         )
