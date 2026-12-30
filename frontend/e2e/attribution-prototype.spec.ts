@@ -87,7 +87,10 @@ test("归因原型：回答卡片和依据面板", async ({ page }) => {
   const panel = mobile(page) ? page.getByRole("dialog", { name: "依据面板" }) : page.getByRole("complementary", { name: "依据面板" });
   await expect(panel).toContainText("LMDI");
   await expect(panel).toContainText("调整后日预算");
-  if (mobile(page)) await panel.getByRole("button", { name: "关闭" }).click();
+  if (mobile(page)) {
+    await page.keyboard.press("Escape");
+    await expect(panel).toBeHidden();
+  }
 });
 
 test("归因原型：各类状态", async ({ page }) => {

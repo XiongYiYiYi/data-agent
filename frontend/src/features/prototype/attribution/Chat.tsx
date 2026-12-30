@@ -83,6 +83,13 @@ export function Chat({ account, state, setState }: { account: Account; state: Ch
   }, [running, setState]);
 
   useEffect(() => {
+    if (!drawer) return;
+    const close = (e: KeyboardEvent) => { if (e.key === "Escape") setDrawer(null); };
+    document.addEventListener("keydown", close);
+    return () => document.removeEventListener("keydown", close);
+  }, [drawer]);
+
+  useEffect(() => {
     const box = scroller.current;
     const node = box?.querySelector<HTMLElement>("[data-testid=turn]:last-of-type");
     if (box) box.scrollTop = node && turns.length > 1 ? node.offsetTop - 24 : 0;
