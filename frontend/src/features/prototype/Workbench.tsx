@@ -59,8 +59,8 @@ export function Workbench({ account }: { account: Account }) {
     );
   }
 
-  function start(question: string, outcome: Outcome) {
-    const turn: Turn = { id: nextId.current++, question, progress: 0 };
+  function start(question: string, outcome: Outcome, query?: Query, clarified?: boolean) {
+    const turn: Turn = { id: nextId.current++, question, progress: 0, query, clarified };
     const sessionId = session?.id ?? nextId.current++;
     if (session) {
       setSessions((all) => all.map((s) => (s.id === sessionId ? { ...s, turns: [...s.turns, turn] } : s)));
@@ -86,7 +86,18 @@ export function Workbench({ account }: { account: Account }) {
     const q = question.trim();
     if (!q || busy) return;
     setText("");
-    start(q, respond(q, account, previous ?? answerOf(lastAnswer(turns)?.outcome)?.query));
+    const context = previous ?? answerOf(lastAnswer(turns)?.outcome)?.query;
+    start(q, respond(q, account, context), context);
+  }
+
+  function retry(turn: Turn) {
+    if (busy) return;
+    const q = turn.question.replace(/^演示执行出错：/, "");
+    if (turn.clarified && turn.query) {
+      start(q, { kind: "answer", answer: runQuery(turn.query, account) }, turn.query, true);
+    } else {
+      start(q, respond(q, account, turn.query), turn.query);
+    }
   }
 
   function stop() {
@@ -98,14 +109,15 @@ export function Workbench({ account }: { account: Account }) {
   function resolve(turn: Turn, label: string, query?: Query) {
     if (!session) return;
     patch(session.id, turn.id, { resolved: query ? `已选择：${label}` : label });
-    if (query) start(`看${label}`, { kind: "answer", answer: runQuery(query, account) });
+    if (query) start(`看${label}`, { kind: "answer", answer: runQuery(query, account) }, query, true);
   }
 
   function open(id: number | null) {
+    setDrawer(null);
+    if (id === activeId) return;
     if (running) stop();
     setActiveId(id);
     setSelected(null);
-    setDrawer(null);
   }
 
   const sessionList = (
@@ -155,6 +167,7 @@ export function Workbench({ account }: { account: Account }) {
                 selected={turns.length > 1 && focused?.id === turn.id}
                 busy={busy}
                 onAsk={(q) => ask(q, answerOf(turn.outcome)?.query)}
+                onRetry={() => retry(turn)}
                 onResolve={(label, query) => resolve(turn, label, query)}
                 onEvidence={() => {
                   setSelected(turn.id);

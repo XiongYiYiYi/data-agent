@@ -27,6 +27,9 @@ export interface Turn {
   outcome?: Outcome;
   progress: number;
   resolved?: string;
+  /** 本轮的查询条件，重试时沿用。 */
+  query?: Query;
+  clarified?: boolean;
 }
 
 interface Props {
@@ -34,6 +37,7 @@ interface Props {
   selected: boolean;
   busy: boolean;
   onAsk: (text: string) => void;
+  onRetry: () => void;
   onResolve: (label: string, query?: Query) => void;
   onEvidence: () => void;
 }
@@ -191,7 +195,7 @@ function Retry({ label, onClick, busy }: { label: string; onClick: () => void; b
   );
 }
 
-export function AnswerCard({ turn, selected, busy, onAsk, onResolve, onEvidence }: Props) {
+export function AnswerCard({ turn, selected, busy, onAsk, onRetry, onResolve, onEvidence }: Props) {
   const o = turn.outcome;
   let body: ReactNode;
   if (!o) {
@@ -253,14 +257,14 @@ export function AnswerCard({ turn, selected, busy, onAsk, onResolve, onEvidence 
     body = (
       <Notice icon={CircleAlert} title={`“${o.failedStep}”出错`} tone="border-rose-300 bg-rose-50 text-rose-900">
         <p>{o.reason}</p>
-        <Retry label="重试" busy={busy} onClick={() => onAsk(turn.question.replace(/^演示执行出错：/, ""))} />
+        <Retry label="重试" busy={busy} onClick={onRetry} />
       </Notice>
     );
   } else {
     body = (
       <Notice icon={CircleStop} title="已停止" tone="border-dashed border-zinc-300 bg-white text-zinc-600">
         <p>{o.doneSteps.length ? `已完成：${o.doneSteps.join("、")}。` : "还没有完成任何步骤。"}本次没有生成结果。</p>
-        <Retry label="重新提问" busy={busy} onClick={() => onAsk(turn.question)} />
+        <Retry label="重新提问" busy={busy} onClick={onRetry} />
       </Notice>
     );
   }

@@ -123,14 +123,20 @@ function sum(regions: readonly Region[], from: number, days: number): Facts {
   return total;
 }
 
-function share(f: Facts, weight: number, tilt: number): Facts {
+// 归一化后各分组之和等于总值。
+function normalize(weights: number[]): number[] {
+  const total = weights.reduce((a, b) => a + b, 0);
+  return weights.map((w) => w / total);
+}
+
+function share(f: Facts, gmv: number, orders: number, traffic: number): Facts {
   return {
-    gmv: f.gmv * weight,
-    orders: f.orders * weight * tilt,
-    units: f.units * weight * tilt,
-    visitors: f.visitors * weight * (2 - tilt),
-    refund: f.refund * weight * tilt,
-    ad: f.ad * weight * (2 - tilt),
+    gmv: f.gmv * gmv,
+    orders: f.orders * orders,
+    units: f.units * orders,
+    visitors: f.visitors * traffic,
+    refund: f.refund * orders,
+    ad: f.ad * traffic,
   };
 }
 
@@ -194,11 +200,17 @@ export function runQuery(input: Query, account: Account): Answer {
     points = regions.map((r) => point(r, sum([r], 0, query.days), sum([r], query.days, query.days)));
   } else {
     const { labels, weights } = SPLITS[query.dimension];
-    points = labels.map((label, i) => {
-      const tilt = 0.85 + i * 0.08;
-      const drift = [1.08, 0.97, 1.03, 0.94, 1.12][i];
-      return point(label, share(now, weights[i], tilt), share(before, weights[i] / drift, tilt));
-    });
+    // 商品只展示前几名，其余商品不列出。
+    const scale = query.dimension === "商品" ? 0.25 : 1;
+    const split = (f: Facts, base: number[]) => {
+      const g = normalize(base);
+      const o = normalize(base.map((w, i) => w * (0.85 + i * 0.08)));
+      const t = normalize(base.map((w, i) => w * (1.15 - i * 0.08)));
+      return labels.map((_, i) => share(f, g[i] * scale, o[i] * scale, t[i] * scale));
+    };
+    const current = split(now, weights);
+    const prior = split(before, weights.map((w, i) => w / [1.08, 0.97, 1.03, 0.94, 1.12][i]));
+    points = labels.map((label, i) => point(label, current[i], prior[i]));
   }
   if (query.dimension !== "时间") points.sort((a, b) => b.value - a.value);
 
@@ -285,15 +297,20 @@ export function respond(text: string, account: Account, previous?: Query): Outco
     return { kind: "rejected", reason: "目前只能查询已发生的经营数据，指标字典里没有“利润”，也不支持预测。这个问题已记录，供后续补充指标参考。", suggestions };
   }
 
-  const region = REGIONS.find((r) => text.includes(r));
-  const dimension = findDimension(text);
+  const mentioned = REGIONS.filter((r) => text.includes(r));
+  const region = mentioned.length === 1 ? mentioned[0] : undefined;
+  const dimension = findDimension(text) ?? (mentioned.length > 1 ? "区域" : undefined);
   if (account.region) {
-    if ((region && region !== account.region) || dimension === "区域" || /全国|总部|全部区域/.test(text)) {
+    if (mentioned.some((r) => r !== account.region) || dimension === "区域" || /全国|总部|全部区域/.test(text)) {
       return { kind: "denied", reason: `你的账号只能查看${account.region}的数据，无法查询其他区域、跨区域对比或总部汇总。`, suggestions };
     }
   }
 
-  const days = /30|一个月/.test(text) ? 30 : /7|一周/.test(text) ? 7 : undefined;
+  const span = text.match(/(\d+)\s*天/)?.[1];
+  if ((span && span !== "7" && span !== "30") || /昨天|今天|本月|上月|上周|本周|今年|去年/.test(text)) {
+    return { kind: "rejected", reason: "原型只支持近 7 天和近 30 天两个时间范围。", suggestions };
+  }
+  const days = span === "30" || text.includes("一个月") ? 30 : span === "7" || text.includes("一周") ? 7 : undefined;
   const metric = findMetric(text);
   if (!metric && /怎么样|卖得|业绩|表现/.test(text)) {
     const base = { dimension: dimension ?? "时间", region, days: days ?? 7 } as const;
@@ -308,7 +325,7 @@ export function respond(text: string, account: Account, previous?: Query): Outco
     };
   }
 
-  const isFollowUp = last && (dimension || days);
+  const isFollowUp = last && (dimension || days || region);
   if (!metric && !isFollowUp) {
     return { kind: "rejected", reason: "没有识别出可查询的指标。原型只支持预置的几类问法，可以试试下面的问题。", suggestions };
   }
@@ -316,7 +333,7 @@ export function respond(text: string, account: Account, previous?: Query): Outco
   const query: Query = {
     metric: metric ?? last!.metric,
     dimension: dimension ?? last?.dimension ?? "时间",
-    region: region ?? last?.region,
+    region: region ?? (mentioned.length > 1 ? undefined : last?.region),
     days: days ?? last?.days ?? 7,
   };
   const def = metricOf(query.metric);

@@ -24,19 +24,22 @@ test("原型：回答卡片、追问和依据", async ({ page }, testInfo) => {
   await expect(last(page)).toContainText("数据权限");
   await page.screenshot({ path: `e2e-screenshots/prototype-${testInfo.project.name}.png` });
 
+  await last(page).getByRole("button", { name: "换成客单价" }).click();
+  await expect(last(page)).toContainText("近 7 天的客单价");
   await last(page).getByRole("button", { name: "按渠道拆开看" }).click();
   await expect(last(page).getByRole("list", { name: "对比柱状图" })).toBeVisible();
+  await expect(last(page)).toContainText("近 7 天的客单价");
   await last(page).getByRole("button", { name: "表格" }).click();
   await expect(last(page).getByRole("row")).toHaveCount(4);
 
   await last(page).getByRole("button", { name: "有帮助" }).click();
   await expect(last(page)).toContainText("感谢反馈");
 
-  await last(page).getByRole("button", { name: "查看依据" }).click();
+  await turns(page).nth(1).getByRole("button", { name: "查看依据" }).click();
   const panel = testInfo.project.name === "mobile"
     ? page.getByRole("dialog", { name: "依据面板" })
     : page.getByRole("complementary", { name: "依据面板" });
-  await expect(panel).toContainText("按渠道拆开看");
+  await expect(panel).toContainText("换成客单价");
 });
 
 test("原型：各类回答状态", async ({ page }) => {
@@ -48,6 +51,10 @@ test("原型：各类回答状态", async ({ page }) => {
   await expect(last(page)).toContainText("华东近 7 天的支付订单数");
 
   await demo(page, "无权限", "denied");
+  await input(page).fill("对比华东和华南 GMV");
+  await input(page).press("Enter");
+  await expect(last(page)).toContainText("对比华东和华南 GMV");
+  await expect(last(page)).toHaveAttribute("data-kind", "denied");
   await demo(page, "拒答", "rejected");
   await demo(page, "校验失败", "invalid");
   await demo(page, "执行出错", "error");
@@ -60,6 +67,8 @@ test("原型：各类回答状态", async ({ page }) => {
   await input(page).fill("近 7 天销量");
   await input(page).press("Enter");
   await chat(page).getByRole("button", { name: "停止" }).click();
+  await expect(last(page)).toHaveAttribute("data-kind", "stopped");
+  await page.clock.runFor(5000);
   await expect(last(page)).toHaveAttribute("data-kind", "stopped");
 });
 
@@ -76,4 +85,14 @@ test("原型：指标字典和执行记录", async ({ page }) => {
   await page.getByLabel("管理员登录").fill("demo");
   await page.getByRole("button", { name: "登录" }).click();
   await expect(page.getByRole("main")).toContainText("发起人");
+});
+
+test("原型：切换页面后保留会话", async ({ page }) => {
+  await enter(page, "总部运营");
+  await demo(page, "拒答", "rejected");
+  await page.getByRole("link", { name: "指标字典" }).click();
+  await expect(chat(page)).toBeHidden();
+  await page.getByRole("link", { name: "工作台" }).click();
+  await expect(turns(page)).toHaveCount(2);
+  await expect(last(page)).toHaveAttribute("data-kind", "rejected");
 });

@@ -1,6 +1,6 @@
 import { BookOpen, ChartNoAxesCombined, History, LogOut, MessageSquare } from "lucide-react";
 import { useState } from "react";
-import { NavLink, Route, Routes } from "react-router";
+import { NavLink, Route, Routes, useLocation } from "react-router";
 
 import { scopeOf, type Account } from "./catalog";
 import { LoginPage, MetricsPage, RunsPage } from "./Pages";
@@ -15,6 +15,7 @@ const NAV = [
 /** 问数切片的页面原型，全部使用前端假数据。 */
 export default function PrototypeApp() {
   const [account, setAccount] = useState<Account | null>(null);
+  const onWorkbench = useLocation().pathname.replace(/\/$/, "") === "/prototype";
   if (!account) return <LoginPage onLogin={setAccount} />;
 
   return (
@@ -39,8 +40,9 @@ export default function PrototypeApp() {
         </div>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto">
+        {/* 切到其他页面时保留工作台，会话不丢失。 */}
+        <div className={onWorkbench ? "h-full" : "hidden"}><Workbench account={account} /></div>
         <Routes>
-          <Route index element={<Workbench account={account} />} />
           <Route path="metrics" element={<MetricsPage />} />
           <Route path="runs" element={<RunsPage account={account} />} />
         </Routes>
