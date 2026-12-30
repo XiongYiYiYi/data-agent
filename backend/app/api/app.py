@@ -24,6 +24,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
+from app.agent.ask import AskAgent
 from app.agent.runner import RUN_ERROR_MESSAGE, stream_events
 from app.api.sanitize import (
     ID_PATTERN,
@@ -142,6 +143,7 @@ def create_app(
     cors_origins: list[str],
     lifespan: Any = None,
     cookie_secure: bool = False,
+    ask_agent: AskAgent | None = None,
 ) -> FastAPI:
     """创建应用。图在启动完成后才可用。"""
 
@@ -327,20 +329,21 @@ def create_app(
         return event
 
     async def execute(
-        graph: Any,
+        events: AsyncIterator[Any],
         payload: RunAgentInput,
         turn_id: str,
         stack: AsyncExitStack,
         queue: asyncio.Queue[str | None],
         recorder: RunRecorder | None,
+        record_steps: bool = True,
     ) -> None:
         encoder = EventEncoder()
         terminal: Any = None
         steps: dict[str, float] = {}
         try:
-            async for event in stream_events(graph, payload):
+            async for event in events:
                 event = await persist(event, payload.thread_id, turn_id)
-                if recorder and isinstance(event, StepStartedEvent):
+                if recorder and record_steps and isinstance(event, StepStartedEvent):
                     steps[event.step_name] = time.monotonic()
                 elif recorder and isinstance(event, StepFinishedEvent):
                     if event.step_name in steps:
@@ -370,15 +373,15 @@ def create_app(
                     queue.put_nowait(encoder.encode(terminal))
                 queue.put_nowait(None)
 
-    @app.post(
-        "/api/agui",
-        response_class=StreamingResponse,
-        responses={200: {"content": {"text/event-stream": {}}}},
-    )
-    async def agui(request: Request) -> StreamingResponse:
-        identity = await current_identity(request)
-        payload = await _read_run_input(request)
-        graph = get_graph()
+    async def launch(
+        payload: RunAgentInput,
+        identity: Identity,
+        log: RunLog,
+        open_events: Callable[[RunRecorder | None], AsyncIterator[Any]],
+        record_steps: bool = True,
+    ) -> StreamingResponse:
+        """校验归属、持有会话锁并在后台执行。"""
+
         stack = AsyncExitStack()
         try:
             if payload.resume:
@@ -390,9 +393,10 @@ def create_app(
                 )
             await stack.enter_async_context(runtime.run_lock(payload.thread_id))
             turn_id = await prepare_turn(payload)
-            recorder = await run_log.start(
+            recorder = await log.start(
                 payload.thread_id, turn_id, identity.id, identity.scope, payload.run_id
             )
+            events = open_events(recorder)
         except ThreadAccessError as exc:
             await stack.aclose()
             raise HTTPException(status_code=403, detail=str(exc)) from exc
@@ -407,7 +411,9 @@ def create_app(
             raise
 
         queue: asyncio.Queue[str | None] = asyncio.Queue()
-        task = asyncio.create_task(execute(graph, payload, turn_id, stack, queue, recorder))
+        task = asyncio.create_task(
+            execute(events, payload, turn_id, stack, queue, recorder, record_steps)
+        )
         running.add(task)
         task.add_done_callback(running.discard)
 
@@ -420,5 +426,45 @@ def create_app(
             media_type="text/event-stream",
             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
         )
+
+    @app.post(
+        "/api/agui",
+        response_class=StreamingResponse,
+        responses={200: {"content": {"text/event-stream": {}}}},
+    )
+    async def agui(request: Request) -> StreamingResponse:
+        identity = await current_identity(request)
+        payload = await _read_run_input(request)
+        graph = get_graph()
+        if payload.resume:
+            payload = payload.model_copy(update={"messages": []})
+        return await launch(payload, identity, run_log, lambda _: stream_events(graph, payload))
+
+    @app.post(
+        "/api/ask",
+        response_class=StreamingResponse,
+        responses={200: {"content": {"text/event-stream": {}}}},
+    )
+    async def ask(request: Request) -> StreamingResponse:
+        """问答入口。请求和事件格式与 /api/agui 相同，暂不支持恢复。"""
+
+        identity = await current_identity(request)
+        if ask_agent is None:
+            raise HTTPException(status_code=503, detail="问答服务未启用")
+        payload = await _read_run_input(request)
+        if payload.resume:
+            raise HTTPException(status_code=422, detail="问答暂不支持恢复")
+        message = payload.messages[-1] if payload.messages else None
+        if not isinstance(message, UserMessage):
+            raise HTTPException(status_code=422, detail="缺少用户消息")
+        agent = ask_agent
+
+        def open_events(recorder: RunRecorder | None) -> AsyncIterator[Any]:
+            # 查询结果必须挂在执行记录下，登记失败就不执行。
+            if recorder is None:
+                raise HTTPException(status_code=503, detail="服务暂时不可用，请稍后重试")
+            return agent.stream(payload, identity, recorder, message_text(message).strip())
+
+        return await launch(payload, identity, agent.run_log, open_events, record_steps=False)
 
     return app

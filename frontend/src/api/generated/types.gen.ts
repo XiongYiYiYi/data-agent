@@ -345,7 +345,7 @@ export type StoredContentBlock = {
     /**
      * Kind
      */
-    kind: 'conclusion' | 'evidence' | 'clarification' | 'step';
+    kind: 'conclusion' | 'evidence' | 'clarification' | 'step' | 'table' | 'notice' | 'rejection' | 'error';
     /**
      * Seq
      */
@@ -501,6 +501,20 @@ export type AguiApiAguiPostData = {
 };
 
 export type AguiApiAguiPostResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
+
+export type AskApiAskPostData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/ask';
+};
+
+export type AskApiAskPostResponses = {
     /**
      * Successful Response
      */

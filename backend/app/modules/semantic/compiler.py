@@ -279,3 +279,20 @@ def values_query(catalog: Catalog, dim: str, scope: Scope) -> Compiled:
     if definition.needs_product:
         return Compiled(f"SELECT DISTINCT {definition.column} FROM biz.products p ORDER BY 1")
     raise QueryError("invalid_filter", f"{definition.name}没有可列出的取值")
+
+
+def data_start_query(catalog: Catalog, scope: Scope) -> Compiled:
+    """当前权限范围内最早有数据的日期。"""
+
+    parts = []
+    for key, source in catalog.sources.items():
+        where = [source.where] if source.where else []
+        if scope.region is not None:
+            where.append("r.name = :v")
+        joined = _from(catalog, key, {REGION} if scope.region is not None else set())
+        sql = f"SELECT MIN(f.{source.date}) AS d FROM {joined}"
+        if where:
+            sql += " WHERE " + " AND ".join(where)
+        parts.append(sql)
+    params = {"v": scope.region} if scope.region is not None else {}
+    return Compiled(f"SELECT MIN(d) FROM ({' UNION ALL '.join(parts)}) s", params)

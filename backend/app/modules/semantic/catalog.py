@@ -70,6 +70,7 @@ class TemplateParam(_Strict):
 class Template(_Strict):
     name: str
     examples: list[str]
+    keywords: list[str] = []
     params: dict[str, TemplateParam] = {}
     query: dict[str, Any]
 

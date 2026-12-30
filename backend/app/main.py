@@ -11,10 +11,12 @@ from psycopg import AsyncConnection
 from psycopg.rows import DictRow, dict_row
 from psycopg_pool import AsyncConnectionPool
 
+from app.agent.ask import AskAgent, Limits
 from app.agent.graph import build_verify_graph
+from app.agent.prompts import PROMPT_VERSION
 from app.api.app import create_app
 from app.core.clock import Clock
-from app.core.model import ModelClient
+from app.core.model import ChatModel, ModelClient
 from app.infra.clock import FakeClock, SystemClock
 from app.infra.db import (
     APP_ROLE,
@@ -25,7 +27,7 @@ from app.infra.db import (
     ensure_restricted,
     role_url,
 )
-from app.infra.model import FakeModelClient
+from app.infra.model import FakeChatModel, FakeModelClient, OpenAIChatModel, build_chat_model
 from app.infra.settings import Settings
 from app.infra.version import code_version
 from app.modules.identity.service import AuthService
@@ -41,6 +43,7 @@ def create_application(
     model: ModelClient | None = None,
     clock: Clock | None = None,
     settings: Settings | None = None,
+    chat_model: ChatModel | None = None,
 ) -> FastAPI:
     """创建可运行的应用，并在生命周期内打开检查点连接池。"""
 
@@ -60,6 +63,21 @@ def create_application(
     run_log = RunLog(session_factory, SystemClock(), versions)
     read_engines = create_read_engines(settings)
     queries = ScopedQueries(read_engines, runtime.business_date, app_clock)
+    owned: OpenAIChatModel | None = None
+    if chat_model is None:
+        if settings.model_provider == "openai":
+            chat_model = owned = build_chat_model(settings)
+        else:
+            chat_model = FakeChatModel()
+    ask_agent = AskAgent(
+        chat_model,
+        queries,
+        runtime,
+        RunLog(
+            session_factory, SystemClock(), Versions(versions.code, PROMPT_VERSION, chat_model.name)
+        ),
+        Limits(settings.ask_max_steps, settings.ask_timeout_seconds, settings.ask_max_cost),
+    )
     checkpoint_url = role_url(settings, APP_ROLE, settings.checkpoint_database_url)
     holder: dict[str, Any] = {}
     pool = AsyncConnectionPool(
@@ -87,6 +105,8 @@ def create_application(
             yield
         finally:
             holder.clear()
+            if owned:
+                await owned.aclose()
             await pool.close()
             await engine.dispose()
             await lock_engine.dispose()
@@ -109,8 +129,9 @@ def create_application(
         get_graph=get_graph,
         cors_origins=origins,
         lifespan=lifespan,
+        ask_agent=ask_agent,
     )
-    # 分析查询入口，接入执行日志和模型后再对外提供。
+    # 供测试直接使用分析查询。
     application.state.queries = queries
     return application
 

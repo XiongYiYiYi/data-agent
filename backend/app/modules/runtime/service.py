@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from datetime import date, datetime
 from typing import Any, Literal
 
-from sqlalchemy import delete, select, text
+from sqlalchemy import delete, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -213,6 +213,20 @@ class RuntimeService:
             stored = _stored_block(record)
             await session.commit()
         return stored
+
+    async def last_query(self, thread_id: str, owner_id: str, scope: str) -> dict[str, Any] | None:
+        async with self._session_factory() as session:
+            thread = _check_access(await session.get(ThreadRecord, thread_id), owner_id, scope)
+            return thread.last_query
+
+    async def save_last_query(self, thread_id: str, query: dict[str, Any]) -> None:
+        """调用方须已校验归属并持有会话锁。"""
+
+        async with self._session_factory() as session:
+            await session.execute(
+                update(ThreadRecord).where(ThreadRecord.id == thread_id).values(last_query=query)
+            )
+            await session.commit()
 
     async def get_interrupt(self, thread_id: str) -> ThreadInterrupt | None:
         """读取待恢复中断。"""
