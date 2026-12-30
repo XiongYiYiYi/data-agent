@@ -183,6 +183,11 @@
             },
             "title": "Rules",
             "type": "array"
+          },
+          "stalled": {
+            "default": false,
+            "title": "Stalled",
+            "type": "boolean"
           }
         },
         "required": [
@@ -190,7 +195,8 @@
           "rules",
           "last",
           "latest",
-          "canRerun"
+          "canRerun",
+          "stalled"
         ],
         "title": "AnomalyList",
         "type": "object"

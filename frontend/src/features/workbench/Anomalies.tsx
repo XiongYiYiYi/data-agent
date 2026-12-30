@@ -50,7 +50,7 @@ function useList(userId: string) {
     queryKey: ["workbench", userId, "anomalies"],
     queryFn: fetchAnomalies,
     retry,
-    refetchInterval: ({ state }) => (busy(state.data?.latest) ? 1500 : false),
+    refetchInterval: ({ state }) => (busy(state.data?.latest) && !state.data?.stalled ? 1500 : false),
   });
 }
 
@@ -113,8 +113,8 @@ function List({ identity }: { identity: IdentityResponse }) {
   const rerun = useMutation({ mutationFn: rerunPatrol, onSuccess: () => client.invalidateQueries({ queryKey: ["workbench", identity.id, "anomalies"] }) });
   if (list.isPending) return <Loading />;
   if (!list.data) return <Failed text="异常列表读取失败。" onRetry={() => void list.refetch()} />;
-  const { items, rules, last, latest, canRerun } = list.data;
-  const running = rerun.isPending || busy(latest);
+  const { items, rules, last, latest, canRerun, stalled } = list.data;
+  const running = rerun.isPending || (busy(latest) && !stalled);
   const events = items.filter((e) => (!region || e.region === region) && (!cause || e.cause === cause));
   const regions = [...new Set([...items.map((e) => e.region), ...(region ? [region] : [])])];
   const window = last ?? latest ?? items[0];
@@ -137,7 +137,7 @@ function List({ identity }: { identity: IdentityResponse }) {
           </select>
           {canRerun && (
             <button type="button" className={button} disabled={running} onClick={() => rerun.mutate()}>
-              <RefreshCw size={14} className={running ? "animate-spin" : ""} aria-hidden />{running ? "巡检中…" : "重新巡检"}
+              <RefreshCw size={14} className={running ? "animate-spin" : ""} aria-hidden />{running ? "巡检中…" : stalled ? "继续巡检" : "重新巡检"}
             </button>
           )}
         </div>
@@ -153,7 +153,7 @@ function List({ identity }: { identity: IdentityResponse }) {
       </dl>
       <p role="status" className="text-xs text-zinc-500">
         最近巡检：{last ? `${timeText(last.finishedAt ?? last.createdAt)}（${how(last)}）` : "尚未完成"}
-        {busy(latest) && " · 正在巡检"}
+        {busy(latest) && (stalled ? " · 有未完成的巡检，需管理员继续" : " · 正在巡检")}
         {latest?.status === "failed" && ` · ${timeText(latest.finishedAt ?? latest.createdAt)} 的巡检失败`}
         {` · 共 ${events.length} 个事件`}
       </p>

@@ -60,6 +60,7 @@ def test_launch_and_card_fields(db_url: str) -> None:
         assert found["cause"] == "stockout" and found["maxSteps"] == 6
         names = [s["name"] for s in found["trace"]]
         assert "理解问题" not in names and "取证：库存" in names and "复核推理" in names
+        assert set(found["evidence"][0]["queryIds"]) <= set(found["queryIds"])
         assert ["本期断货", "7 天 / 7 天"] in found["evidence"][0]["details"]
         base = turn.blocks["evidence"]["extra"]["baseline"]
         assert len(base["samples"]) == 7 and base["samples"][0]["count"] == 4

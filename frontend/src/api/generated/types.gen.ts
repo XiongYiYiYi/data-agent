@@ -101,6 +101,10 @@ export type AnomalyList = {
      * Rules
      */
     rules: Array<AnomalyRule>;
+    /**
+     * Stalled
+     */
+    stalled: boolean;
 };
 
 /**

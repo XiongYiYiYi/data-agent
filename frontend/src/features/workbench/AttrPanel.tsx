@@ -69,7 +69,7 @@ export function AttrPanel({ a, basis, question, userId, focus }: { a: Attributio
   if (samples.length) facts.push(["最少有效样本", `${Math.min(...samples.map((s) => s.count))} 天 / 星期`]);
   facts.push(["筛选范围", a.scope], ["数据权限", basis.scope], ["数据截至", basis.dataAsOf]);
   const spec = { intent: "attribution", metric: m, period: [a.period.start, a.period.end], baseline: b ? [b.start, b.end] : null, filters: a.filters };
-  const ids = a.queryIds ?? [];
+  const ids = [...new Set([...(a.queryIds ?? []), ...a.evidence.flatMap((e) => e.queryIds ?? [])])];
 
   return (
     <div ref={box} className="space-y-5 p-4 text-sm">
@@ -116,7 +116,7 @@ export function AttrPanel({ a, basis, question, userId, focus }: { a: Attributio
                 ))}
               </ul>
               {e.table && <div className="font-mono text-[11px] text-zinc-400">{e.table}</div>}
-              {!!e.queryIds?.length && <div className="text-[11px] text-zinc-400">来自第 {e.queryIds.map((q) => ids.indexOf(q) + 1).filter((n) => n > 0).join("、")} 次查询</div>}
+              {!!e.queryIds?.length && <div className="text-[11px] text-zinc-400">来自第 {e.queryIds.map((q) => ids.indexOf(q) + 1).join("、")} 次查询</div>}
             </div>
           ))}
         </Section>

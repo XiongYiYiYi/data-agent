@@ -360,7 +360,10 @@ def create_app(
     async def list_anomalies(request: Request) -> AnomalyList:
         """当前身份可见的异常事件和最近巡检时间。"""
 
-        return await anomalies.overview(await current_identity(request))
+        found = await anomalies.overview(await current_identity(request))
+        if found.latest and found.latest.status in ("queued", "running") and not worker.awake:
+            found.stalled = True
+        return found
 
     @app.get("/api/anomalies/{event_id}")
     async def get_anomaly(event_id: IdPath, request: Request) -> AnomalyDetail:

@@ -576,6 +576,8 @@ class Attributor:
             return done("invalid", None, f"{failure}。下面只展示由代码计算的拆解结果。")
 
         days = work.days
+        # 复核失败时只保留拆解阶段的查询。
+        detail["queryIds"] = list(dict.fromkeys(data.source.used))
         ordered = [*work.passing, *(e for e in work.evidence if not e.passed)]
         detail["evidence"] = [evidence_view(e, req.metric, days) for e in ordered]
         detail["hypotheses"] = [

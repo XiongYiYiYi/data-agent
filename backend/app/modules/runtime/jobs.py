@@ -272,6 +272,10 @@ class JobWorker:
         self._loop: asyncio.Task[None] | None = None
         self._closed = False
 
+    @property
+    def awake(self) -> bool:
+        return self._loop is not None and not self._loop.done()
+
     def wake(self) -> None:
         if self._closed:
             return

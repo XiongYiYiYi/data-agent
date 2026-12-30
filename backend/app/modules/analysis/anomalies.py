@@ -96,6 +96,8 @@ class AnomalyList(ApiModel):
     # 比 last 更新、仍在进行或已失败的巡检。
     latest: PatrolBrief | None
     can_rerun: bool
+    # 有遗留的巡检但本进程没有在执行，管理员可手动恢复。
+    stalled: bool = False
 
 
 class AnomalyDetail(ApiModel):
