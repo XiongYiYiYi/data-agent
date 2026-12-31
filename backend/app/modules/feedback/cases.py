@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.content import ApiModel
 from app.modules.retrieval.recall import normalize
 from app.modules.runtime.models import (
+    ChangeDraftRecord,
     ContentBlockRecord,
     FailureCaseRecord,
     FailureOccurrenceRecord,
@@ -47,6 +48,8 @@ NEXT: dict[str, CaseStatus] = {
 }
 AUTO_SOURCES = ("rejected", "invalid", "failed")
 MAX_LISTED = 200
+# 最新草稿处于这些状态时，可以重新起草或撤回标注。
+IDLE_DRAFTS = ("invalid", "rejected", "failed", "reverted")
 
 
 class ImproveError(Exception):
@@ -133,6 +136,27 @@ async def lock_case(session: AsyncSession, case_id: str) -> FailureCaseRecord:
     if record is None:
         raise NotFoundError("没有这个失败案例")
     return record
+
+
+async def latest_draft(session: AsyncSession, case_id: str) -> ChangeDraftRecord | None:
+    return await session.scalar(
+        select(ChangeDraftRecord)
+        .where(ChangeDraftRecord.case_id == case_id)
+        .order_by(ChangeDraftRecord.seq.desc())
+        .limit(1)
+    )
+
+
+async def idle_case(session: AsyncSession, case_id: str) -> FailureCaseRecord:
+    """锁住一个起草中、且没有待处理草稿的案例。"""
+
+    case = await lock_case(session, case_id)
+    if case.status != "drafting":
+        raise ConflictError("只有起草中的案例可以这样操作")
+    draft = await latest_draft(session, case_id)
+    if draft is not None and draft.status not in IDLE_DRAFTS:
+        raise ConflictError("这个案例还有待处理的草稿")
+    return case
 
 
 class CaseService:
@@ -305,9 +329,7 @@ class CaseService:
         """撤回标注，回到待标注。"""
 
         async with self._log.sessions() as session:
-            case = await lock_case(session, case_id)
-            if case.status != "drafting":
-                raise ConflictError("只有起草中的案例可以撤回标注")
+            case = await idle_case(session, case_id)
             case.status, case.confirmed_cause, case.note = "pending", None, None
             case.fail_count = 0
             log_event(case, self._log.clock.now(), "撤回标注")

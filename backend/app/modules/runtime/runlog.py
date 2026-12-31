@@ -176,6 +176,8 @@ class RunRecorder:
         self._intent: str | None = None
         self._outcome: tuple[FinalStatus, str | None] | None = None
         self.final: FinalStatus | None = None
+        # 本次执行使用的发布版本，未发布过增量配置时为空。
+        self.config_version: str | None = None
         # 本次执行已记录的步骤，供交付时整理分析过程。
         self.trail: list[tuple[str, str, str, int, dict[str, Any]]] = []
 
@@ -292,6 +294,39 @@ class RunRecorder:
                 await session.commit()
         except Exception:
             logger.exception("结束执行记录失败：%s", self.run_id)
+
+
+class TrialRecorder(RunRecorder):
+    """试跑用的记录，只留在内存里。"""
+
+    def __init__(self, log: "RunLog", user_id: str, scope: str) -> None:
+        super().__init__(log, "trial", user_id, scope)
+        self.queries: list[dict[str, Any]] = []
+
+    @property
+    def intent(self) -> str | None:
+        return self._intent
+
+    async def event(
+        self,
+        kind: EventKind,
+        name: str,
+        status: EventStatus,
+        duration_ms: int,
+        detail: dict[str, Any] | None = None,
+    ) -> None:
+        self.trail.append((kind, name, status, duration_ms, dict(detail or {})))
+
+    async def save_query(
+        self,
+        query_spec: dict[str, Any],
+        sql_text: str,
+        result: dict[str, Any],
+        data_as_of: date,
+        semantic_version: str,
+    ) -> str:
+        self.queries.append(to_json(query_spec))
+        return "trial"
 
 
 def _summary(run: RunRecord, question: str) -> dict[str, Any]:

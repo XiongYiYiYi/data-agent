@@ -39,6 +39,7 @@ from app.infra.version import ROOT, code_version
 from app.modules.actions.service import TaskService
 from app.modules.analysis.anomalies import AnomalyService
 from app.modules.analysis.patrol import PATROL, PatrolService
+from app.modules.feedback.drafts import DraftService
 from app.modules.identity.service import AuthService
 from app.modules.report.evaluation import EvalReports
 from app.modules.runtime.advance import ClockService
@@ -46,6 +47,7 @@ from app.modules.runtime.jobs import JobQueue, JobWorker
 from app.modules.runtime.runlog import RunLog, Versions
 from app.modules.runtime.service import MAX_CONCURRENT_RUNS, RuntimeService
 from app.modules.semantic.access import ScopedQueries
+from app.modules.semantic.additions import bundled
 
 # 限制检查点反序列化范围，避免数据库被篡改后执行任意代码。
 os.environ.setdefault("LANGGRAPH_STRICT_MSGPACK", "true")
@@ -103,6 +105,8 @@ def create_application(
         Limits(settings.ask_max_steps, settings.ask_timeout_seconds, settings.ask_max_cost),
         attributor,
     )
+    ask_agent.live.current = bundled()
+    drafts = DraftService(run_log, chat_model, queries, ask_agent.live, ask_agent.trial)
     checkpoint_url = role_url(settings, APP_ROLE, settings.checkpoint_database_url)
     holder: dict[str, Any] = {}
     pool = AsyncConnectionPool(
@@ -202,6 +206,7 @@ def create_application(
         worker=worker,
         clock=business_clock,
         tasks=tasks,
+        drafts=drafts,
         evaluations=EvalReports(Path(settings.eval_results_dir or ROOT / "backend/evals/results")),
         cors_origins=origins,
         lifespan=lifespan,
@@ -209,6 +214,7 @@ def create_application(
     # 供测试直接使用分析查询。
     application.state.queries = queries
     application.state.turns = turns
+    application.state.drafts = drafts
     return application
 
 

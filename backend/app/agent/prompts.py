@@ -131,12 +131,38 @@ def parse_prompt(
     ]
     if recall.metrics:
         parts.append(f"词典召回的候选指标：{','.join(recall.metrics)}")
+    if recall.added_words or recall.added_templates:
+        parts.append(_confirmed(catalog, recall))
     if previous and previous.get("attribution"):
         shown = {k: previous[k] for k in ("metrics", "filters", "time_range") if k in previous}
         parts.append(f"上一轮查询：{_dump(shown)}\n上一轮是归因分析。")
     elif previous:
         parts.append(f"上一轮查询：{_dump(previous)}")
     return "\n\n".join(parts)
+
+
+def _confirmed(catalog: Catalog, recall: Recall) -> str:
+    """命中增量配置时才出现，告诉模型这些叫法和问法已由管理员确认。"""
+
+    words = [
+        {
+            "word": w,
+            "kind": "metric" if t in catalog.metrics else "dimension",
+            "target": t,
+        }
+        for w, t in recall.added_words.items()
+    ]
+    templates = []
+    for hit in recall.added_templates:
+        spec = render_template(catalog, hit.key, hit.args)
+        shown = spec.model_dump(mode="json", exclude_defaults=True, exclude_none=True)
+        templates.append({"key": hit.key, "args": hit.args, "query": shown})
+    return (
+        "以下是管理员确认过、且出现在当前问题里的叫法和问法，优先采用。"
+        "叫法按给出的指标或维度理解；问法在没有额外条件时用 template，"
+        "有额外筛选条件时在给出的查询上补充条件后用 query。\n"
+        f"已确认的配置：{_dump({'words': words, 'templates': templates})}"
+    )
 
 
 def repair_prompt(error: str) -> str:

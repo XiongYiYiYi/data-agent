@@ -46,7 +46,11 @@ async def recorded_query(
                 "previous": plan.previous.model_dump(mode="json") if plan.previous else None,
             }
             query_id = await recorder.save_query(
-                spec, result.sql, stored, result.data_as_of, semantic_version()
+                spec,
+                result.sql,
+                stored,
+                result.data_as_of,
+                recorder.config_version or semantic_version(),
             )
             step.detail |= {"query_id": query_id, "rows": len(result.rows)}
             return query_id, result
@@ -64,7 +68,11 @@ async def recorded_evidence(
         result = await queries.evidence(identity, query)
         stored = {"columns": result.columns, "rows": result.rows, "truncated": False}
         query_id = await recorder.save_query(
-            result.spec(), result.sql, stored, result.data_as_of, semantic_version()
+            result.spec(),
+            result.sql,
+            stored,
+            result.data_as_of,
+            recorder.config_version or semantic_version(),
         )
         step.detail |= {"query_id": query_id, "rows": len(result.rows)}
         return query_id, result

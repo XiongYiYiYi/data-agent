@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any, Literal, Self
 
 import yaml
-from pydantic import BaseModel, ConfigDict, model_validator
+from pydantic import BaseModel, ConfigDict, PrivateAttr, model_validator
 
 DEFINITIONS = Path(__file__).parent / "definitions"
 TIME = "time"
@@ -80,6 +80,17 @@ class Catalog(_Strict):
     dimensions: dict[str, Dimension]
     metrics: dict[str, Metric]
     templates: dict[str, Template] = {}
+    # 来自增量配置的同义词（词 → 目标）和模板编号。
+    _added_words: dict[str, str] = PrivateAttr(default_factory=dict)
+    _added_templates: tuple[str, ...] = PrivateAttr(default=())
+
+    @property
+    def added_words(self) -> dict[str, str]:
+        return self._added_words
+
+    @property
+    def added_templates(self) -> tuple[str, ...]:
+        return self._added_templates
 
     @model_validator(mode="after")
     def _check_refs(self) -> Self:

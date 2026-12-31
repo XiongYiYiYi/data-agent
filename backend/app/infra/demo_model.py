@@ -87,6 +87,65 @@ def _attribute(system: str, body: str) -> dict[str, Any]:
     }
 
 
+# 演示模型起草变更时认得的说法。
+_GUESSED_WORDS = {
+    "流水": "gmv",
+    "营收": "gmv",
+    "营业额": "gmv",
+    "卖货额": "gmv",
+    "客单": "aov",
+    "出货量": "units_sold",
+    "走货量": "units_sold",
+    "推广费": "ad_spend",
+    "营销费用": "ad_spend",
+    "进店人数": "visitors",
+    "人气": "visitors",
+    "退货率": "refund_rate",
+    "退货金额": "refund_amount",
+    "成交单数": "paid_orders",
+    "投入产出": "ad_roi",
+    "端口": "channel",
+    "片区": "region",
+    "货品": "product",
+    "货类": "category",
+}
+_GUESSED_TEMPLATES: list[tuple[str, str, str, list[str], list[str], int | None]] = [
+    ("售后", "after_sales", "售后情况", ["refund_amount", "refund_rate"], [], None),
+    ("投放效果", "ad_effect", "投放效果", ["ad_spend", "ad_roi", "visitors"], ["channel"], None),
+    ("承接", "traffic_funnel", "流量承接", ["visitors", "conversion_rate"], ["channel"], None),
+    ("最容易被退", "refund_products", "高退款商品", ["refund_rate"], ["product"], 10),
+    ("获客质量", "acquisition", "获客质量", ["conversion_rate", "aov"], ["channel"], None),
+    ("货类结构", "category_mix", "货类结构", ["gmv", "units_sold"], ["category"], None),
+]
+
+
+def _draft(body: str) -> dict[str, Any]:
+    case = _line(body, "案例") or {}
+    question = normalize(case.get("question", ""))
+    tried = json.dumps(case.get("previous", []), ensure_ascii=False)
+    if case.get("kind") == "synonym":
+        for word, target in _GUESSED_WORDS.items():
+            if word in question and f'"{word}"' not in tried:
+                change = {"kind": "synonym", "target": target, "alias": word}
+                return {"change": change, "reason": f"“{word}”是这个指标或维度的常见叫法。"}
+        return {"change": None, "reason": "演示模型没有找到对应的指标或维度。"}
+    for word, key, name, metrics, dims, limit in _GUESSED_TEMPLATES:
+        if word in question and f'"{key}"' not in tried:
+            change = {
+                "kind": "template",
+                "key": key,
+                "name": name,
+                "keywords": [word],
+                "metrics": metrics,
+                "dimensions": dims,
+                "period": "last_7_days",
+                "compare": limit is None,
+                "limit": limit,
+            }
+            return {"change": change, "reason": f"用这些指标回答“{word}”相关的问题。"}
+    return {"change": None, "reason": "演示模型没有找到合适的指标组合。"}
+
+
 def _unsupported(message: str) -> dict[str, Any]:
     return {"intent": "unsupported", "message": message}
 
@@ -111,6 +170,8 @@ class DemoChatModel:
         system, question = messages[0].content, messages[1].content
         if '{"facts"' in system:
             reply: dict[str, Any] = {"facts": _FACT.findall(question)[:3]}
+        elif "配置维护员" in system:
+            reply = _draft(question)
         elif "归因分析员" in system:
             reply = _attribute(system, question)
         elif messages[-1].content.startswith("上面的输出无法执行"):
@@ -142,9 +203,15 @@ class DemoChatModel:
 
     def _parse(self, system: str, question: str, chosen: str | None) -> dict[str, Any]:
         text = normalize(question)
-        if _UNSUPPORTED.search(text):
+        confirmed = _line(system, "已确认的配置") or {"words": [], "templates": []}
+        if not confirmed["words"] and not confirmed["templates"] and _UNSUPPORTED.search(text):
             return _unsupported("这个问题超出了当前支持的指标和分析方式。")
+        extra = {
+            k: [w["target"] for w in confirmed["words"] if w["kind"] == k]
+            for k in ("metric", "dimension")
+        }
         metrics = [chosen] if chosen else self._retriever.recall(question).metrics
+        metrics = [*metrics, *(m for m in extra["metric"] if m not in metrics and not chosen)]
         earlier = _PREVIOUS.search(system)
         again = bool(earlier and "上一轮是归因分析" in system and _FOLLOW.search(text))
         if not chosen and (_WHY.search(text) or again):
@@ -171,12 +238,20 @@ class DemoChatModel:
             if where:
                 asked["filters"] = where
             return {"intent": "attribution", "follow_up": again, "query": asked}
+        if confirmed["templates"] and not chosen:
+            hit = confirmed["templates"][0]
+            where = self._filters(system, question)
+            if not where:
+                return {"intent": "template", "template": {"key": hit["key"], "args": hit["args"]}}
+            return {"intent": "query", "query": {**hit["query"], "filters": where}}
         if not metrics and _OVERVIEW.search(text):
             metrics = _OVERVIEW_METRICS
         periods = self._periods.match(question)
         filters = self._filters(system, question)
         single = {f["dimension"] for f in filters if f["op"] == "eq"}
-        dims = [d for d in self._dims.match(question) if d not in single]
+        named = self._dims.match(question)
+        named += [d for d in extra["dimension"] if d not in named]
+        dims = [d for d in named if d not in single]
         dims += [f["dimension"] for f in filters if f["op"] == "in" and f["dimension"] not in dims]
         if _TREND.search(text):
             dims = [TIME]

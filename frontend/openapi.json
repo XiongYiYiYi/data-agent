@@ -478,6 +478,233 @@
         "title": "CaseEvent",
         "type": "object"
       },
+      "ChangeDraft": {
+        "properties": {
+          "after": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TrialResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "baseVersion": {
+            "title": "Baseversion",
+            "type": "string"
+          },
+          "before": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TrialResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "caseId": {
+            "title": "Caseid",
+            "type": "string"
+          },
+          "change": {
+            "anyOf": [
+              {
+                "discriminator": {
+                  "mapping": {
+                    "synonym": "#/components/schemas/Synonym",
+                    "template": "#/components/schemas/NewTemplate"
+                  },
+                  "propertyName": "kind"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Synonym"
+                  },
+                  {
+                    "$ref": "#/components/schemas/NewTemplate"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change"
+          },
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/Check"
+            },
+            "title": "Checks",
+            "type": "array"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "title": "Createdat",
+            "type": "string"
+          },
+          "decidedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decidedat"
+          },
+          "decisionNote": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decisionnote"
+          },
+          "draftId": {
+            "title": "Draftid",
+            "type": "string"
+          },
+          "expect": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expect"
+          },
+          "failure": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure"
+          },
+          "kind": {
+            "enum": [
+              "synonym",
+              "template"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "privacy": {
+            "$ref": "#/components/schemas/Check"
+          },
+          "question": {
+            "title": "Question",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          },
+          "stale": {
+            "title": "Stale",
+            "type": "boolean"
+          },
+          "status": {
+            "enum": [
+              "invalid",
+              "pending",
+              "rejected",
+              "approved",
+              "failed",
+              "merged",
+              "reverted"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "draftId",
+          "caseId",
+          "seq",
+          "kind",
+          "status",
+          "title",
+          "question",
+          "change",
+          "reason",
+          "checks",
+          "privacy",
+          "before",
+          "after",
+          "expect",
+          "baseVersion",
+          "stale",
+          "failure",
+          "decisionNote",
+          "createdAt",
+          "decidedAt"
+        ],
+        "title": "ChangeDraft",
+        "type": "object"
+      },
+      "ChangeDraftList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ChangeDraft"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "ChangeDraftList",
+        "type": "object"
+      },
+      "Check": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "title": "Note",
+            "type": "string"
+          },
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "ok",
+          "note"
+        ],
+        "title": "Check",
+        "type": "object"
+      },
       "ClockState": {
         "properties": {
           "history": {
@@ -2320,6 +2547,90 @@
         "title": "MetricEntry",
         "type": "object"
       },
+      "NewTemplate": {
+        "additionalProperties": false,
+        "properties": {
+          "compare": {
+            "default": false,
+            "title": "Compare",
+            "type": "boolean"
+          },
+          "dimensions": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 5,
+            "title": "Dimensions",
+            "type": "array"
+          },
+          "key": {
+            "maxLength": 64,
+            "title": "Key",
+            "type": "string"
+          },
+          "keywords": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 10,
+            "title": "Keywords",
+            "type": "array"
+          },
+          "kind": {
+            "const": "template",
+            "title": "Kind",
+            "type": "string"
+          },
+          "limit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limit"
+          },
+          "metrics": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 10,
+            "title": "Metrics",
+            "type": "array"
+          },
+          "name": {
+            "maxLength": 64,
+            "title": "Name",
+            "type": "string"
+          },
+          "period": {
+            "default": "last_7_days",
+            "enum": [
+              "yesterday",
+              "last_7_days",
+              "last_30_days",
+              "this_week",
+              "last_week",
+              "this_month",
+              "last_month"
+            ],
+            "title": "Period",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "key",
+          "name",
+          "keywords",
+          "metrics"
+        ],
+        "title": "NewTemplate",
+        "type": "object"
+      },
       "PatrolBrief": {
         "description": "所有账号可见的巡检概况，不含发起人和其他区域的统计。",
         "properties": {
@@ -2605,6 +2916,38 @@
           "version"
         ],
         "title": "ReanalyzeBody",
+        "type": "object"
+      },
+      "RejectBody": {
+        "properties": {
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "title": "RejectBody",
+        "type": "object"
+      },
+      "RewriteBody": {
+        "properties": {
+          "question": {
+            "maxLength": 500,
+            "title": "Question",
+            "type": "string"
+          }
+        },
+        "required": [
+          "question"
+        ],
+        "title": "RewriteBody",
         "type": "object"
       },
       "RunDetail": {
@@ -3094,6 +3437,33 @@
           "createdAt"
         ],
         "title": "StoredQuery",
+        "type": "object"
+      },
+      "Synonym": {
+        "additionalProperties": false,
+        "properties": {
+          "alias": {
+            "maxLength": 64,
+            "title": "Alias",
+            "type": "string"
+          },
+          "kind": {
+            "const": "synonym",
+            "title": "Kind",
+            "type": "string"
+          },
+          "target": {
+            "maxLength": 64,
+            "title": "Target",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "target",
+          "alias"
+        ],
+        "title": "Synonym",
         "type": "object"
       },
       "Task": {
@@ -3995,6 +4365,97 @@
         "title": "ThreadSummary",
         "type": "object"
       },
+      "TrialResult": {
+        "properties": {
+          "columns": {
+            "default": [],
+            "items": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            "title": "Columns",
+            "type": "array"
+          },
+          "intent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Intent"
+          },
+          "preset": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preset"
+          },
+          "query": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Query"
+          },
+          "rows": {
+            "default": [],
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "text": {
+            "default": "",
+            "title": "Text",
+            "type": "string"
+          },
+          "today": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Today"
+          }
+        },
+        "required": [
+          "status",
+          "intent",
+          "text",
+          "query",
+          "preset",
+          "today",
+          "columns",
+          "rows"
+        ],
+        "title": "TrialResult",
+        "type": "object"
+      },
       "TurnRun": {
         "description": "一轮里的一次执行。澄清前后是同一轮的两次执行。",
         "properties": {
@@ -4675,9 +5136,51 @@
         "summary": "Get Failure Case"
       }
     },
+    "/api/improve/cases/{case_id}/drafts": {
+      "post": {
+        "description": "重新起草。",
+        "operationId": "redraft_failure_case_api_improve_cases__case_id__drafts_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_.:-]+$",
+              "title": "Case Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeDraft"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Redraft Failure Case"
+      }
+    },
     "/api/improve/cases/{case_id}/label": {
       "post": {
-        "description": "标注原因。",
+        "description": "标注原因。缺同义词或模板时立即起草。",
         "operationId": "label_failure_case_api_improve_cases__case_id__label_post",
         "parameters": [
           {
@@ -4767,6 +5270,314 @@
           }
         },
         "summary": "Unlabel Failure Case"
+      }
+    },
+    "/api/improve/drafts": {
+      "get": {
+        "description": "变更草稿，新的在前。",
+        "operationId": "list_change_drafts_api_improve_drafts_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "case_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "pattern": "^[A-Za-z0-9_.:-]+$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Case Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "invalid",
+                    "pending",
+                    "rejected",
+                    "approved",
+                    "failed",
+                    "merged",
+                    "reverted"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeDraftList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Change Drafts"
+      }
+    },
+    "/api/improve/drafts/{draft_id}": {
+      "get": {
+        "operationId": "get_change_draft_api_improve_drafts__draft_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "draft_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_.:-]+$",
+              "title": "Draft Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeDraft"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Change Draft"
+      }
+    },
+    "/api/improve/drafts/{draft_id}/approve": {
+      "post": {
+        "operationId": "approve_change_draft_api_improve_drafts__draft_id__approve_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "draft_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_.:-]+$",
+              "title": "Draft Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeDraft"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Approve Change Draft"
+      }
+    },
+    "/api/improve/drafts/{draft_id}/question": {
+      "put": {
+        "description": "改写写入回归集的提问，并重新校验和试跑。",
+        "operationId": "rewrite_draft_question_api_improve_drafts__draft_id__question_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "draft_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_.:-]+$",
+              "title": "Draft Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewriteBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeDraft"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Rewrite Draft Question"
+      }
+    },
+    "/api/improve/drafts/{draft_id}/reject": {
+      "post": {
+        "operationId": "reject_change_draft_api_improve_drafts__draft_id__reject_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "draft_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_.:-]+$",
+              "title": "Draft Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/RejectBody"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeDraft"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reject Change Draft"
+      }
+    },
+    "/api/improve/drafts/{draft_id}/retrial": {
+      "post": {
+        "description": "按当前配置重新校验和试跑。",
+        "operationId": "retrial_change_draft_api_improve_drafts__draft_id__retrial_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "draft_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_.:-]+$",
+              "title": "Draft Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeDraft"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Retrial Change Draft"
       }
     },
     "/api/me": {

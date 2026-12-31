@@ -30,6 +30,7 @@ from ag_ui.core import (
     StepStartedEvent,
 )
 from langgraph.checkpoint.base import BaseCheckpointSaver
+from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.runtime import Runtime
 from langgraph.types import Command, interrupt
@@ -52,6 +53,7 @@ from app.modules.analysis.attribution import (
 )
 from app.modules.analysis.clarify import candidates, compatible, executable, fill, pin_time
 from app.modules.analysis.intent import ParsedIntent, load_json, merge_query
+from app.modules.feedback.trial import TrialResult
 from app.modules.identity.catalog import Identity
 from app.modules.report.answer import (
     CheckError,
@@ -64,7 +66,14 @@ from app.modules.report.attribution import breakdown_table
 from app.modules.report.facts import build_facts, compose, default_picks, needs_choice, pick
 from app.modules.report.present import chart, suggestions
 from app.modules.retrieval.recall import Recall, Retriever
-from app.modules.runtime.runlog import FinalStatus, RunLog, RunRecorder, clean_text, to_json
+from app.modules.runtime.runlog import (
+    FinalStatus,
+    RunLog,
+    RunRecorder,
+    TrialRecorder,
+    clean_text,
+    to_json,
+)
 from app.modules.runtime.service import (
     PendingInterrupt,
     RuntimeService,
@@ -72,7 +81,8 @@ from app.modules.runtime.service import (
     ThreadInterrupt,
 )
 from app.modules.semantic.access import ScopedQueries
-from app.modules.semantic.catalog import REGION, TIME, load_catalog
+from app.modules.semantic.additions import Config, LiveConfig
+from app.modules.semantic.catalog import REGION, TIME, Catalog
 from app.modules.semantic.compiler import Scope
 from app.modules.semantic.guard import check_question_scope, check_raw_scope
 from app.modules.semantic.query import QueryError, ScopeError
@@ -191,6 +201,7 @@ class AskContext:
     dataset: Dataset | None = None
     analysis: Analysis | None = None
     timer: asyncio.Timeout | None = None
+    trial: bool = False
 
     def extend(self, seconds: float) -> None:
         self.deadline = time.monotonic() + seconds
@@ -261,10 +272,84 @@ class AskAgent:
         self.run_log = run_log
         self._clock = clock
         self._limits = limits or Limits()
-        self._catalog = load_catalog()
+        self.live = LiveConfig(Config())
+        self._config = self.live.current
+        self._catalog = self._config.catalog
         self._retriever = Retriever(self._catalog)
         self._saver: BaseCheckpointSaver | None = None
         self._graph: Any = None
+        self._bound: AskAgent | None = None
+
+    def _copy(self, config: Config, attributor: Attributor | None) -> "AskAgent":
+        other = AskAgent(
+            self._model,
+            self._queries,
+            self._runtime,
+            self.run_log,
+            self._clock,
+            self._limits,
+            attributor,
+        )
+        other._config = config
+        other._catalog = config.catalog
+        other._retriever = Retriever(config.catalog)
+        return other
+
+    def current(self) -> "AskAgent":
+        """绑定当前生效配置的实例。进行中的执行继续用开始时的那一份。"""
+
+        config = self.live.current
+        if config is self._config:
+            return self
+        if self._bound is None or self._bound._config is not config:
+            self._bound = self._copy(config, self._attributor)
+            if self._saver is not None:
+                self._bound.attach(self._saver)
+        return self._bound
+
+    async def trial(self, catalog: Catalog, identity: Identity, question: str) -> TrialResult:
+        """用指定配置在内存里跑一遍问数，不写执行记录和会话。"""
+
+        agent = self._copy(Config(catalog), None)
+        agent.attach(InMemorySaver())
+        recorder = TrialRecorder(self.run_log, identity.id, identity.scope)
+        ctx = AskContext(
+            identity,
+            recorder,
+            "trial",
+            "trial",
+            self._limits,
+            deadline=time.monotonic() + self._limits.timeout,
+            trial=True,
+        )
+        config = {**_config("trial"), "recursion_limit": self._limits.max_steps + 5}
+        try:
+            await agent._graph.ainvoke({"question": question, "turn": "trial"}, config, context=ctx)
+        except LimitError as exc:
+            return TrialResult(status="failed", text=exc.message)
+        except TimeoutError:
+            return TrialResult(status="failed", text="试跑超时")
+        except ModelError:
+            return TrialResult(status="failed", text="模型服务暂时不可用")
+        except Exception:
+            logger.exception("试跑失败")
+            return TrialResult(status="failed", text="试跑出错")
+        if ctx.pending:
+            return TrialResult(status="interrupted", intent="clarify", text=ctx.pending["message"])
+        blocks = {b["kind"]: b for b in ctx.blocks}
+        shown = next((blocks[k] for k in ("conclusion", "rejection", "error") if k in blocks), None)
+        status, reason = ctx.outcome
+        grid = blocks.get("table", {}).get("extra", {})
+        return TrialResult(
+            status=status,
+            intent=recorder.intent,
+            text=shown["body"] if shown else (reason or ""),
+            query=recorder.queries[-1] if recorder.queries else None,
+            preset=(ctx.query.get("time_range") or {}).get("preset") if ctx.result else None,
+            today=ctx.today,
+            columns=[{"key": c["key"], "label": c["label"]} for c in grid.get("columns", [])],
+            rows=grid.get("display", [])[:10],
+        )
 
     def attach(self, checkpointer: BaseCheckpointSaver) -> None:
         """检查点连接在应用启动后才可用。"""
@@ -408,6 +493,8 @@ class AskAgent:
         """产出 AG-UI 事件。内容块整轮落库后才推送。"""
 
         thread = payload.thread_id
+        if self._config.released:
+            recorder.config_version = self._config.version
         ctx = AskContext(
             identity,
             recorder,
@@ -660,7 +747,8 @@ class AskAgent:
 
     async def _open_dialog(self, ctx: AskContext, question: str) -> None:
         who = ctx.identity
-        ctx.previous = await self._runtime.last_query(ctx.thread_id, who.id, who.scope)
+        if not ctx.trial:
+            ctx.previous = await self._runtime.last_query(ctx.thread_id, who.id, who.scope)
         previous = ctx.previous
         if previous and previous.get("attribution"):
             ctx.previous = {k: v for k, v in previous.items() if k != "attribution"}
