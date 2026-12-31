@@ -70,8 +70,8 @@ test("未登录跳到登录页，登录后进入工作台", async ({ page }) => 
   await expect(page).toHaveURL(/\/ask$/);
   await expect(page.getByRole("heading", { name: "今天想了解什么？" })).toBeVisible();
   const nav = page.getByRole("navigation", { name: "主导航" });
-  await expect(nav.getByText("指标字典")).toHaveAttribute("aria-disabled", "true");
-  await expect(nav.getByText("执行记录")).toHaveAttribute("aria-disabled", "true");
+  await expect(nav.getByText("指标字典")).toBeVisible();
+  await expect(nav.getByText("执行记录")).toBeVisible();
 });
 
 test("提问、追问、查看依据和反馈", async ({ page }, testInfo) => {

@@ -3,6 +3,7 @@ import { FileSearch } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { fetchQueryResult } from "../../api/workbench";
+import { AttrPanel } from "./AttrPanel";
 import { periodText, type Turn } from "./model";
 
 const PREVIEW_ROWS = 7;
@@ -17,7 +18,12 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-export function EvidencePanel({ turn, userId }: { turn?: Turn; userId: string }) {
+export function EvidencePanel({ turn, userId, focus }: { turn?: Turn; userId: string; focus?: { id: string } }) {
+  if (turn?.attribution && turn.basis) return <AttrPanel a={turn.attribution} basis={turn.basis} question={turn.question} userId={userId} focus={focus} />;
+  return <QueryPanel turn={turn} userId={userId} />;
+}
+
+function QueryPanel({ turn, userId }: { turn?: Turn; userId: string }) {
   const queryId = turn?.table?.queryId;
   const stored = useQuery({
     queryKey: ["workbench", userId, "query", queryId],
@@ -48,6 +54,7 @@ export function EvidencePanel({ turn, userId }: { turn?: Turn; userId: string })
       : table.display.slice(0, PREVIEW_ROWS).map((row) => [dims.map((d) => row[d.key]).join(" · "), row[metric.key]]);
   const facts: [string, string][] = [["时间范围", periodText(basis.period)]];
   if (basis.previousPeriod) facts.push(["对比期", periodText(basis.previousPeriod)]);
+  if (basis.baseline) facts.push(["基期", periodText(basis.baseline)]);
   for (const f of basis.filters) facts.push([f.name, f.values.join("、")]);
   facts.push(["数据权限", basis.scope], ["数据截至", basis.dataAsOf]);
 

@@ -7,7 +7,7 @@
 - `main.py` 组装数据库、模型、假时钟和检查点连接池。
 - `api` 负责身份、请求清洗、参数校验和 SSE 编码。
 - `agent` 定义验证图（`ingest` → `clarify` → `finish`），封装 `ag-ui-langgraph` 的事件转换；另有问答图 `ask.py`，见“问答流程”。`turns.py` 编排一轮运行：归属校验、会话锁、执行日志、后台执行、落库和停机等待。
-- `modules/identity` 负责登录会话和数据范围；`modules/runtime` 负责会话归属、会话锁和历史存取；`modules/semantic` 见下节；`retrieval` 负责召回，`analysis` 负责意图解析、追问合并和澄清候选，`report` 负责生成和校验结论、决定图表和追问建议，`feedback` 负责赞踩。其余业务模块只有空目录。
+- `modules/identity` 负责登录会话和数据范围；`modules/runtime` 负责会话归属、会话锁、历史存取和后台任务队列；`modules/semantic` 见下节；`retrieval` 负责召回，`analysis` 负责意图解析、追问合并、澄清候选、巡检和检测，`report` 负责生成和校验结论、决定图表和追问建议，`feedback` 负责赞踩。其余业务模块只有空目录。
 - `infra` 放具体实现，`core` 放模型、时钟接口和内容块结构。
 
 数据库分四个 schema：`biz`、`app`、`eval`、`checkpoint`。`checkpoint` 里的表由 LangGraph 启动时创建，Alembic 忽略。表设计见 `docs/data-model.md`。
@@ -53,8 +53,10 @@
 - 拒答和澄清的说明含数字时换成固定文案。
 - 单次执行限制步数、时间和成本。成本在每次模型调用前检查，因此可能超出一次调用的费用。超限或模型不可用时返回 `error` 块，执行记为 `failed`，原因记为 `max_steps`、`timeout`、`max_cost` 或 `model_error`。
 - 模型客户端在 `infra/model.py`，对超时、429 和 5xx 有限重试。只有 `MODEL_PROVIDER=openai` 才启用真实模型。成本按配置单价估算，默认取高峰价。
-- 默认的假模型是 `infra/demo_model.py`，按规则应答常见问法。问题含“慢速演示”时等待 20 秒，含“故障演示”时报模型错误。云端环境有 `DEEPSEEK_API_KEY` 时，`.cursor/start.sh` 只给它启动的开发后端设置 `MODEL_PROVIDER=openai`。
+- 默认的假模型是 `infra/demo_model.py`，按规则应答常见问法。问题含“慢速演示”时等待 20 秒，含“故障演示”时报模型错误，归因问题含“复核失败演示”时给出无法通过校验的推理。云端环境有 `DEEPSEEK_API_KEY` 时，`.cursor/start.sh` 只给它启动的开发后端设置 `MODEL_PROVIDER=openai`。
 - 真实模型冒烟：`PYTHONPATH=backend uv run python -m evals.smoke --save`，案例和结果在 `backend/evals`。
+- 回归集评测：`PYTHONPATH=backend uv run python -m evals.runner`。题目在 `backend/evals/regression.yaml`，标准答案由 `oracle.py` 用独立 SQL 按被测用户的只读身份计算，结果和失败分析在 `backend/evals/results`。规则见 `docs/specs/step2-regression.md`。
+- 基线对比：`PYTHONPATH=backend uv run python -m evals.compare`。`baseline.py` 让同一模型直接生成 SQL，`values.py` 对双方按结果数值判定，结果在 `backend/evals/results/compare*`。基线只存在于评测代码中。问数切片概览见 `docs/ask-overview.md`。
 
 ### 澄清与检查点
 
@@ -76,6 +78,10 @@
 - `PUT /api/runs/{run_id}/feedback`：`{"rating": "up" | "down" | null, "comment": "可选"}`，`null` 表示撤销。只有本人可评价 `succeeded` 或 `invalid` 的执行，存在 `app.feedback`。
 - `table` 块的 `extra.chart` 为 `{type, title, x, series, compare}` 或空，`conclusion` 块的 `extra.suggestions` 是追问建议，都由 `modules/report/present.py` 生成。
 
+## 指标字典
+
+`GET /api/metrics` 由 `modules/semantic/dictionary.py` 从语义层定义生成，返回口径版本、指标（定义、单位、公式、同义词、可拆维度）和维度说明及定义里写死的取值名称。公式和可拆维度取自 `Catalog.formula` 与 `Catalog.allowed_dimensions`。所有已登录账号看到相同内容，不查业务数据，不返回 SQL 片段。区域账号的查询限制仍由查询时的范围检查执行。
+
 ## 登录与权限
 
 - 登录页在 `/login`，登录成功后进入 `/ask`。`POST /api/auth/demo` 一键登录演示账号，`POST /api/auth/admin` 用密码登录管理员，`POST /api/auth/logout` 退出。`/api/test-identity` 是演示登录的兼容路径。
@@ -94,13 +100,85 @@
 - `app.query_results` 保存实际生效的查询条件、SQL 和结果，小数存为字符串。`data_as_of` 是业务时钟的前一天，`semantic_version` 是定义文件的摘要。
 - 子表用复合外键继承所属执行的 `scope`。
 - 日志每次写入最多等 2 秒，写失败不影响执行；查询结果写失败则查询失败，保证交付的数字都有据可查。进程异常退出或收尾写入失败留下的运行中记录，在该会话下次执行时记为失败。
-- 读取接口：`GET /api/runs`（`page`、`page_size`、`status`、`thread_id`、`client_run_id`）、`GET /api/runs/{run_id}`、`GET /api/query-results/{query_id}`。普通账号只看本人，管理员看全部，且记录范围不能超出当前权限。
+- 读取接口：`GET /api/runs`（`page`、`page_size`、`status`、`thread_id`、`client_run_id`、`flow`）、`GET /api/runs/{run_id}`、`GET /api/query-results/{query_id}`。普通账号只看本人，管理员看全部，且记录范围不能超出当前权限。`flow=ask` 只列提示词版本以 `ask-` 开头的问答执行。
+
+## 后台任务与巡检
+
+- `modules/runtime/jobs.py` 用 `app.jobs` 实现任务队列，处理器由 `main` 注册。每个任务记录 `initiator_id` 和 `scope`。
+- 领取用 `FOR UPDATE SKIP LOCKED`，租约 60 秒，执行期间每 20 秒续租。每次领取生成新令牌，失去租约的执行者不能写回结果。租约过期的任务可被接手。
+- 失败后按 5 秒、10 秒退避重试，默认最多 3 次，单次最长 300 秒。`PermanentJobError` 不重试。`last_error` 只记异常类型。停机时把执行中的任务放回队列，不计次数。
+- `dedupe_key` 永久去重，失败的任务除外。`exclusive` 保证同类任务同时只有一个未完成；巡检以时钟版本区分，旧版本的未完成任务在新任务入队时作废。
+- 执行循环在后端进程内逐个执行任务，首次有任务时才启动。
+- `modules/analysis/patrol.py` 负责巡检。`PATROL_ON_STARTUP=true` 时启动后登记一次自动巡检，发起人 `system`，范围 `all`，按业务日期和时钟版本去重。该开关默认关闭，`.cursor/start.sh` 和 `backend/Dockerfile` 已开启。
+- 巡检按任务的 `scope` 构造查询身份，经 `ScopedQueries` 取数。执行前发现时钟版本已变则直接失败。
+- `POST /api/patrols` 手动重跑，返回 202 和 `{created, patrol}`；`GET /api/patrols/latest` 返回最近一次巡检。两者仅管理员可用，业务时钟未初始化时重跑返回 409。
+- `app.anomalies` 每个触发项一行，`event_id` 相同的属于同一事件，`anomaly_date` 是窗口最后一天。`app.tasks` 预留给行动闭环，用复合外键保证与异常同区域。
+
+## 检测
+
+规则见 `docs/attribution-spec.md`。
+
+- `modules/analysis/baseline.py` 计算基期和剔除日。`detection.py` 判定阈值并合并事件，阈值和登记的已知异常日在 `detection.yaml`，配置变化后下次启动会重新自动巡检。比较使用分数运算，避免舍入影响边界。
+- `anomaly_store.py` 按区域经 `ScopedQueries` 读取 35 天的逐日 GMV 和退款金额，按对象分批，保证单次不超过 500 行。区域 GMV 由各渠道相加。
+- 写入在 `JobQueue.holding` 的事务里进行，同时核对租约和时钟版本。同一窗口重跑时沿用原有编号，删除不再成立且没有关联任务的记录。
+- `object_id`：区域和渠道存编号，商品存语义层使用的名称。事件影响金额可由触发项重新算出，不单独存储。
+- 巡检结果包含检查对象数、事件数、触发项数和被跳过的对象。`cause` 由自动归因填写，见“取证”。
+- 模拟器重新灌数时清空 `app.anomalies` 和 `app.tasks`。
+
+## 拆解
+
+- `modules/analysis/decompose.py` 是纯计算：GMV 用 LMDI 加法分解，比率用中点权重法。比率的主维度排在维度列表首位；某组一期分母为 0 时，计算用替代值，对外该期比率为空。
+- `modules/analysis/attribution.py` 中，`parse_request` 把查询描述形式的条件转成归因请求；`open_dataset` 校验筛选值，合并配置登记的异常日和调用方传入的已记录异常，按区域确定基期；`analyze` 取数并给出拆解或数据不足的说明。
+- `Dataset` 按（区域，维度）缓存两期合计。基期里权重相同的连续日期合并成一次聚合查询，段数过多时改为按天分段取数，再在内存里加权。基期相同的区域共用查询。
+- `Source` 绑定查询身份，可替换执行函数，供编排层记录查询。
+
+## 取证
+
+- `modules/semantic/evidence.py` 定义取证用的固定查询，经 `ScopedQueries.evidence` 以当前身份执行，不开放为问数指标，不读成本。每次查询都记入 `app.query_results`，`query_spec.evidence` 标明类型。
+- `modules/analysis/evidence.py` 用分数运算判定最低证据条件。`gather.py` 的 `Investigator` 每次调用一个工具，最多返回 3 个对象，满足条件的在前。工具参数只用来挑选本次范围内的对象，事实和贡献仍按证据对象与分析范围的交集计算，无效参数按未指定处理。
+- `agent/attribution.py` 的 `Attributor` 编排拆解、假设、取证、推断、校验和复核。模型只选择工具、主因和证据编号，假设状态以代码判定为准。还没有可用证据时，即使模型想停下或给出无效选择，也按假设顺序查完其余工具。只查了局部对象不能排除一类原因。
+- 推理说明里的事实用占位符引用，由 `modules/report/attribution.py` 填入；模型自己写的数字会让校验失败。
+- 质量反馈原文只取每条证据最常见的 3 条，去掉控制字符和标记符号并截断到 40 字，放在 `untrusted_feedback` 字段交给模型，不进入回答。反馈类型只认固定映射。
+- 上限由 `ATTRIBUTION_MAX_STEPS`（最多 6）、`ATTRIBUTION_TIMEOUT_SECONDS`、`ATTRIBUTION_MAX_COST` 配置。步数用完后用已有证据推断；时间和成本超限与问数一样中止。问答入口的成本包含解析问题的费用。
+- `/api/ask`：`parse` 输出 `attribution` 意图后进入 `attribute` 和 `investigate`。`attribute` 在取分析指标前推送 `CUSTOM` 事件 `attribution_basis`，内容与随后落库的 `evidence` 块相同。内容块依次为 `evidence`（多出 `baseline`）、`table`、`conclusion` 或 `error`，后者的 `extra.attribution` 包含状态（`ok`、`unknown`、`insufficient`、`invalid`）、主因、拆解、证据、假设和调用记录。`last_query` 带 `attribution` 标记。
+- 巡检保存检测结果后，经 `PatrolAnalyst` 逐个归因主触发项并写入 `cause` 和 `evidence`。每个事件一条执行记录，会话为 `patrol-{job_id}`，提示词版本以 `patrol-` 开头，不出现在问答会话列表。失败时 `cause` 为空，`evidence.status` 为 `failed` 或 `invalid`。同一任务中断后恢复时跳过已完成的归因。
+- 问数回归评测中若某题误入归因流程，仍核对范围和每次指标查询的数值，结果记为处理方式不对。
+
+## 复核
+
+- 推断依次经过数字校验、最低证据条件检查和复核。复核在 `Investigation.review` 中由同一模型单独调用，输入只有指标口径、拆解结果、主因、所引证据、推理说明及其中数值的归属；只有 `verdict` 为 `pass` 才算通过，输出无效时再问一次，仍无效直接判为复核失败。原因未确认不复核。
+- 任一环节不通过时最多重试一次：带上失败原因，可用剩余步数补充取证，再重新推断。重试途中超时、超出成本或模型出错也按复核失败处理，重试比整体截止时间早 2 秒结束。日志事件为 `review_cause`、`review` 和 `retry_infer`。
+- 仍不通过时状态为 `invalid`，`extra.attribution` 只保留拆解结果和固定的失败说明，证据、假设和调用记录为空。`retried` 表示是否重试过。
+
+## 归因页面
+
+- `GET /api/anomalies` 返回当前身份可见的事件、检测规则和巡检概况（`last` 为最近完成的一次，`latest` 为更新的进行中或失败的一次），不含发起人和其他区域的统计。
+- `GET /api/anomalies/{event_id}` 返回事件和保存的归因结果。不存在和无权查看都返回 404，结果里不带巡检的执行和查询编号。
+- `GET /api/attribution/options` 返回按条件发起归因时可选的指标、日期和范围。
+- 固定问法 `归因分析：GMV｜2026-12-23 至 2026-12-29｜区域=华南` 在 `recall` 节点由代码解析后直接进入 `attribute`，范围检查和条件校验不变。
+- 归因结果增加 `trace`、`maxSteps`、`problem`，证据增加 `details`、`table`，`baseline` 增加 `samples`。巡检保存的结果带 `basis`。
+- 前端 `/anomalies/:eventId?` 与归因卡片都在 `features/workbench`。`scripts/e2e_server.py` 为端到端测试提供独立环境。
+
+## 归因评测
+
+`PYTHONPATH=backend uv run python -m evals.attribution --official` 用预留种子运行正式评测。`evals/attribution.py` 负责出题、校验、判分和报告，`evals/attr_baseline.py` 让同一模型多轮编写 SQL 并判断原因，只存在于评测代码中。两期值由 `oracle.py` 独立核对。结果在 `backend/evals/results/attribution*`，规则见 `docs/specs/step3-eval.md`。
+
+## 评测报告
+
+- `modules/report/evaluation.py` 在启动时读取 `backend/evals/results` 及其下一级目录中的 `attribution.json`、`compare.json`、`regression.json`，可用 `EVAL_RESULTS_DIR` 改目录。轮次编号为类型，子目录里的为 `类型.目录名`。无法解析、未跑完、只跑子集或属于调试的结果略过并计数，中断的进度文件不读。归因的越权和数字错误含无异常探测。
+- `GET /api/evaluations` 返回按时间排序的各轮汇总，所有登录账号可读，不含题目。
+- `GET /api/evaluations/{run_id}/cases` 返回逐题明细。非管理员一律 403，轮次不存在 404。
+- 前端 `src/features/evals` 挂在 `/evals`，方式与指标字典相同。趋势只画同类评测的真实运行。归因切片概览见 `docs/attribution-overview.md`。
 
 ## 前端
 
-`src/App.tsx` 挂载路由和查询缓存，`src/features/verify` 是验证页，`src/api` 是接口调用和由 OpenAPI 生成的类型。依赖方向为入口 → 功能模块 → 接口层。`src/features/prototype` 是挂在 `/prototype` 的问数原型，只用前端假数据，按路由懒加载。
+`src/App.tsx` 挂载路由和查询缓存，`src/features/verify` 是验证页，`src/api` 是接口调用和由 OpenAPI 生成的类型。依赖方向为入口 → 功能模块 → 接口层。`src/features/prototype` 是挂在 `/prototype` 的问数原型，只用前端假数据，按路由懒加载。`src/features/prototype/attribution` 是挂在 `/prototype/attribution` 的归因原型。
 
-`src/features/workbench` 是工作台，路由为 `/ask/:threadId?`，页面和图表都懒加载。它沿用 AG-UI 协议，但不使用 assistant-ui 运行时：事件流只提供步骤进度，内容一律取自服务端。每次运行结束后，无论成败都重新读取会话；会话在运行而本页没有事件流时每秒轮询一次。失败原因取自执行记录，所以刷新前后一致。
+`src/features/workbench` 是工作台，路由为 `/ask/:threadId?`，页面和图表都懒加载。它沿用 AG-UI 协议，但不使用 assistant-ui 运行时：事件流只提供步骤进度和归因开始前的口径预览，其余内容一律取自服务端。每次运行结束后，无论成败都重新读取会话；会话在运行而本页没有事件流时每秒轮询一次。失败原因取自执行记录，所以刷新前后一致。
+
+`src/features/metrics` 是指标字典，路由为 `/metrics`。它与工作台共用顶部导航，由 `src/App.tsx` 组合，功能模块之间不互相导入。查看字典时工作台保持挂载，返回后仍是原来的会话。
+
+`src/features/runs` 是执行记录页，路由为 `/runs/:runId?`，挂载方式与指标字典相同。页码和状态筛选放在地址参数里。可见范围完全由服务端决定，前端只按角色决定是否显示发起人。
 
 ## 一次运行
 

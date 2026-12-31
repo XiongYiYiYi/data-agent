@@ -1,6 +1,13 @@
 import type {
+  AnomalyDetail,
+  AnomalyList,
+  AttrOptions,
+  PatrolCreated,
   Feedback,
   FeedbackBody,
+  RunDetail,
+  RunPage,
+  RunSummary,
   StopResponse,
   StoredQuery,
   ThreadActivity,
@@ -48,6 +55,15 @@ export const stopRun = (threadId: string) => call<StopResponse>(`/api/threads/${
 
 export const fetchQueryResult = (queryId: string) => call<StoredQuery>(`/api/query-results/${id(queryId)}`);
 
+/** 问答流程的执行记录，最近的在前。可见范围由服务端决定。 */
+export function fetchRuns(page: number, pageSize: number, status?: RunSummary["status"]) {
+  const params = new URLSearchParams({ flow: "ask", page: String(page), page_size: String(pageSize) });
+  if (status) params.set("status", status);
+  return call<RunPage>(`/api/runs?${params}`);
+}
+
+export const fetchRun = (runId: string) => call<RunDetail>(`/api/runs/${id(runId)}`);
+
 export function saveFeedback(runId: string, rating: FeedbackBody["rating"]) {
   const body: FeedbackBody = { rating };
   return call<Feedback>(`/api/runs/${id(runId)}/feedback`, {
@@ -57,11 +73,21 @@ export function saveFeedback(runId: string, rating: FeedbackBody["rating"]) {
   });
 }
 
+export const fetchAnomalies = () => call<AnomalyList>("/api/anomalies");
+
+export const fetchAnomaly = (eventId: string) => call<AnomalyDetail>(`/api/anomalies/${id(eventId)}`);
+
+export const rerunPatrol = () => call<PatrolCreated>("/api/patrols", { method: "POST" });
+
+export const fetchAttrOptions = () => call<AttrOptions>("/api/attribution/options");
+
 export type AskInput = { question: { id: string; content: string } } | { interruptId: string; metric: string | null };
 
 export interface AskEvent {
   type: string;
   stepName?: string;
+  name?: string;
+  value?: unknown;
   message?: string;
   code?: string;
 }

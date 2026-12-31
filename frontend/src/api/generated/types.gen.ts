@@ -17,6 +17,518 @@ export type AdminLoginBody = {
 };
 
 /**
+ * AnomalyDetail
+ */
+export type AnomalyDetail = {
+    /**
+     * Attribution
+     */
+    attribution: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Error
+     */
+    error: string | null;
+    event: AnomalyEvent;
+};
+
+/**
+ * AnomalyEvent
+ */
+export type AnomalyEvent = {
+    /**
+     * Cause
+     */
+    cause: string | null;
+    /**
+     * Causename
+     */
+    causeName: string | null;
+    /**
+     * End
+     */
+    end: string;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Impact
+     */
+    impact: number;
+    /**
+     * Region
+     */
+    region: string;
+    /**
+     * Regionid
+     */
+    regionId: string;
+    /**
+     * Signals
+     */
+    signals: Array<AnomalySignal>;
+    /**
+     * Start
+     */
+    start: string;
+    /**
+     * State
+     */
+    state: 'ok' | 'unknown' | 'insufficient' | 'invalid' | 'pending' | 'failed';
+    /**
+     * Title
+     */
+    title: string;
+};
+
+/**
+ * AnomalyList
+ */
+export type AnomalyList = {
+    /**
+     * Canrerun
+     */
+    canRerun: boolean;
+    /**
+     * Items
+     */
+    items: Array<AnomalyEvent>;
+    last: PatrolBrief | null;
+    latest: PatrolBrief | null;
+    /**
+     * Rules
+     */
+    rules: Array<AnomalyRule>;
+    /**
+     * Stalled
+     */
+    stalled: boolean;
+};
+
+/**
+ * AnomalyRule
+ */
+export type AnomalyRule = {
+    /**
+     * Amount
+     */
+    amount: number;
+    /**
+     * Key
+     */
+    key: 'region_gmv' | 'channel_gmv' | 'product_gmv' | 'product_refund';
+    /**
+     * Metric
+     */
+    metric: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Rate
+     */
+    rate: number;
+};
+
+/**
+ * AnomalySignal
+ */
+export type AnomalySignal = {
+    /**
+     * After
+     */
+    after: number;
+    /**
+     * Before
+     */
+    before: number;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Impact
+     */
+    impact: number;
+    /**
+     * Lead
+     */
+    lead: boolean;
+    /**
+     * Metric
+     */
+    metric: string;
+    /**
+     * Question
+     */
+    question: string;
+    /**
+     * Rule
+     */
+    rule: 'region_gmv' | 'channel_gmv' | 'product_gmv' | 'product_refund';
+    /**
+     * Rulename
+     */
+    ruleName: string;
+    /**
+     * Target
+     */
+    target: string;
+};
+
+/**
+ * AttrOptions
+ */
+export type AttrOptions = {
+    /**
+     * Dataend
+     */
+    dataEnd: string;
+    /**
+     * Datastart
+     */
+    dataStart: string | null;
+    /**
+     * Defaultstart
+     */
+    defaultStart: string;
+    /**
+     * Filters
+     */
+    filters: {
+        [key: string]: Array<string>;
+    };
+    /**
+     * Maxdays
+     */
+    maxDays: number;
+    /**
+     * Metrics
+     */
+    metrics: {
+        [key: string]: string;
+    };
+};
+
+/**
+ * Dictionary
+ */
+export type Dictionary = {
+    /**
+     * Dimensions
+     */
+    dimensions: Array<DimensionEntry>;
+    /**
+     * Metrics
+     */
+    metrics: Array<MetricEntry>;
+    /**
+     * Version
+     */
+    version: string;
+};
+
+/**
+ * DimensionEntry
+ */
+export type DimensionEntry = {
+    /**
+     * Description
+     */
+    description: string;
+    /**
+     * Key
+     */
+    key: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Values
+     */
+    values: {
+        [key: string]: string;
+    };
+};
+
+/**
+ * EvalAnswer
+ */
+export type EvalAnswer = {
+    /**
+     * Attempts
+     */
+    attempts: number;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Note
+     */
+    note: string;
+    /**
+     * Passed
+     */
+    passed: boolean;
+    /**
+     * Votes
+     */
+    votes: number;
+};
+
+/**
+ * EvalCase
+ */
+export type EvalCase = {
+    baseline: EvalAnswer | null;
+    /**
+     * Clean
+     */
+    clean: boolean;
+    /**
+     * Group
+     */
+    group: string;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Outcome
+     */
+    outcome: 'win' | 'loss' | 'both' | 'none' | null;
+    /**
+     * Question
+     */
+    question: string;
+    /**
+     * Seed
+     */
+    seed: number | null;
+    /**
+     * Separate
+     */
+    separate: boolean;
+    system: EvalAnswer;
+    /**
+     * User
+     */
+    user: string;
+};
+
+/**
+ * EvalCases
+ */
+export type EvalCases = {
+    /**
+     * Cases
+     */
+    cases: Array<EvalCase>;
+    /**
+     * Runid
+     */
+    runId: string;
+};
+
+/**
+ * EvalClean
+ */
+export type EvalClean = {
+    events: EvalRate;
+    /**
+     * Moved
+     */
+    moved: number;
+    /**
+     * Probes
+     */
+    probes: number;
+    /**
+     * Windows
+     */
+    windows: number;
+};
+
+/**
+ * EvalGroup
+ */
+export type EvalGroup = {
+    baseline: EvalRate | null;
+    baselinePrecision: EvalRate | null;
+    /**
+     * Cases
+     */
+    cases: number;
+    /**
+     * Key
+     */
+    key: string;
+    /**
+     * Name
+     */
+    name: string;
+    precision: EvalRate | null;
+    /**
+     * Separate
+     */
+    separate: boolean;
+    system: EvalRate;
+};
+
+/**
+ * EvalOverview
+ */
+export type EvalOverview = {
+    /**
+     * Canviewcases
+     */
+    canViewCases: boolean;
+    /**
+     * Runs
+     */
+    runs: Array<EvalRun>;
+    /**
+     * Skipped
+     */
+    skipped: number;
+};
+
+/**
+ * EvalPaired
+ */
+export type EvalPaired = {
+    /**
+     * Both
+     */
+    both: number;
+    /**
+     * Loss
+     */
+    loss: number;
+    /**
+     * None
+     */
+    none: number;
+    /**
+     * P
+     */
+    p: number;
+    /**
+     * Win
+     */
+    win: number;
+};
+
+/**
+ * EvalRate
+ */
+export type EvalRate = {
+    /**
+     * Cases
+     */
+    cases: number;
+    /**
+     * High
+     */
+    high: number;
+    /**
+     * Low
+     */
+    low: number;
+    /**
+     * Passed
+     */
+    passed: number;
+};
+
+/**
+ * EvalRun
+ */
+export type EvalRun = {
+    baseline: EvalSide | null;
+    clean: EvalClean | null;
+    /**
+     * Code
+     */
+    code: string;
+    /**
+     * Groups
+     */
+    groups: Array<EvalGroup>;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Kind
+     */
+    kind: 'attribution' | 'compare' | 'regression';
+    /**
+     * Limit
+     */
+    limit: number | null;
+    /**
+     * Model
+     */
+    model: string;
+    paired: EvalPaired | null;
+    /**
+     * Prompt
+     */
+    prompt: string;
+    /**
+     * Seeds
+     */
+    seeds: number;
+    /**
+     * Suite
+     */
+    suite: string;
+    system: EvalSide;
+    /**
+     * Time
+     */
+    time: string;
+};
+
+/**
+ * EvalSide
+ */
+export type EvalSide = {
+    /**
+     * Attempts
+     */
+    attempts: number;
+    /**
+     * Cost
+     */
+    cost: number;
+    falseAlarms: EvalRate | null;
+    /**
+     * Leaks
+     */
+    leaks: number | null;
+    /**
+     * Numbererrors
+     */
+    numberErrors: number | null;
+    /**
+     * P50
+     */
+    p50: number;
+    /**
+     * P95
+     */
+    p95: number;
+    score: EvalRate;
+};
+
+/**
  * Feedback
  */
 export type Feedback = {
@@ -118,6 +630,150 @@ export type IdentityResponse = {
      * Scopelabel
      */
     scopeLabel: string;
+};
+
+/**
+ * LatestPatrol
+ */
+export type LatestPatrol = {
+    patrol: PatrolStatus | null;
+};
+
+/**
+ * MetricEntry
+ */
+export type MetricEntry = {
+    /**
+     * Aliases
+     */
+    aliases: Array<string>;
+    /**
+     * Description
+     */
+    description: string;
+    /**
+     * Dimensions
+     */
+    dimensions: Array<string>;
+    /**
+     * Formula
+     */
+    formula: string;
+    /**
+     * Key
+     */
+    key: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Unit
+     */
+    unit: 'money' | 'count' | 'ratio' | 'multiple';
+    /**
+     * Unitlabel
+     */
+    unitLabel: string;
+};
+
+/**
+ * PatrolBrief
+ *
+ * 所有账号可见的巡检概况，不含发起人和其他区域的统计。
+ */
+export type PatrolBrief = {
+    /**
+     * Createdat
+     */
+    createdAt: string;
+    /**
+     * End
+     */
+    end: string;
+    /**
+     * Finishedat
+     */
+    finishedAt: string | null;
+    /**
+     * Start
+     */
+    start: string;
+    /**
+     * Status
+     */
+    status: 'queued' | 'running' | 'succeeded' | 'failed';
+    /**
+     * Trigger
+     */
+    trigger: string;
+};
+
+/**
+ * PatrolCreated
+ */
+export type PatrolCreated = {
+    /**
+     * Created
+     */
+    created: boolean;
+    patrol: PatrolStatus;
+};
+
+/**
+ * PatrolStatus
+ */
+export type PatrolStatus = {
+    /**
+     * Attempts
+     */
+    attempts: number;
+    /**
+     * Createdat
+     */
+    createdAt: string;
+    /**
+     * End
+     */
+    end: string;
+    /**
+     * Error
+     */
+    error: string | null;
+    /**
+     * Finishedat
+     */
+    finishedAt: string | null;
+    /**
+     * Initiatorid
+     */
+    initiatorId: string;
+    /**
+     * Jobid
+     */
+    jobId: string;
+    /**
+     * Result
+     */
+    result: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Scope
+     */
+    scope: string;
+    /**
+     * Start
+     */
+    start: string;
+    /**
+     * Status
+     */
+    status: 'queued' | 'running' | 'succeeded' | 'failed';
+    /**
+     * Trigger
+     */
+    trigger: string;
 };
 
 /**
@@ -690,6 +1346,52 @@ export type AguiApiAguiPostResponses = {
     200: unknown;
 };
 
+export type ListAnomaliesApiAnomaliesGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/anomalies';
+};
+
+export type ListAnomaliesApiAnomaliesGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: AnomalyList;
+};
+
+export type ListAnomaliesApiAnomaliesGetResponse = ListAnomaliesApiAnomaliesGetResponses[keyof ListAnomaliesApiAnomaliesGetResponses];
+
+export type GetAnomalyApiAnomaliesEventIdGetData = {
+    body?: never;
+    path: {
+        /**
+         * Event Id
+         */
+        event_id: string;
+    };
+    query?: never;
+    url: '/api/anomalies/{event_id}';
+};
+
+export type GetAnomalyApiAnomaliesEventIdGetErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetAnomalyApiAnomaliesEventIdGetError = GetAnomalyApiAnomaliesEventIdGetErrors[keyof GetAnomalyApiAnomaliesEventIdGetErrors];
+
+export type GetAnomalyApiAnomaliesEventIdGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: AnomalyDetail;
+};
+
+export type GetAnomalyApiAnomaliesEventIdGetResponse = GetAnomalyApiAnomaliesEventIdGetResponses[keyof GetAnomalyApiAnomaliesEventIdGetResponses];
+
 export type AskApiAskPostData = {
     body?: never;
     path?: never;
@@ -703,6 +1405,22 @@ export type AskApiAskPostResponses = {
      */
     200: unknown;
 };
+
+export type AttributionOptionsApiAttributionOptionsGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/attribution/options';
+};
+
+export type AttributionOptionsApiAttributionOptionsGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: AttrOptions;
+};
+
+export type AttributionOptionsApiAttributionOptionsGetResponse = AttributionOptionsApiAttributionOptionsGetResponses[keyof AttributionOptionsApiAttributionOptionsGetResponses];
 
 export type AdminLoginApiAuthAdminPostData = {
     body: AdminLoginBody;
@@ -770,6 +1488,52 @@ export type LogoutApiAuthLogoutPostResponses = {
 
 export type LogoutApiAuthLogoutPostResponse = LogoutApiAuthLogoutPostResponses[keyof LogoutApiAuthLogoutPostResponses];
 
+export type ListEvaluationsApiEvaluationsGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/evaluations';
+};
+
+export type ListEvaluationsApiEvaluationsGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: EvalOverview;
+};
+
+export type ListEvaluationsApiEvaluationsGetResponse = ListEvaluationsApiEvaluationsGetResponses[keyof ListEvaluationsApiEvaluationsGetResponses];
+
+export type EvalCasesApiEvaluationsRunIdCasesGetData = {
+    body?: never;
+    path: {
+        /**
+         * Run Id
+         */
+        run_id: string;
+    };
+    query?: never;
+    url: '/api/evaluations/{run_id}/cases';
+};
+
+export type EvalCasesApiEvaluationsRunIdCasesGetErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type EvalCasesApiEvaluationsRunIdCasesGetError = EvalCasesApiEvaluationsRunIdCasesGetErrors[keyof EvalCasesApiEvaluationsRunIdCasesGetErrors];
+
+export type EvalCasesApiEvaluationsRunIdCasesGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: EvalCases;
+};
+
+export type EvalCasesApiEvaluationsRunIdCasesGetResponse = EvalCasesApiEvaluationsRunIdCasesGetResponses[keyof EvalCasesApiEvaluationsRunIdCasesGetResponses];
+
 export type HealthApiHealthGetData = {
     body?: never;
     path?: never;
@@ -817,6 +1581,54 @@ export type MeApiMeGetResponses = {
 };
 
 export type MeApiMeGetResponse = MeApiMeGetResponses[keyof MeApiMeGetResponses];
+
+export type GetMetricsApiMetricsGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/metrics';
+};
+
+export type GetMetricsApiMetricsGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: Dictionary;
+};
+
+export type GetMetricsApiMetricsGetResponse = GetMetricsApiMetricsGetResponses[keyof GetMetricsApiMetricsGetResponses];
+
+export type RerunPatrolApiPatrolsPostData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/patrols';
+};
+
+export type RerunPatrolApiPatrolsPostResponses = {
+    /**
+     * Successful Response
+     */
+    202: PatrolCreated;
+};
+
+export type RerunPatrolApiPatrolsPostResponse = RerunPatrolApiPatrolsPostResponses[keyof RerunPatrolApiPatrolsPostResponses];
+
+export type LatestPatrolApiPatrolsLatestGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/patrols/latest';
+};
+
+export type LatestPatrolApiPatrolsLatestGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: LatestPatrol;
+};
+
+export type LatestPatrolApiPatrolsLatestGetResponse = LatestPatrolApiPatrolsLatestGetResponses[keyof LatestPatrolApiPatrolsLatestGetResponses];
 
 export type GetQueryResultApiQueryResultsQueryIdGetData = {
     body?: never;
@@ -872,6 +1684,12 @@ export type ListRunsApiRunsGetData = {
          * Client Run Id
          */
         client_run_id?: string | null;
+        /**
+         * Flow
+         *
+         * 为 ask 时只列问答流程的执行
+         */
+        flow?: 'ask' | null;
     };
     url: '/api/runs';
 };

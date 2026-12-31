@@ -17,6 +17,910 @@
         "title": "AdminLoginBody",
         "type": "object"
       },
+      "AnomalyDetail": {
+        "properties": {
+          "attribution": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attribution"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "event": {
+            "$ref": "#/components/schemas/AnomalyEvent"
+          }
+        },
+        "required": [
+          "event",
+          "attribution",
+          "error"
+        ],
+        "title": "AnomalyDetail",
+        "type": "object"
+      },
+      "AnomalyEvent": {
+        "properties": {
+          "cause": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cause"
+          },
+          "causeName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Causename"
+          },
+          "end": {
+            "format": "date",
+            "title": "End",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "impact": {
+            "title": "Impact",
+            "type": "number"
+          },
+          "region": {
+            "title": "Region",
+            "type": "string"
+          },
+          "regionId": {
+            "title": "Regionid",
+            "type": "string"
+          },
+          "signals": {
+            "items": {
+              "$ref": "#/components/schemas/AnomalySignal"
+            },
+            "title": "Signals",
+            "type": "array"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "ok",
+              "unknown",
+              "insufficient",
+              "invalid",
+              "pending",
+              "failed"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "regionId",
+          "region",
+          "title",
+          "start",
+          "end",
+          "impact",
+          "state",
+          "cause",
+          "causeName",
+          "signals"
+        ],
+        "title": "AnomalyEvent",
+        "type": "object"
+      },
+      "AnomalyList": {
+        "properties": {
+          "canRerun": {
+            "title": "Canrerun",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AnomalyEvent"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "last": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PatrolBrief"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "latest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PatrolBrief"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/AnomalyRule"
+            },
+            "title": "Rules",
+            "type": "array"
+          },
+          "stalled": {
+            "default": false,
+            "title": "Stalled",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items",
+          "rules",
+          "last",
+          "latest",
+          "canRerun",
+          "stalled"
+        ],
+        "title": "AnomalyList",
+        "type": "object"
+      },
+      "AnomalyRule": {
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "number"
+          },
+          "key": {
+            "enum": [
+              "region_gmv",
+              "channel_gmv",
+              "product_gmv",
+              "product_refund"
+            ],
+            "title": "Key",
+            "type": "string"
+          },
+          "metric": {
+            "title": "Metric",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "rate": {
+            "title": "Rate",
+            "type": "number"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "metric",
+          "rate",
+          "amount"
+        ],
+        "title": "AnomalyRule",
+        "type": "object"
+      },
+      "AnomalySignal": {
+        "properties": {
+          "after": {
+            "title": "After",
+            "type": "number"
+          },
+          "before": {
+            "title": "Before",
+            "type": "number"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "impact": {
+            "title": "Impact",
+            "type": "number"
+          },
+          "lead": {
+            "title": "Lead",
+            "type": "boolean"
+          },
+          "metric": {
+            "title": "Metric",
+            "type": "string"
+          },
+          "question": {
+            "title": "Question",
+            "type": "string"
+          },
+          "rule": {
+            "enum": [
+              "region_gmv",
+              "channel_gmv",
+              "product_gmv",
+              "product_refund"
+            ],
+            "title": "Rule",
+            "type": "string"
+          },
+          "ruleName": {
+            "title": "Rulename",
+            "type": "string"
+          },
+          "target": {
+            "title": "Target",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "rule",
+          "ruleName",
+          "target",
+          "metric",
+          "before",
+          "after",
+          "impact",
+          "lead",
+          "question"
+        ],
+        "title": "AnomalySignal",
+        "type": "object"
+      },
+      "AttrOptions": {
+        "properties": {
+          "dataEnd": {
+            "format": "date",
+            "title": "Dataend",
+            "type": "string"
+          },
+          "dataStart": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Datastart"
+          },
+          "defaultStart": {
+            "format": "date",
+            "title": "Defaultstart",
+            "type": "string"
+          },
+          "filters": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Filters",
+            "type": "object"
+          },
+          "maxDays": {
+            "title": "Maxdays",
+            "type": "integer"
+          },
+          "metrics": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Metrics",
+            "type": "object"
+          }
+        },
+        "required": [
+          "metrics",
+          "filters",
+          "dataStart",
+          "dataEnd",
+          "defaultStart",
+          "maxDays"
+        ],
+        "title": "AttrOptions",
+        "type": "object"
+      },
+      "Dictionary": {
+        "properties": {
+          "dimensions": {
+            "items": {
+              "$ref": "#/components/schemas/DimensionEntry"
+            },
+            "title": "Dimensions",
+            "type": "array"
+          },
+          "metrics": {
+            "items": {
+              "$ref": "#/components/schemas/MetricEntry"
+            },
+            "title": "Metrics",
+            "type": "array"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "metrics",
+          "dimensions"
+        ],
+        "title": "Dictionary",
+        "type": "object"
+      },
+      "DimensionEntry": {
+        "properties": {
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "values": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Values",
+            "type": "object"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "description",
+          "values"
+        ],
+        "title": "DimensionEntry",
+        "type": "object"
+      },
+      "EvalAnswer": {
+        "properties": {
+          "attempts": {
+            "title": "Attempts",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "title": "Note",
+            "type": "string"
+          },
+          "passed": {
+            "title": "Passed",
+            "type": "boolean"
+          },
+          "votes": {
+            "title": "Votes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "passed",
+          "label",
+          "votes",
+          "attempts",
+          "note"
+        ],
+        "title": "EvalAnswer",
+        "type": "object"
+      },
+      "EvalCase": {
+        "properties": {
+          "baseline": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvalAnswer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "clean": {
+            "default": false,
+            "title": "Clean",
+            "type": "boolean"
+          },
+          "group": {
+            "title": "Group",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "enum": [
+                  "win",
+                  "loss",
+                  "both",
+                  "none"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome"
+          },
+          "question": {
+            "title": "Question",
+            "type": "string"
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed"
+          },
+          "separate": {
+            "default": false,
+            "title": "Separate",
+            "type": "boolean"
+          },
+          "system": {
+            "$ref": "#/components/schemas/EvalAnswer"
+          },
+          "user": {
+            "title": "User",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "question",
+          "group",
+          "user",
+          "seed",
+          "clean",
+          "separate",
+          "system",
+          "baseline",
+          "outcome"
+        ],
+        "title": "EvalCase",
+        "type": "object"
+      },
+      "EvalCases": {
+        "properties": {
+          "cases": {
+            "items": {
+              "$ref": "#/components/schemas/EvalCase"
+            },
+            "title": "Cases",
+            "type": "array"
+          },
+          "runId": {
+            "title": "Runid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "runId",
+          "cases"
+        ],
+        "title": "EvalCases",
+        "type": "object"
+      },
+      "EvalClean": {
+        "properties": {
+          "events": {
+            "$ref": "#/components/schemas/EvalRate"
+          },
+          "moved": {
+            "title": "Moved",
+            "type": "integer"
+          },
+          "probes": {
+            "title": "Probes",
+            "type": "integer"
+          },
+          "windows": {
+            "title": "Windows",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "windows",
+          "events",
+          "probes",
+          "moved"
+        ],
+        "title": "EvalClean",
+        "type": "object"
+      },
+      "EvalGroup": {
+        "properties": {
+          "baseline": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvalRate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "baselinePrecision": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvalRate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cases": {
+            "title": "Cases",
+            "type": "integer"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "precision": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvalRate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "separate": {
+            "default": false,
+            "title": "Separate",
+            "type": "boolean"
+          },
+          "system": {
+            "$ref": "#/components/schemas/EvalRate"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "cases",
+          "system",
+          "baseline",
+          "precision",
+          "baselinePrecision",
+          "separate"
+        ],
+        "title": "EvalGroup",
+        "type": "object"
+      },
+      "EvalOverview": {
+        "properties": {
+          "canViewCases": {
+            "title": "Canviewcases",
+            "type": "boolean"
+          },
+          "runs": {
+            "items": {
+              "$ref": "#/components/schemas/EvalRun"
+            },
+            "title": "Runs",
+            "type": "array"
+          },
+          "skipped": {
+            "default": 0,
+            "title": "Skipped",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "runs",
+          "canViewCases",
+          "skipped"
+        ],
+        "title": "EvalOverview",
+        "type": "object"
+      },
+      "EvalPaired": {
+        "properties": {
+          "both": {
+            "title": "Both",
+            "type": "integer"
+          },
+          "loss": {
+            "title": "Loss",
+            "type": "integer"
+          },
+          "none": {
+            "title": "None",
+            "type": "integer"
+          },
+          "p": {
+            "title": "P",
+            "type": "number"
+          },
+          "win": {
+            "title": "Win",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "win",
+          "loss",
+          "both",
+          "none",
+          "p"
+        ],
+        "title": "EvalPaired",
+        "type": "object"
+      },
+      "EvalRate": {
+        "properties": {
+          "cases": {
+            "title": "Cases",
+            "type": "integer"
+          },
+          "high": {
+            "title": "High",
+            "type": "number"
+          },
+          "low": {
+            "title": "Low",
+            "type": "number"
+          },
+          "passed": {
+            "title": "Passed",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "passed",
+          "cases",
+          "low",
+          "high"
+        ],
+        "title": "EvalRate",
+        "type": "object"
+      },
+      "EvalRun": {
+        "properties": {
+          "baseline": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvalSide"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "clean": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvalClean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/EvalGroup"
+            },
+            "title": "Groups",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "attribution",
+              "compare",
+              "regression"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "limit": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limit"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "paired": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvalPaired"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "prompt": {
+            "title": "Prompt",
+            "type": "string"
+          },
+          "seeds": {
+            "default": 0,
+            "title": "Seeds",
+            "type": "integer"
+          },
+          "suite": {
+            "default": "",
+            "title": "Suite",
+            "type": "string"
+          },
+          "system": {
+            "$ref": "#/components/schemas/EvalSide"
+          },
+          "time": {
+            "title": "Time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "time",
+          "model",
+          "prompt",
+          "code",
+          "suite",
+          "seeds",
+          "limit",
+          "system",
+          "baseline",
+          "paired",
+          "groups",
+          "clean"
+        ],
+        "title": "EvalRun",
+        "type": "object"
+      },
+      "EvalSide": {
+        "properties": {
+          "attempts": {
+            "title": "Attempts",
+            "type": "integer"
+          },
+          "cost": {
+            "title": "Cost",
+            "type": "number"
+          },
+          "falseAlarms": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvalRate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "leaks": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Leaks"
+          },
+          "numberErrors": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numbererrors"
+          },
+          "p50": {
+            "title": "P50",
+            "type": "number"
+          },
+          "p95": {
+            "title": "P95",
+            "type": "number"
+          },
+          "score": {
+            "$ref": "#/components/schemas/EvalRate"
+          }
+        },
+        "required": [
+          "score",
+          "attempts",
+          "cost",
+          "p50",
+          "p95",
+          "falseAlarms",
+          "leaks",
+          "numberErrors"
+        ],
+        "title": "EvalSide",
+        "type": "object"
+      },
       "Feedback": {
         "properties": {
           "comment": {
@@ -186,6 +1090,258 @@
           "scopeLabel"
         ],
         "title": "IdentityResponse",
+        "type": "object"
+      },
+      "LatestPatrol": {
+        "properties": {
+          "patrol": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PatrolStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "patrol"
+        ],
+        "title": "LatestPatrol",
+        "type": "object"
+      },
+      "MetricEntry": {
+        "properties": {
+          "aliases": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Aliases",
+            "type": "array"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "dimensions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Dimensions",
+            "type": "array"
+          },
+          "formula": {
+            "title": "Formula",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "unit": {
+            "enum": [
+              "money",
+              "count",
+              "ratio",
+              "multiple"
+            ],
+            "title": "Unit",
+            "type": "string"
+          },
+          "unitLabel": {
+            "title": "Unitlabel",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "description",
+          "unit",
+          "unitLabel",
+          "formula",
+          "aliases",
+          "dimensions"
+        ],
+        "title": "MetricEntry",
+        "type": "object"
+      },
+      "PatrolBrief": {
+        "description": "所有账号可见的巡检概况，不含发起人和其他区域的统计。",
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "title": "Createdat",
+            "type": "string"
+          },
+          "end": {
+            "format": "date",
+            "title": "End",
+            "type": "string"
+          },
+          "finishedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finishedat"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "queued",
+              "running",
+              "succeeded",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "trigger": {
+            "title": "Trigger",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "trigger",
+          "start",
+          "end",
+          "createdAt",
+          "finishedAt"
+        ],
+        "title": "PatrolBrief",
+        "type": "object"
+      },
+      "PatrolCreated": {
+        "properties": {
+          "created": {
+            "title": "Created",
+            "type": "boolean"
+          },
+          "patrol": {
+            "$ref": "#/components/schemas/PatrolStatus"
+          }
+        },
+        "required": [
+          "created",
+          "patrol"
+        ],
+        "title": "PatrolCreated",
+        "type": "object"
+      },
+      "PatrolStatus": {
+        "properties": {
+          "attempts": {
+            "title": "Attempts",
+            "type": "integer"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "title": "Createdat",
+            "type": "string"
+          },
+          "end": {
+            "format": "date",
+            "title": "End",
+            "type": "string"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "finishedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finishedat"
+          },
+          "initiatorId": {
+            "title": "Initiatorid",
+            "type": "string"
+          },
+          "jobId": {
+            "title": "Jobid",
+            "type": "string"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result"
+          },
+          "scope": {
+            "title": "Scope",
+            "type": "string"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "queued",
+              "running",
+              "succeeded",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "trigger": {
+            "title": "Trigger",
+            "type": "string"
+          }
+        },
+        "required": [
+          "jobId",
+          "trigger",
+          "initiatorId",
+          "scope",
+          "status",
+          "attempts",
+          "start",
+          "end",
+          "result",
+          "error",
+          "createdAt",
+          "finishedAt"
+        ],
+        "title": "PatrolStatus",
         "type": "object"
       },
       "PendingInterrupt": {
@@ -1117,6 +2273,66 @@
         "summary": "Agui"
       }
     },
+    "/api/anomalies": {
+      "get": {
+        "description": "当前身份可见的异常事件和最近巡检时间。",
+        "operationId": "list_anomalies_api_anomalies_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnomalyList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Anomalies"
+      }
+    },
+    "/api/anomalies/{event_id}": {
+      "get": {
+        "operationId": "get_anomaly_api_anomalies__event_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "event_id",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_.:-]+$",
+              "title": "Event Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnomalyDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Anomaly"
+      }
+    },
     "/api/ask": {
       "post": {
         "description": "问答入口。请求和事件格式与 /api/agui 相同，用 resume 回答或取消澄清。",
@@ -1130,6 +2346,25 @@
           }
         },
         "summary": "Ask"
+      }
+    },
+    "/api/attribution/options": {
+      "get": {
+        "description": "按条件发起归因时可选的指标、日期和范围。",
+        "operationId": "attribution_options_api_attribution_options_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttrOptions"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Attribution Options"
       }
     },
     "/api/auth/admin": {
@@ -1219,6 +2454,67 @@
         "summary": "Logout"
       }
     },
+    "/api/evaluations": {
+      "get": {
+        "description": "历次评测的汇总，所有登录账号可读。",
+        "operationId": "list_evaluations_api_evaluations_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvalOverview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Evaluations"
+      }
+    },
+    "/api/evaluations/{run_id}/cases": {
+      "get": {
+        "description": "一轮评测的逐题明细，仅管理员可读。",
+        "operationId": "eval_cases_api_evaluations__run_id__cases_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_.:-]+$",
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvalCases"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Eval Cases"
+      }
+    },
     "/api/health": {
       "get": {
         "operationId": "health_api_health_get",
@@ -1271,6 +2567,63 @@
           }
         },
         "summary": "Me"
+      }
+    },
+    "/api/metrics": {
+      "get": {
+        "description": "指标字典。口径对所有已登录账号相同。",
+        "operationId": "get_metrics_api_metrics_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Dictionary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Metrics"
+      }
+    },
+    "/api/patrols": {
+      "post": {
+        "description": "管理员手动重跑巡检。已有未完成的巡检时返回它，created 为 false。",
+        "operationId": "rerun_patrol_api_patrols_post",
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PatrolCreated"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Rerun Patrol"
+      }
+    },
+    "/api/patrols/latest": {
+      "get": {
+        "description": "最近一次巡检的状态，仅管理员可读。",
+        "operationId": "latest_patrol_api_patrols_latest_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LatestPatrol"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Latest Patrol"
       }
     },
     "/api/query-results/{query_id}": {
@@ -1402,6 +2755,25 @@
                 }
               ],
               "title": "Client Run Id"
+            }
+          },
+          {
+            "description": "为 ask 时只列问答流程的执行",
+            "in": "query",
+            "name": "flow",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "const": "ask",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "为 ask 时只列问答流程的执行",
+              "title": "Flow"
             }
           }
         ],

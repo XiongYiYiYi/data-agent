@@ -175,6 +175,8 @@ class RunRecorder:
         self._cost = Decimal(0)
         self._intent: str | None = None
         self._outcome: tuple[FinalStatus, str | None] | None = None
+        # 本次执行已记录的步骤，供交付时整理分析过程。
+        self.trail: list[tuple[str, str, str, int, dict[str, Any]]] = []
 
     def set_intent(self, intent: str) -> None:
         self._intent = clean_text(intent)[:64]
@@ -201,6 +203,7 @@ class RunRecorder:
         detail: dict[str, Any] | None = None,
     ) -> None:
         self._steps += 1
+        self.trail.append((kind, name, status, duration_ms, dict(detail or {})))
         record = RunEventRecord(
             run_id=self.run_id,
             step_no=self._steps,
@@ -367,6 +370,7 @@ class RunLog:
         status: RunStatus | None = None,
         thread_id: str | None = None,
         client_run_id: str | None = None,
+        prompt_prefix: str | None = None,
     ) -> RunPage:
         page_size = max(1, min(page_size, MAX_PAGE_SIZE))
         where = reader.conditions()
@@ -376,6 +380,8 @@ class RunLog:
             where.append(RunRecord.thread_id == thread_id)
         if client_run_id:
             where.append(RunRecord.client_run_id == client_run_id)
+        if prompt_prefix:
+            where.append(RunRecord.prompt_version.startswith(prompt_prefix))
         async with self.sessions() as session:
             total = await session.scalar(select(func.count()).select_from(RunRecord).where(*where))
             rows = await session.execute(

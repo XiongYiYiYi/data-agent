@@ -67,7 +67,11 @@ def _turn(
     run_id = uuid4().hex
     response = client.post("/api/ask", json={"threadId": thread, "runId": run_id, **body})
     response.raise_for_status()
-    blocks = [e["value"] for e in _events(response.text) if e["type"] == "CUSTOM"]
+    blocks = [
+        e["value"]
+        for e in _events(response.text)
+        if e["type"] == "CUSTOM" and e.get("name") == "content_block"
+    ]
     items = client.get("/api/runs", params={"client_run_id": run_id}).json()["items"]
     return client.get(f"/api/runs/{items[0]['runId']}").json(), blocks
 

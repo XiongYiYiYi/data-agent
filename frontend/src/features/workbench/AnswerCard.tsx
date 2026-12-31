@@ -16,6 +16,8 @@ import {
 } from "lucide-react";
 import { lazy, Suspense, useState, type ReactNode } from "react";
 
+import { AttrBasis, AttrBody } from "./AttrCard";
+import { launchText } from "./attribution";
 import { changeColor, periodText, STEP_LABELS, type Basis, type Rating, type TableData, type Turn } from "./model";
 
 const Chart = lazy(() => import("./Chart"));
@@ -31,7 +33,7 @@ interface Props {
   alternatives: string[];
   onAsk: (text: string) => void;
   onResolve: (interruptId: string, metric: string | null) => void;
-  onEvidence: () => void;
+  onEvidence: (evidence?: string) => void;
   onRate: (runId: string, rating: Rating | null) => void;
 }
 
@@ -71,6 +73,7 @@ function Definition({ basis }: { basis: Basis }) {
     ["指标口径", basis.metrics.map((m) => <div key={m.key}>{m.name}：{m.description}</div>)],
     ["时间范围", periodText(basis.period) + (basis.previousPeriod ? `（对比 ${periodText(basis.previousPeriod)}）` : "")],
   ];
+  if (basis.baseline) rows.push(["基期", `${periodText(basis.baseline)}（${basis.baseline.note}）`]);
   if (basis.filters.length) rows.push(["筛选条件", basis.filters.map((f) => `${f.name}：${f.values.join("、")}`).join("；")]);
   rows.push(["数据权限", `${basis.scope}，数据截至 ${basis.dataAsOf}`]);
   return (
@@ -218,7 +221,7 @@ function Actions({ turn, onRate, onEvidence }: Pick<Props, "turn" | "onRate" | "
       {vote("up", "有帮助", ThumbsUp)}
       {vote("down", "没帮助", ThumbsDown)}
       {run?.rating && <span className="text-xs text-zinc-500">感谢反馈</span>}
-      <button type="button" onClick={onEvidence} className="ml-auto flex items-center gap-1.5 rounded-md px-2 py-1.5 text-xs text-zinc-600 hover:bg-zinc-100">
+      <button type="button" onClick={() => onEvidence()} className="ml-auto flex items-center gap-1.5 rounded-md px-2 py-1.5 text-xs text-zinc-600 hover:bg-zinc-100">
         <FileSearch size={14} aria-hidden />查看依据
       </button>
     </div>
@@ -246,18 +249,46 @@ function Body(props: Props) {
   );
   const card = "space-y-4 rounded-xl border border-zinc-200 bg-white p-4 shadow-xs sm:p-5";
 
+  const attr = turn.attribution;
+  if (attr && (turn.kind === "answer" || turn.kind === "invalid")) {
+    const again = launchText({ metric: attr.metric, ...attr.period, filters: attr.filters });
+    return (
+      <div className={`${card} space-y-5`} data-status={attr.status}>
+        <AttrBody a={attr} basis={basis} text={turn.text} onOpen={props.onEvidence} retry={latest && <Retry label="重新分析" busy={busy} onClick={() => onAsk(again)} />} />
+        <Actions {...props} />
+      </div>
+    );
+  }
+
   switch (turn.kind) {
     case "running":
+      if (turn.preview) {
+        return (
+          <div className={card}>
+            <AttrBasis basis={turn.preview} />
+            <ol className="space-y-2 text-sm" aria-live="polite">
+              {turn.live.map((name, i) => (
+                <li key={i} className={`flex items-center gap-2 ${i < turn.live.length - 1 ? "text-zinc-500" : "text-zinc-900"}`}>
+                  {i < turn.live.length - 1 ? <Check size={14} className="text-blue-600" aria-hidden /> : <Spinner />}
+                  {stepLabel(name)}
+                </li>
+              ))}
+            </ol>
+          </div>
+        );
+      }
       return (
-        <ol className="space-y-2 rounded-xl border border-zinc-200 bg-white p-4 text-sm" aria-live="polite">
-          {turn.live.map((name, i) => (
-            <li key={i} className={`flex items-center gap-2 ${i < turn.live.length - 1 ? "text-zinc-500" : "text-zinc-900"}`}>
-              {i < turn.live.length - 1 ? <Check size={14} className="text-blue-600" aria-hidden /> : <Spinner />}
-              {stepLabel(name)}
-            </li>
-          ))}
-          {turn.live.length === 0 && <li className="flex items-center gap-2"><Spinner />正在分析</li>}
-        </ol>
+        <>
+          <ol className="space-y-2 rounded-xl border border-zinc-200 bg-white p-4 text-sm" aria-live="polite">
+            {turn.live.map((name, i) => (
+              <li key={i} className={`flex items-center gap-2 ${i < turn.live.length - 1 ? "text-zinc-500" : "text-zinc-900"}`}>
+                {i < turn.live.length - 1 ? <Check size={14} className="text-blue-600" aria-hidden /> : <Spinner />}
+                {stepLabel(name)}
+              </li>
+            ))}
+            {turn.live.length === 0 && <li className="flex items-center gap-2"><Spinner />正在分析</li>}
+          </ol>
+        </>
       );
     case "answer":
       return (
@@ -335,6 +366,7 @@ function Body(props: Props) {
             <div className={card}>
               {caution}
               <ResultTable table={table} />
+              {basis?.baseline && <Definition basis={basis} />}
               <Actions {...props} />
             </div>
           )}
@@ -353,7 +385,7 @@ export function AnswerCard(props: Props) {
       </div>
       <div className={`space-y-3 ${selected ? "relative sm:before:absolute sm:before:inset-y-2 sm:before:-left-3 sm:before:w-0.5 sm:before:rounded sm:before:bg-blue-500" : ""}`}>
         {turn.chosen && <p className="text-xs text-blue-700">已选择：{turn.chosen}</p>}
-        {turn.kind !== "running" && <Steps turn={turn} />}
+        {turn.kind !== "running" && !turn.attribution?.trace?.length && <Steps turn={turn} />}
         <Body {...props} />
       </div>
     </article>

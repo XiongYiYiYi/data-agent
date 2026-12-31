@@ -14,6 +14,7 @@ DEFAULT_SEED = 20261230
 DEFAULT_TODAY = date(2026, 12, 30)
 DEFAULT_DAYS = 90
 MIN_DAYS = 42
+SCENARIOS = ("default", "campaign", "clean")
 
 REGIONS = {
     "east": ("华东", 1.5),
@@ -225,21 +226,62 @@ def plan_anomalies(seed: int, today: date) -> list[Anomaly]:
     ]
 
 
+def plan_campaign(seed: int, today: date) -> list[Anomaly]:
+    """一个区域内某渠道的促销在基期最后 14 天进行，结束后近 7 天回落。"""
+
+    rng = random.Random(f"{seed}:campaign")
+    region = rng.choice(list(REGIONS))
+    channel = rng.choice(["app", "mini_program"])
+    end = today - timedelta(days=1)
+    start = end - timedelta(days=6)
+    return [
+        Anomaly(
+            "campaign_change",
+            region,
+            "channel",
+            channel,
+            start,
+            end,
+            {
+                "campaign_group": "promo-2",
+                "campaign_start": (start - timedelta(days=14)).isoformat(),
+                "campaign_end": (start - timedelta(days=1)).isoformat(),
+                "traffic_factor": 1.4,
+                "conversion_factor": 1.6,
+                "discount": 0.1,
+            },
+        )
+    ]
+
+
 def generate(
     seed: int = DEFAULT_SEED,
     today: date = DEFAULT_TODAY,
     days: int = DEFAULT_DAYS,
     scale: float = 1.0,
     with_anomalies: bool = True,
+    scenario: str = "default",
 ) -> Dataset:
-    """生成截至 today 前一天的 days 天数据。"""
+    """生成截至 today 前一天的 days 天数据。
+
+    scenario 为 campaign 时只预埋活动变化，为 clean 时不预埋异常。
+    """
 
     if days < MIN_DAYS:
         raise ValueError(f"至少需要生成 {MIN_DAYS} 天")
     if scale <= 0:
         raise ValueError("scale 必须大于 0")
     start, end = today - timedelta(days=days), today - timedelta(days=1)
-    data = Dataset(seed, today, plan_anomalies(seed, today) if with_anomalies else [])
+    if scenario not in SCENARIOS:
+        raise ValueError(f"未知场景 {scenario}，可选：{'、'.join(SCENARIOS)}")
+    if scenario == "campaign" and not with_anomalies:
+        raise ValueError("campaign 场景不能关闭异常")
+    anomalies: list[Anomaly] = []
+    if with_anomalies and scenario == "default":
+        anomalies = plan_anomalies(seed, today)
+    elif with_anomalies and scenario == "campaign":
+        anomalies = plan_campaign(seed, today)
+    data = Dataset(seed, today, anomalies)
     t = data.tables
     setup = random.Random(f"{seed}:setup")
 
@@ -278,6 +320,29 @@ def generate(
             )
         )
 
+    # (区域, 渠道) → (活动开始, 活动结束, 参数)
+    boosts: dict[tuple[str, str], tuple[date, date, dict[str, Any]]] = {}
+    for a in data.anomalies:
+        if a.kind == "campaign_change":
+            first = date.fromisoformat(a.params["campaign_start"])
+            last = date.fromisoformat(a.params["campaign_end"])
+            boosts[a.region, a.object_id] = (first, last, a.params)
+            label = {"app": "App", "mini_program": "小程序", "web": "网页"}[a.object_id]
+            t["biz.campaigns"].append(
+                (
+                    len(t["biz.campaigns"]) + 1,
+                    a.params["campaign_group"],
+                    a.region,
+                    f"{label}限时特惠",
+                    "discount",
+                    first,
+                    last,
+                    a.object_id,
+                    None,
+                    None,
+                )
+            )
+
     budgets: dict[tuple[str, str], int] = {}
     for region, (_, rw) in REGIONS.items():
         for channel, (cw, _) in CHANNELS.items():
@@ -304,12 +369,18 @@ def generate(
         for region, (_, rw) in REGIONS.items():
             # 每天每个区域独立取种子，便于以后按天推进。
             rng = random.Random(f"{seed}:{day.isoformat()}:{region}")
+            # 活动期间需求翻倍，提前补货以免意外断货。
+            refill = (
+                0.8
+                if any(r == region and b[0] <= day <= b[1] for (r, _), b in boosts.items())
+                else 0.4
+            )
             for p in ids:
                 key = (region, p)
                 inbound = 0
                 if find("stockout", region, day, p):
                     stock[key] = 0
-                elif stock[key] < target_stock[key] * 0.4:
+                elif stock[key] < target_stock[key] * refill:
                     inbound = target_stock[key] - stock[key]
                     stock[key] += inbound
                 t["biz.inventory_daily"].append((day, region, p, stock[key], inbound))
@@ -331,8 +402,14 @@ def generate(
                 if cut := find("ad_cut", region, day, channel):
                     visitors *= cut.params["traffic_factor"]
                     budget = round(budget * cut.params["budget_factor"])
+                boost = boosts.get((region, channel))
+                lift = boost[2] if boost and boost[0] <= day <= boost[1] else None
+                if lift:
+                    visitors *= lift["traffic_factor"]
                 visitors = max(0, round(visitors))
                 rate = cvr * rng.gauss(1, 0.05) * (1.1 if in_promo else 1.0)
+                if lift:
+                    rate *= lift["conversion_factor"]
                 for a in data.anomalies:
                     if a.kind == "stockout" and a.hits(region, day, a.object_id):
                         # 部分顾客因缺货直接离开。
@@ -360,7 +437,9 @@ def generate(
                     total = sum(g for _, g in gross)
                     # 促销优惠只按活动品类的金额计算。
                     promo = sum(g for p, g in gross if in_promo and category[p] == promo_category)
-                    if promo:
+                    if lift:
+                        amount = total - round(total * lift["discount"])
+                    elif promo:
                         amount = total - round(promo * 0.15)
                     else:
                         amount = round(total * rng.choice((1.0, 1.0, 0.95, 0.9)))

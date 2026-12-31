@@ -1,5 +1,8 @@
 import type {
   AdminLoginBody,
+  Dictionary,
+  EvalCases,
+  EvalOverview,
   IdentityBody,
   IdentityListResponse,
   IdentityResponse,
@@ -64,4 +67,25 @@ export async function logout(): Promise<void> {
   if (!response.ok) {
     throw new Error(`请求失败：${response.status}`);
   }
+}
+
+/** 读取指标字典。登录失效时返回 null。 */
+export async function fetchDictionary(): Promise<Dictionary | null> {
+  const response = await fetch("/api/metrics");
+  if (response.status === 401) return null;
+  return parseJson<Dictionary>(response);
+}
+
+/** 读取评测汇总。登录失效时返回 null。 */
+export async function fetchEvals(): Promise<EvalOverview | null> {
+  const response = await fetch("/api/evaluations");
+  if (response.status === 401) return null;
+  return parseJson<EvalOverview>(response);
+}
+
+/** 读取逐题明细，仅管理员可用。登录失效时返回 null。 */
+export async function fetchEvalCases(runId: string): Promise<EvalCases | null> {
+  const response = await fetch(`/api/evaluations/${encodeURIComponent(runId)}/cases`);
+  if (response.status === 401) return null;
+  return parseJson<EvalCases>(response);
 }

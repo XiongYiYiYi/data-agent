@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from app.core.clock import Clock
 from app.modules.identity.catalog import Identity
 from app.modules.semantic.compiler import Scope
+from app.modules.semantic.evidence import EvidenceQuery, EvidenceRows
 from app.modules.semantic.query import CN_TZ, QuerySpec
 from app.modules.semantic.service import QueryResult, SemanticService
 
@@ -58,3 +59,7 @@ class ScopedQueries:
     async def today(self, identity: Identity) -> date:
         service, _ = await self._bind(identity)
         return service.today()
+
+    async def evidence(self, identity: Identity, query: EvidenceQuery) -> EvidenceRows:
+        service, scope = await self._bind(identity)
+        return await service.evidence(query, scope)

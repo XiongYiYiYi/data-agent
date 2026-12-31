@@ -34,7 +34,7 @@ if [ -n "${DEEPSEEK_API_KEY:-}" ]; then
 fi
 
 if ! "${TMUX_BIN[@]}" has-session -t backend 2>/dev/null; then
-  "${TMUX_BIN[@]}" new-session -d -s backend -c "$ROOT" -- bash -lc "export PATH=/usr/local/bin:\$HOME/.local/bin:\$PATH; export PYTHONPATH=$ROOT/backend; MODEL_PROVIDER=$provider uv run uvicorn app.main:app --host 0.0.0.0 --port 8000"
+  "${TMUX_BIN[@]}" new-session -d -s backend -c "$ROOT" -- bash -lc "export PATH=/usr/local/bin:\$HOME/.local/bin:\$PATH; export PYTHONPATH=$ROOT/backend; PATROL_ON_STARTUP=true MODEL_PROVIDER=$provider uv run uvicorn app.main:app --host 0.0.0.0 --port 8000"
 fi
 if ! "${TMUX_BIN[@]}" has-session -t frontend 2>/dev/null; then
   "${TMUX_BIN[@]}" new-session -d -s frontend -c "$ROOT/frontend" -- bash -lc 'export PATH="/opt/node24/bin:$PATH"; pnpm dev'

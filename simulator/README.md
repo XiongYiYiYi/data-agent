@@ -10,9 +10,10 @@
 uv run python -m simulator
 uv run python -m simulator --seed 7 --today 2026-12-30 --days 90 --scale 1.0
 uv run python -m simulator --if-empty
+uv run python -m simulator --scenario campaign
 ```
 
-默认会在一个事务里清空并重写全部业务表和 `eval.ground_truth`，同时把 `app.clock` 设为 `--today`。云端启动时带 `--if-empty` 自动执行一次。
+默认会在一个事务里清空并重写全部业务表和 `eval.ground_truth`，清空旧数据上的 `app.anomalies` 和 `app.tasks`，同时把 `app.clock` 设为 `--today`。云端启动时带 `--if-empty` 自动执行一次。
 
 ## 生成方式
 
@@ -34,3 +35,7 @@ uv run python -m simulator --if-empty
 | `ad_cut` | 一个渠道 | 7 天 | 预算降为 30%，访客数降为 60% |
 | `quality_issue` | 一个热销商品 | 14 天 | 需求减半，退款概率 40%，差评概率 30% |
 | `unknown` | 整个区域 | 7 天 | 转化率降为 70%，没有可见原因 |
+
+## 可选场景
+
+`--scenario` 默认为 `default`，即上表四个异常。`clean` 不预埋异常。`campaign` 只预埋一个 `campaign_change`：某个区域的 App 或小程序渠道举办 14 天限时特惠，在最后 7 天开始前结束。活动期间该渠道访客数乘 1.4、转化率乘 1.6、实付打九折，该区域提前补货。真值的起止日期是活动结束后的 7 天，活动日期记在 `params` 里。

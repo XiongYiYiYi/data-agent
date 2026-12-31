@@ -7,6 +7,7 @@ from app.modules.identity.catalog import Identity
 from app.modules.runtime.runlog import RunRecorder
 from app.modules.semantic.access import ScopedQueries
 from app.modules.semantic.catalog import semantic_version
+from app.modules.semantic.evidence import EvidenceQuery, EvidenceRows
 from app.modules.semantic.query import QueryError, QuerySpec, ScopeError
 from app.modules.semantic.service import QueryResult
 
@@ -50,3 +51,20 @@ async def recorded_query(
             step.detail |= {"query_id": query_id, "rows": len(result.rows)}
             return query_id, result
     raise failure
+
+
+async def recorded_evidence(
+    queries: ScopedQueries, recorder: RunRecorder, identity: Identity, query: EvidenceQuery
+) -> tuple[str, EvidenceRows]:
+    """执行固定取证查询并记录。"""
+
+    if (identity.id, identity.scope) != (recorder.user_id, recorder.scope):
+        raise ValueError("查询身份与执行记录不一致")
+    async with recorder.step("query", "evidence_query", evidence=query.kind) as step:
+        result = await queries.evidence(identity, query)
+        stored = {"columns": result.columns, "rows": result.rows, "truncated": False}
+        query_id = await recorder.save_query(
+            result.spec(), result.sql, stored, result.data_as_of, semantic_version()
+        )
+        step.detail |= {"query_id": query_id, "rows": len(result.rows)}
+        return query_id, result

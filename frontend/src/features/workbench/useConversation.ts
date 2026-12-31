@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { ThreadActivity, ThreadSnapshot } from "../../api/generated";
 import { ApiError, fetchActivity, fetchConversation, saveFeedback, stopRun, streamAsk, type AskInput } from "../../api/workbench";
-import { newId, toTurns, type LiveRun, type Rating } from "./model";
+import { newId, toTurns, type Basis, type LiveRun, type Rating } from "./model";
 
 const POLL_MS = 1000;
 
@@ -127,6 +127,10 @@ export function useConversation(userId: string, threadId: string | null) {
           const step = event.stepName;
           if (event.type === "STEP_STARTED" && step) {
             setLives((all) => (all[id] ? { ...all, [id]: { ...all[id], steps: [...all[id].steps, step] } } : all));
+          }
+          if (event.type === "CUSTOM" && event.name === "attribution_basis") {
+            const preview = (event.value as { extra?: Basis } | undefined)?.extra;
+            setLives((all) => (all[id] ? { ...all, [id]: { ...all[id], preview } } : all));
           }
           if (event.type === "RUN_FINISHED" || event.type === "RUN_ERROR") ended = true;
           if (event.type === "RUN_ERROR") failure = new Error(event.message);

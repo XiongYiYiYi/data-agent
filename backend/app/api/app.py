@@ -12,7 +12,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from app.agent.ask import TurnError
-from app.agent.turns import TurnRunner
+from app.agent.turns import ASK_PROMPTS, TurnRunner
 from app.api.sanitize import (
     ID_PATTERN,
     MAX_ID_LENGTH,
@@ -20,6 +20,20 @@ from app.api.sanitize import (
     parse_run_input,
 )
 from app.core.content import ApiModel
+from app.modules.analysis.anomalies import (
+    AnomalyDetail,
+    AnomalyList,
+    AnomalyNotFoundError,
+    AnomalyService,
+    AttrOptions,
+)
+from app.modules.analysis.patrol import (
+    LatestPatrol,
+    PatrolCreated,
+    PatrolForbiddenError,
+    PatrolService,
+    PatrolUnavailableError,
+)
 from app.modules.feedback.service import Feedback, FeedbackBody, FeedbackError
 from app.modules.identity.catalog import SESSION_COOKIE, Identity
 from app.modules.identity.service import (
@@ -28,7 +42,15 @@ from app.modules.identity.service import (
     LoginError,
     TooManyAttemptsError,
 )
+from app.modules.report.evaluation import (
+    EvalCases,
+    EvalForbiddenError,
+    EvalNotFoundError,
+    EvalOverview,
+    EvalReports,
+)
 from app.modules.runtime.activity import ThreadActivity, ThreadPage
+from app.modules.runtime.jobs import JobWorker
 from app.modules.runtime.runlog import (
     MAX_PAGE_SIZE,
     Reader,
@@ -39,6 +61,8 @@ from app.modules.runtime.runlog import (
     StoredQuery,
 )
 from app.modules.runtime.service import ThreadAccessError, ThreadSnapshot
+from app.modules.semantic.catalog import load_catalog, semantic_version
+from app.modules.semantic.dictionary import Dictionary, build_dictionary
 
 MAX_BODY_BYTES = 256 * 1024
 IdPath = Annotated[str, Path(max_length=MAX_ID_LENGTH, pattern=ID_PATTERN)]
@@ -121,6 +145,10 @@ def create_app(
     auth: AuthService,
     run_log: RunLog,
     turns: TurnRunner,
+    patrol: PatrolService,
+    anomalies: AnomalyService,
+    worker: JobWorker,
+    evaluations: EvalReports,
     cors_origins: list[str],
     lifespan: Any = None,
     cookie_secure: bool = False,
@@ -203,6 +231,13 @@ def create_app(
     async def me(request: Request) -> IdentityResponse:
         return _identity_response(await current_identity(request))
 
+    @app.get("/api/metrics")
+    async def get_metrics(request: Request) -> Dictionary:
+        """指标字典。口径对所有已登录账号相同。"""
+
+        await current_identity(request)
+        return build_dictionary(load_catalog(), semantic_version())
+
     @app.get("/api/threads")
     async def list_threads(
         request: Request,
@@ -260,9 +295,18 @@ def create_app(
         client_run_id: Annotated[
             str | None, Query(max_length=MAX_ID_LENGTH, pattern=ID_PATTERN)
         ] = None,
+        flow: Annotated[
+            Literal["ask"] | None, Query(description="为 ask 时只列问答流程的执行")
+        ] = None,
     ) -> RunPage:
         return await run_log.list_runs(
-            await reader(request), page, page_size, status, thread_id, client_run_id
+            await reader(request),
+            page,
+            page_size,
+            status,
+            thread_id,
+            client_run_id,
+            ASK_PROMPTS if flow == "ask" else None,
         )
 
     @app.get("/api/runs/{run_id}")
@@ -295,6 +339,71 @@ def create_app(
             return await run_log.get_query(await reader(request), query_id)
         except ThreadAccessError as exc:
             raise HTTPException(status_code=403, detail=str(exc)) from exc
+
+    @app.post("/api/patrols", status_code=202)
+    async def rerun_patrol(request: Request) -> PatrolCreated:
+        """管理员手动重跑巡检。已有未完成的巡检时返回它，created 为 false。"""
+
+        identity = await current_identity(request)
+        try:
+            created = await patrol.rerun(identity)
+        except PatrolForbiddenError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except PatrolUnavailableError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        worker.wake()
+        return created
+
+    @app.get("/api/patrols/latest")
+    async def latest_patrol(request: Request) -> LatestPatrol:
+        """最近一次巡检的状态，仅管理员可读。"""
+
+        identity = await current_identity(request)
+        try:
+            return await patrol.latest(identity)
+        except PatrolForbiddenError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+
+    @app.get("/api/anomalies")
+    async def list_anomalies(request: Request) -> AnomalyList:
+        """当前身份可见的异常事件和最近巡检时间。"""
+
+        found = await anomalies.overview(await current_identity(request))
+        if found.latest and found.latest.status in ("queued", "running") and not worker.awake:
+            found.stalled = True
+        return found
+
+    @app.get("/api/anomalies/{event_id}")
+    async def get_anomaly(event_id: IdPath, request: Request) -> AnomalyDetail:
+        identity = await current_identity(request)
+        try:
+            return await anomalies.get(identity, event_id)
+        except AnomalyNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @app.get("/api/evaluations")
+    async def list_evaluations(request: Request) -> EvalOverview:
+        """历次评测的汇总，所有登录账号可读。"""
+
+        return evaluations.overview(await current_identity(request))
+
+    @app.get("/api/evaluations/{run_id}/cases")
+    async def eval_cases(run_id: IdPath, request: Request) -> EvalCases:
+        """一轮评测的逐题明细，仅管理员可读。"""
+
+        identity = await current_identity(request)
+        try:
+            return evaluations.cases(identity, run_id)
+        except EvalForbiddenError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except EvalNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @app.get("/api/attribution/options")
+    async def attribution_options(request: Request) -> AttrOptions:
+        """按条件发起归因时可选的指标、日期和范围。"""
+
+        return await anomalies.options(await current_identity(request))
 
     @app.post(
         "/api/agui",
