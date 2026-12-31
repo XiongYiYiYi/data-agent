@@ -170,6 +170,16 @@
 - `GET /api/evaluations/{run_id}/cases` 返回逐题明细。非管理员一律 403，轮次不存在 404。
 - 前端 `src/features/evals` 挂在 `/evals`，方式与指标字典相同。趋势只画同类评测的真实运行。归因切片概览见 `docs/attribution-overview.md`。
 
+## 时钟推进
+
+规则见 `docs/action-spec.md`。
+
+- `GET /api/clock` 返回业务日期、已推进和剩余天数、最晚日期和推进记录。`POST /api/clock/advance` 接收 `{"days": n}` 和请求头 `Idempotency-Key`。两者仅管理员可用；天数不合法返回 422，超出累计上限、幂等键冲突或数据无法追加返回 409。
+- `modules/runtime/advance.py` 用咨询锁串行推进。先锁时钟行并在 `app.clock_advances` 登记 `pending`，再由 `infra/simulation.py` 调用 `simulator/extend.py` 追加数据，最后在一个事务里推进时钟、版本加一并标记完成。
+- 追加使用 `biz_writer`，生成参数 `eval.sim_runs` 由 `eval_rw` 读写。追加按已有数据的最后一天判断，重复执行不会重复写入，并与重新灌数共用一把锁。中断留下的 `pending` 在后端启动或下次推进时补完。
+- 推进后登记一次自动巡检，编号记在推进结果里。登记失败不影响已完成的推进。
+- 重新灌数时清空推进记录。
+
 ## 前端
 
 `src/App.tsx` 挂载路由和查询缓存，`src/features/verify` 是验证页，`src/api` 是接口调用和由 OpenAPI 生成的类型。依赖方向为入口 → 功能模块 → 接口层。`src/features/prototype` 是挂在 `/prototype` 的问数原型，只用前端假数据，按路由懒加载。`src/features/prototype/attribution` 是挂在 `/prototype/attribution` 的归因原型。`src/features/prototype/actions` 是挂在 `/prototype/actions` 的行动闭环原型，复用归因原型的卡片组件。

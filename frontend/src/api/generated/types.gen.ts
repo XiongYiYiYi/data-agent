@@ -17,6 +17,56 @@ export type AdminLoginBody = {
 };
 
 /**
+ * Advance
+ */
+export type Advance = {
+    /**
+     * Createdat
+     */
+    createdAt: string;
+    /**
+     * Days
+     */
+    days: number;
+    /**
+     * Fromdate
+     */
+    fromDate: string;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Initiatorid
+     */
+    initiatorId: string;
+    /**
+     * Patroljobid
+     */
+    patrolJobId: string | null;
+    /**
+     * Todate
+     */
+    toDate: string;
+    /**
+     * Useddays
+     */
+    usedDays: number;
+};
+
+/**
+ * AdvanceBody
+ */
+export type AdvanceBody = {
+    /**
+     * Days
+     *
+     * 推进天数
+     */
+    days: number;
+};
+
+/**
  * AnomalyDetail
  */
 export type AnomalyDetail = {
@@ -211,6 +261,42 @@ export type AttrOptions = {
     metrics: {
         [key: string]: string;
     };
+};
+
+/**
+ * ClockState
+ */
+export type ClockState = {
+    /**
+     * History
+     */
+    history: Array<Advance>;
+    /**
+     * Lastdate
+     *
+     * 最晚可以推进到的日期
+     */
+    lastDate: string;
+    /**
+     * Maxstep
+     */
+    maxStep: number;
+    /**
+     * Remainingdays
+     */
+    remainingDays: number;
+    /**
+     * Today
+     */
+    today: string;
+    /**
+     * Useddays
+     */
+    usedDays: number;
+    /**
+     * Version
+     */
+    version: number;
 };
 
 /**
@@ -1487,6 +1573,55 @@ export type LogoutApiAuthLogoutPostResponses = {
 };
 
 export type LogoutApiAuthLogoutPostResponse = LogoutApiAuthLogoutPostResponses[keyof LogoutApiAuthLogoutPostResponses];
+
+export type GetClockApiClockGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/clock';
+};
+
+export type GetClockApiClockGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: ClockState;
+};
+
+export type GetClockApiClockGetResponse = GetClockApiClockGetResponses[keyof GetClockApiClockGetResponses];
+
+export type AdvanceClockApiClockAdvancePostData = {
+    body: AdvanceBody;
+    headers: {
+        /**
+         * Idempotency-Key
+         *
+         * 同一次操作重试时沿用同一个值
+         */
+        'Idempotency-Key': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/clock/advance';
+};
+
+export type AdvanceClockApiClockAdvancePostErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type AdvanceClockApiClockAdvancePostError = AdvanceClockApiClockAdvancePostErrors[keyof AdvanceClockApiClockAdvancePostErrors];
+
+export type AdvanceClockApiClockAdvancePostResponses = {
+    /**
+     * Successful Response
+     */
+    200: Advance;
+};
+
+export type AdvanceClockApiClockAdvancePostResponse = AdvanceClockApiClockAdvancePostResponses[keyof AdvanceClockApiClockAdvancePostResponses];
 
 export type ListEvaluationsApiEvaluationsGetData = {
     body?: never;

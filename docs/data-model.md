@@ -58,6 +58,7 @@
 | `run_events` | 问数 | 一次执行中的一个步骤或工具调用 | `scope` | `run_id`、`step_no`、`kind`、`name`、`status`、`duration_ms`、`detail` | 执行步骤、依据面板 |
 | `query_results` | 问数 | 一次查询 | `scope` | `query_id`、`run_id`、`query_spec`、`sql_text`、`result`、`data_as_of`、`semantic_version` | 数字校验、依据面板、对账后补写内容块 |
 | `clock` | 问数 | 全表一行 | 无 | `id = 1`、`current_date_cn`、`version`、`last_advance_key`、`updated_at` | 相对日期换算；推进在行动闭环实现 |
+| `clock_advances` | 已存在·行动闭环 | 一次时钟推进 | 无 | `advance_id`、`idempotency_key`、`days`、`from_date`、`to_date`、`from_version`、`used_days`、`status`、`result` | 时钟推进的幂等、累计上限和恢复 |
 | `anomalies` | 已存在·归因 | 一个对象、指标、日期上的一次异常 | `region_id` | `anomaly_id`、`object_type`、`object_id`、`metric`、`anomaly_date`、`baseline`、`impact_amount`、`cause`、`evidence` | 巡检、异常列表、剔除已知异常日 |
 | `tasks` | 已存在·归因 | 一个待处理任务 | `region_id`（兼作范围） | `task_id`、`anomaly_id`、`object_id`、`metric`、`action`、`time_window`、`status`、`version`、`idempotency_key`、`attempt`（0 或 1）；唯一 `(region_id, object_id, metric, action, time_window, attempt)` | 任务、确认与驳回 |
 | `jobs` | 已存在·归因 | 一个后台任务 | `scope` | `job_id`、`kind`、`initiator_id`、`payload`、`status`、`attempts`、`run_after`、`locked_until`、`dedupe_key` | 巡检、推进时间、效果验证 |
@@ -81,6 +82,7 @@
 | --- | --- | --- | --- | --- | --- |
 | `eval.schema_marker` | 已存在 | 占位一行 | 无 | `id`、`note` | 骨架占位，保留 |
 | `eval.ground_truth` | 问数 | 一个预埋异常 | `region_id` | `anomaly_id`、`seed`、`anomaly_type`、`object_type`、`object_id`、`start_date`、`end_date`、`params` | 模拟器真值，与 Agent 隔离 |
+| `eval.sim_runs` | 已存在·行动闭环 | 全表一行 | 无 | `seed`、`origin_date`、`days`、`scale`、`scenario` | 追加数据所需的生成参数 |
 | `eval.eval_runs` | 后续·归因 | 一次评测运行 | 无 | `eval_run_id`、`variant`、`code_version`、`sample_size`、`summary`、`cost` | 评测报告页；问数切片的结果先存文件 |
 | `eval.eval_case_results` | 后续·归因 | 一次运行中的一道题 | 无 | `eval_run_id`、`case_id`、`passed`、`latency_ms`、`detail` | 逐题胜负 |
 | `checkpoint.*` | 已存在 | 由 LangGraph 决定 | 无，经 `thread_id` 校验归属 | LangGraph 自建，Alembic 忽略 | 澄清后恢复 |
