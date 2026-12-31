@@ -239,6 +239,13 @@
 - `app.tasks` 的 `object_id` 与异常表一致。`time_window` 是异常窗口，`detail` 存参数、精确的正常水平和原归因依据（跨区域归因的贡献占比不对区域账号展示），`history` 存时间线。来自工作台的任务 `anomaly_id` 为空，`runId` 只返回给创建人。
 - 重新灌数时清空任务和幂等记录，并更新 `app.data_loads`；更早的归因结果不能再创建任务。
 
+## 干预事件
+
+- 确认任务时在同一事务写入 `app.intervention_events`，每个任务一条，含区域、对象、动作、参数（`quantity` 或 `budgetTarget`）和生效日。驳回不写。
+- `simulator/extend.py` 追加数据时以 `biz_writer` 只读这张表，`simulator/intervene.py` 决定隐藏效果。效果规则见 `simulator/README.md`。
+- 每个事件的真值在首次覆盖其生效日的推进中由 `eval_rw` 写入 `eval.intervention_truth`，先于业务数据提交，重复写入会被忽略。`app_rw` 和 `biz_writer` 无权读取。
+- 重新灌数时清空干预事件和真值。
+
 ## 防造假门禁
 
 `scripts/guard.py` 在 PR 上检查：已有测试被修改或删除，门禁配置或 CI 被改动。命中时 `Guard / guard` 失败。仓库所有者核对后给 PR 加标签 `gate-change-approved` 放行。放行只对当前提交有效，再推送后要去掉标签重新添加。新增测试和首次创建门禁文件不拦截。需要在分支保护里把 `guard` 设为必需检查才能阻止合并。

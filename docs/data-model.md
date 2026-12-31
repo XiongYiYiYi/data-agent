@@ -62,7 +62,7 @@
 | `anomalies` | 已存在·归因 | 一个对象、指标、日期上的一次异常 | `region_id` | `anomaly_id`、`object_type`、`object_id`、`metric`、`anomaly_date`、`baseline`、`impact_amount`、`cause`、`evidence` | 巡检、异常列表、剔除已知异常日 |
 | `tasks` | 已存在·归因 | 一个待处理任务 | `region_id`（兼作范围） | `task_id`、`anomaly_id`、`object_id`、`metric`、`action`、`time_window`、`status`、`version`、`idempotency_key`、`attempt`（0 或 1）；唯一 `(region_id, object_id, metric, action, time_window, attempt)` | 任务、确认与驳回 |
 | `jobs` | 已存在·归因 | 一个后台任务 | `scope` | `job_id`、`kind`、`initiator_id`、`payload`、`status`、`attempts`、`run_after`、`locked_until`、`dedupe_key` | 巡检、推进时间、效果验证 |
-| `intervention_events` | 后续·行动闭环 | 一次已确认的干预 | `region_id` | `event_id`、`task_id`（唯一）、`object_type`、`object_id`、`action`、`params`、`effective_date` | 后端与模拟器的唯一约定 |
+| `intervention_events` | 已存在·行动闭环 | 一次已确认的干预 | `region_id` | `event_id`、`task_id`（唯一）、`object_type`、`object_id`、`action`、`params`、`effective_date` | 后端与模拟器的唯一约定 |
 | `effect_checks` | 后续·行动闭环 | 一次效果验证 | `region_id` | `task_id`、`control_object_id`、`window_days`、`diff_in_diff`、`verdict`、`reviewed_by` | 效果验证、审核存档 |
 | `feedback` | 问数 | 一次赞踩 | `scope` | `run_id`、`user_id`、`rating`、`comment` | 回答反馈 |
 | `failure_cases` | 后续·质量闭环 | 一个失败案例 | `scope` | `case_id`、`run_id`、`source`、`confirmed_cause`、`status`；扩展阶段加 `suggested_cause` | 失败收集、人工标注 |
@@ -83,7 +83,8 @@
 | --- | --- | --- | --- | --- | --- |
 | `eval.schema_marker` | 已存在 | 占位一行 | 无 | `id`、`note` | 骨架占位，保留 |
 | `eval.ground_truth` | 问数 | 一个预埋异常 | `region_id` | `anomaly_id`、`seed`、`anomaly_type`、`object_type`、`object_id`、`start_date`、`end_date`、`params` | 模拟器真值，与 Agent 隔离 |
-| `eval.sim_runs` | 已存在·行动闭环 | 全表一行 | 无 | `seed`、`origin_date`、`days`、`scale`、`scenario` | 追加数据所需的生成参数 |
+| `eval.sim_runs` | 已存在·行动闭环 | 全表一行 | 无 | `seed`、`origin_date`、`days`、`scale`、`scenario`、`overrides`、`applied_overrides` | 追加数据所需的生成参数 |
+| `eval.intervention_truth` | 已存在·行动闭环 | 一次干预的真实效果 | 无 | `event_id`、`anomaly_id`、`outcome`、`delay_days`、`recovered_on`、`params` | 效果验证评测，与 Agent 隔离 |
 | `eval.eval_runs` | 后续·归因 | 一次评测运行 | 无 | `eval_run_id`、`variant`、`code_version`、`sample_size`、`summary`、`cost` | 评测报告页；问数切片的结果先存文件 |
 | `eval.eval_case_results` | 后续·归因 | 一次运行中的一道题 | 无 | `eval_run_id`、`case_id`、`passed`、`latency_ms`、`detail` | 逐题胜负 |
 | `checkpoint.*` | 已存在 | 由 LangGraph 决定 | 无，经 `thread_id` 校验归属 | LangGraph 自建，Alembic 忽略 | 澄清后恢复 |
@@ -119,7 +120,7 @@
 | --- | --- | --- |
 | `ro_hq` | 总部、管理员的分析查询 | `biz` 全部区域只读，含 `unit_cost` |
 | `ro_east`、`ro_south`、`ro_north`、`ro_southwest` | 对应区域负责人 | `biz` 本区域只读，不含 `unit_cost` |
-| `biz_writer` | 模拟器、业务写入 | 读写 `biz`，只读 `app.clock`；行动闭环时再授予 `app.intervention_events` 的只读权限 |
+| `biz_writer` | 模拟器、业务写入 | 读写 `biz`，只读 `app.clock` 和 `app.intervention_events` |
 | `app_rw` | 后端应用 | 读写 `app`，拥有 `checkpoint` schema 以便 LangGraph 启动时建表，不访问 `biz` |
 | `eval_rw` | 评测程序、模拟器写真值 | 读写 `eval` |
 | 迁移账号 | Alembic | 拥有表结构，不用于运行时 |

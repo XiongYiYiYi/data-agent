@@ -277,6 +277,24 @@ sim_runs = Table(
     _col("days", Integer),
     _col("scale", Double),
     _col("scenario", String(32)),
+    _col("overrides", JSONB, server_default="{}"),
+    _col("applied_overrides", JSONB, nullable=True),
     CheckConstraint("id = 1", name="ck_sim_runs_single_row"),
+    schema="eval",
+)
+
+intervention_truth = Table(
+    "intervention_truth",
+    EvalBase.metadata,
+    _pk("event_id", String(32)),
+    _col("anomaly_id", Integer, nullable=True),
+    _col("outcome", String(16)),
+    _col("delay_days", Integer),
+    _col("recovered_on", Date, nullable=True),
+    _col("params", JSONB),
+    CheckConstraint(
+        "outcome IN ('effective', 'delayed', 'ineffective', 'rebound')",
+        name="ck_intervention_truth_outcome",
+    ),
     schema="eval",
 )

@@ -445,3 +445,29 @@ class DataLoadRecord(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)
     loaded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class InterventionRecord(Base):
+    """已确认的干预，是后端交给模拟器的唯一输入。"""
+
+    __tablename__ = "intervention_events"
+    __table_args__ = (
+        UniqueConstraint("task_id", name="uq_intervention_events_task"),
+        CheckConstraint(REGION_CHECK, name="ck_intervention_events_region"),
+        CheckConstraint(
+            _one_of("object_type", ("product", "channel")), name="ck_intervention_events_object"
+        ),
+        CheckConstraint(_one_of("action", TASK_ACTIONS), name="ck_intervention_events_action"),
+        Index("ix_intervention_events_date", "effective_date"),
+        {"schema": "app"},
+    )
+
+    event_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    task_id: Mapped[str] = mapped_column(String(32))
+    region_id: Mapped[str] = mapped_column(String(32))
+    object_type: Mapped[str] = mapped_column(String(16))
+    object_id: Mapped[str] = mapped_column(String(160))
+    action: Mapped[str] = mapped_column(String(32))
+    params: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    effective_date: Mapped[date] = mapped_column(Date)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
