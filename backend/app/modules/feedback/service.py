@@ -7,6 +7,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert
 
 from app.core.content import ApiModel
+from app.modules.feedback.cases import CaseService
 from app.modules.runtime.models import FeedbackRecord, RunRecord
 from app.modules.runtime.runlog import Reader, RunLog, clean_text
 from app.modules.runtime.service import ThreadAccessError
@@ -36,6 +37,7 @@ class Feedback(ApiModel):
 class FeedbackService:
     def __init__(self, run_log: RunLog) -> None:
         self._log = run_log
+        self.cases = CaseService(run_log)
 
     async def save(self, reader: Reader, run_id: str, body: FeedbackBody) -> Feedback:
         """只有发起执行的本人可以评价，管理员也不能代评。"""
@@ -69,6 +71,8 @@ class FeedbackService:
                     .on_conflict_do_update(index_elements=["run_id", "user_id"], set_=values)
                 )
             await session.commit()
+        if body.rating == "down":
+            await self.cases.collect(run_id, down=True, comment=comment)
         return Feedback(run_id=run_id, rating=body.rating, comment=comment)
 
     async def for_thread(self, reader: Reader, thread_id: str) -> dict[str, str]:

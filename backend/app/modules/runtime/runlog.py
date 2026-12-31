@@ -175,6 +175,7 @@ class RunRecorder:
         self._cost = Decimal(0)
         self._intent: str | None = None
         self._outcome: tuple[FinalStatus, str | None] | None = None
+        self.final: FinalStatus | None = None
         # 本次执行已记录的步骤，供交付时整理分析过程。
         self.trail: list[tuple[str, str, str, int, dict[str, Any]]] = []
 
@@ -273,6 +274,7 @@ class RunRecorder:
         elif self._outcome and self._outcome[0] == "failed":
             # 保留失败代码，页面刷新后仍能提示原因。
             reason = self._outcome[1]
+        self.final = final
         try:
             async with asyncio.timeout(WRITE_TIMEOUT), self._log.sessions() as session:
                 await session.execute(

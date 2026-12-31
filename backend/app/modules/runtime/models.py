@@ -504,3 +504,57 @@ class EffectCheckRecord(Base):
     reviewed_by: Mapped[str | None] = mapped_column(String(64))
     review_note: Mapped[str | None] = mapped_column(Text)
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+FAILURE_SOURCES = ("down", "rejected", "invalid", "failed")
+FAILURE_CAUSES = ("missing_synonym", "missing_template", "needs_code", "out_of_scope", "not_issue")
+FAILURE_STATUSES = ("pending", "drafting", "backlog", "fixed", "manual", "closed")
+
+
+class FailureCaseRecord(Base):
+    """一个失败案例，同一范围内的相同问题合并在一起。"""
+
+    __tablename__ = "failure_cases"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["run_id", "scope"],
+            ["app.runs.run_id", "app.runs.scope"],
+            name="fk_failure_cases_run",
+        ),
+        CheckConstraint(_one_of("source", FAILURE_SOURCES), name="ck_failure_cases_source"),
+        CheckConstraint(_one_of("status", FAILURE_STATUSES), name="ck_failure_cases_status"),
+        CheckConstraint(_one_of("confirmed_cause", FAILURE_CAUSES), name="ck_failure_cases_cause"),
+        CheckConstraint("occurrences >= 1 AND fail_count >= 0", name="ck_failure_cases_counts"),
+        # 收集时按问题加锁去重。回滚后同一问题可能有两条未修复的案例，所以不设唯一约束。
+        Index("ix_failure_cases_key", "scope", "fingerprint"),
+        {"schema": "app"},
+    )
+
+    case_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    run_id: Mapped[str] = mapped_column(String(32))
+    scope: Mapped[str] = mapped_column(String(32))
+    user_id: Mapped[str] = mapped_column(String(64))
+    source: Mapped[str] = mapped_column(String(16))
+    question: Mapped[str] = mapped_column(Text)
+    fingerprint: Mapped[str] = mapped_column(String(64))
+    occurrences: Mapped[int]
+    status: Mapped[str] = mapped_column(String(16))
+    confirmed_cause: Mapped[str | None] = mapped_column(String(32))
+    note: Mapped[str | None] = mapped_column(Text)
+    fail_count: Mapped[int]
+    # 当时的回答、反馈和执行版本。
+    detail: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    history: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class FailureOccurrenceRecord(Base):
+    """案例的一次出现。执行编号作主键，保证同一次执行只计一次。"""
+
+    __tablename__ = "failure_occurrences"
+    __table_args__ = {"schema": "app"}
+
+    run_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    case_id: Mapped[str] = mapped_column(String(32), ForeignKey("app.failure_cases.case_id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
