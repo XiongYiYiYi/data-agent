@@ -5,7 +5,7 @@
 ## 组成
 
 - `deploy/docker-compose.prod.yml`：数据库、后端、前端、Caddy
-- `deploy/Caddyfile`：`auto_https off`，`:80` 反代页面和 `/api`
+- `deploy/Caddyfile`：`auto_https off`，`:80` 把首页转到 `/login`，并反代页面和 `/api`
 - 密钥放在服务器受限环境文件，不进仓库
 
 数据库、后端和前端开发端口不对公网映射。公网只应访问 80（以及以后有域名时的 443）。

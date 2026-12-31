@@ -5,6 +5,8 @@
 
 :80 {
 	encode gzip
+	# 公网入口先到登录页。本地端到端测试仍直接访问前端的验证页。
+	redir / /login 302
 	handle /api/* {
 		reverse_proxy backend:8000 {
 			flush_interval -1
