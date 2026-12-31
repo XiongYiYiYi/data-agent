@@ -377,7 +377,13 @@ class DraftService:
             await session.commit()
             return self.view(r)
 
-    async def approve(self, draft_id: str) -> ChangeDraft:
+    async def approve(
+        self,
+        draft_id: str,
+        then: Callable[[AsyncSession, FailureCaseRecord, ChangeDraftRecord], Awaitable[None]]
+        | None = None,
+    ) -> ChangeDraft:
+        """批准草稿。then 在同一事务里登记发布。"""
 
         async with self._log.sessions() as session:
             case, r = await lock_draft(session, draft_id)
@@ -399,6 +405,8 @@ class DraftService:
             now = self._log.clock.now()
             r.status, r.decided_at = "approved", now
             log_event(case, now, f"批准第 {r.seq} 份草稿")
+            if then:
+                await then(session, case, r)
             await session.commit()
             return self.view(r)
 

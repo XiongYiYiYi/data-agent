@@ -5,6 +5,30 @@ export type ClientOptions = {
 };
 
 /**
+ * Addition
+ *
+ * 一条已发布的变更。example 是模板的示例问法。
+ */
+export type Addition = {
+    /**
+     * Change
+     */
+    change: ({
+        kind: 'synonym';
+    } & Synonym) | ({
+        kind: 'template';
+    } & NewTemplate);
+    /**
+     * Example
+     */
+    example?: string;
+    /**
+     * Id
+     */
+    id: string;
+};
+
+/**
  * AdminLoginBody
  *
  * 管理员密码登录。
@@ -291,6 +315,36 @@ export type CaseEvent = {
      * Text
      */
     text: string;
+};
+
+/**
+ * CaseOutcome
+ */
+export type CaseOutcome = {
+    /**
+     * Detail
+     */
+    detail: string;
+    /**
+     * Failure
+     */
+    failure: string | null;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Passed
+     */
+    passed: boolean;
+    /**
+     * Question
+     */
+    question: string;
 };
 
 /**
@@ -1296,6 +1350,55 @@ export type FeedbackBody = {
 };
 
 /**
+ * FileDiff
+ */
+export type FileDiff = {
+    /**
+     * Diff
+     */
+    diff: string;
+    /**
+     * Path
+     */
+    path: string;
+};
+
+/**
+ * GateReport
+ */
+export type GateReport = {
+    /**
+     * Baseok
+     */
+    baseOk: number;
+    /**
+     * Checks
+     */
+    checks: Array<Check>;
+    newCase: CaseOutcome | null;
+    /**
+     * Ok
+     */
+    ok: number;
+    /**
+     * Passed
+     */
+    passed: boolean;
+    /**
+     * Regressions
+     */
+    regressions: Array<CaseOutcome>;
+    /**
+     * Summary
+     */
+    summary: string;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
  * HTTPValidationError
  */
 export type HttpValidationError = {
@@ -1652,6 +1755,103 @@ export type RejectBody = {
 };
 
 /**
+ * Release
+ */
+export type Release = {
+    /**
+     * Canrevert
+     */
+    canRevert: boolean;
+    /**
+     * Caseid
+     */
+    caseId: string;
+    /**
+     * Channel
+     */
+    channel: string;
+    /**
+     * Commit
+     */
+    commit: string | null;
+    /**
+     * Createdat
+     */
+    createdAt: string;
+    /**
+     * Draftid
+     */
+    draftId: string;
+    /**
+     * Error
+     */
+    error: string | null;
+    /**
+     * Files
+     */
+    files: Array<FileDiff>;
+    /**
+     * Finishedat
+     */
+    finishedAt: string | null;
+    /**
+     * Kind
+     */
+    kind: 'change' | 'revert';
+    /**
+     * Number
+     */
+    number: number | null;
+    /**
+     * Releaseid
+     */
+    releaseId: string;
+    report: GateReport | null;
+    /**
+     * Stage
+     */
+    stage: string;
+    /**
+     * Status
+     */
+    status: 'running' | 'merged' | 'failed' | 'error' | 'reverted';
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Url
+     */
+    url: string | null;
+};
+
+/**
+ * ReleaseList
+ */
+export type ReleaseList = {
+    /**
+     * Additions
+     */
+    additions: Array<Addition>;
+    /**
+     * Channel
+     */
+    channel: string;
+    /**
+     * Items
+     */
+    items: Array<Release>;
+    /**
+     * Released
+     */
+    released: boolean;
+    /**
+     * Version
+     */
+    version: string;
+};
+
+/**
  * RewriteBody
  */
 export type RewriteBody = {
@@ -1673,6 +1873,10 @@ export type RunDetail = {
      * Codeversion
      */
     codeVersion: string;
+    /**
+     * Configversion
+     */
+    configVersion: string | null;
     /**
      * Cost
      */
@@ -3270,6 +3474,82 @@ export type RetrialChangeDraftApiImproveDraftsDraftIdRetrialPostResponses = {
 };
 
 export type RetrialChangeDraftApiImproveDraftsDraftIdRetrialPostResponse = RetrialChangeDraftApiImproveDraftsDraftIdRetrialPostResponses[keyof RetrialChangeDraftApiImproveDraftsDraftIdRetrialPostResponses];
+
+export type ListReleasesApiImproveReleasesGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/improve/releases';
+};
+
+export type ListReleasesApiImproveReleasesGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: ReleaseList;
+};
+
+export type ListReleasesApiImproveReleasesGetResponse = ListReleasesApiImproveReleasesGetResponses[keyof ListReleasesApiImproveReleasesGetResponses];
+
+export type GetReleaseApiImproveReleasesReleaseIdGetData = {
+    body?: never;
+    path: {
+        /**
+         * Release Id
+         */
+        release_id: string;
+    };
+    query?: never;
+    url: '/api/improve/releases/{release_id}';
+};
+
+export type GetReleaseApiImproveReleasesReleaseIdGetErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetReleaseApiImproveReleasesReleaseIdGetError = GetReleaseApiImproveReleasesReleaseIdGetErrors[keyof GetReleaseApiImproveReleasesReleaseIdGetErrors];
+
+export type GetReleaseApiImproveReleasesReleaseIdGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: Release;
+};
+
+export type GetReleaseApiImproveReleasesReleaseIdGetResponse = GetReleaseApiImproveReleasesReleaseIdGetResponses[keyof GetReleaseApiImproveReleasesReleaseIdGetResponses];
+
+export type RevertReleaseApiImproveReleasesReleaseIdRevertPostData = {
+    body?: never;
+    path: {
+        /**
+         * Release Id
+         */
+        release_id: string;
+    };
+    query?: never;
+    url: '/api/improve/releases/{release_id}/revert';
+};
+
+export type RevertReleaseApiImproveReleasesReleaseIdRevertPostErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type RevertReleaseApiImproveReleasesReleaseIdRevertPostError = RevertReleaseApiImproveReleasesReleaseIdRevertPostErrors[keyof RevertReleaseApiImproveReleasesReleaseIdRevertPostErrors];
+
+export type RevertReleaseApiImproveReleasesReleaseIdRevertPostResponses = {
+    /**
+     * Successful Response
+     */
+    200: Release;
+};
+
+export type RevertReleaseApiImproveReleasesReleaseIdRevertPostResponse = RevertReleaseApiImproveReleasesReleaseIdRevertPostResponses[keyof RevertReleaseApiImproveReleasesReleaseIdRevertPostResponses];
 
 export type MeApiMeGetData = {
     body?: never;

@@ -151,6 +151,7 @@ class StoredQuery(ApiModel):
 
 
 class RunDetail(RunSummary):
+    config_version: str | None = None
     events: list[RunEvent]
     queries: list[StoredQuery]
 
@@ -289,6 +290,7 @@ class RunRecorder:
                         duration_ms=elapsed_ms(self._start),
                         tokens=self._tokens,
                         cost=self._cost,
+                        config_version=self.config_version,
                     )
                 )
                 await session.commit()
@@ -453,6 +455,7 @@ class RunLog:
             return RunDetail.model_validate(
                 {
                     **_summary(row[0], row[1]),
+                    "config_version": row[0].config_version,
                     "events": [RunEvent.model_validate(e, from_attributes=True) for e in events],
                     "queries": [
                         StoredQuery.model_validate(q, from_attributes=True) for q in queries

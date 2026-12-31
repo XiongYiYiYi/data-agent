@@ -17,6 +17,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -175,6 +176,8 @@ class RunRecord(Base):
     code_version: Mapped[str] = mapped_column(String(64))
     prompt_version: Mapped[str] = mapped_column(String(64))
     model: Mapped[str] = mapped_column(String(128))
+    # 质量闭环发布的配置版本，未发布过时为空。
+    config_version: Mapped[str | None] = mapped_column(String(64))
 
 
 class RunEventRecord(Base):
@@ -588,3 +591,39 @@ class ChangeDraftRecord(Base):
     decision_note: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+RELEASE_STATUSES = ("running", "merged", "failed", "error", "reverted")
+
+
+class ReleaseRecord(Base):
+    """一次发布或回滚，对应一个 PR。"""
+
+    __tablename__ = "releases"
+    __table_args__ = (
+        CheckConstraint(_one_of("status", RELEASE_STATUSES), name="ck_releases_status"),
+        CheckConstraint("kind IN ('change', 'revert')", name="ck_releases_kind"),
+        # 同一时间只有一个 PR 在进行。
+        Index(
+            "uq_releases_running",
+            "status",
+            unique=True,
+            postgresql_where=text("status = 'running'"),
+        ),
+        {"schema": "app"},
+    )
+
+    release_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    seq: Mapped[int] = mapped_column(BigInteger, Identity(), unique=True)
+    draft_id: Mapped[str] = mapped_column(
+        String(32), ForeignKey("app.change_drafts.draft_id"), index=True
+    )
+    kind: Mapped[str] = mapped_column(String(16))
+    status: Mapped[str] = mapped_column(String(16))
+    title: Mapped[str] = mapped_column(Text)
+    channel: Mapped[str] = mapped_column(String(16))
+    commit_sha: Mapped[str | None] = mapped_column(String(64))
+    # PR 信息、文件差异、回归结果和错误。
+    detail: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

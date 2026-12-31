@@ -1,6 +1,45 @@
 {
   "components": {
     "schemas": {
+      "Addition": {
+        "additionalProperties": false,
+        "description": "一条已发布的变更。example 是模板的示例问法。",
+        "properties": {
+          "change": {
+            "discriminator": {
+              "mapping": {
+                "synonym": "#/components/schemas/Synonym",
+                "template": "#/components/schemas/NewTemplate"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Synonym"
+              },
+              {
+                "$ref": "#/components/schemas/NewTemplate"
+              }
+            ],
+            "title": "Change"
+          },
+          "example": {
+            "default": "",
+            "title": "Example",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "change"
+        ],
+        "title": "Addition",
+        "type": "object"
+      },
       "AdminLoginBody": {
         "description": "管理员密码登录。",
         "properties": {
@@ -476,6 +515,53 @@
           "text"
         ],
         "title": "CaseEvent",
+        "type": "object"
+      },
+      "CaseOutcome": {
+        "properties": {
+          "detail": {
+            "default": "",
+            "title": "Detail",
+            "type": "string"
+          },
+          "failure": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "default": "",
+            "title": "Label",
+            "type": "string"
+          },
+          "passed": {
+            "title": "Passed",
+            "type": "boolean"
+          },
+          "question": {
+            "title": "Question",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "question",
+          "passed",
+          "failure",
+          "label",
+          "detail"
+        ],
+        "title": "CaseOutcome",
         "type": "object"
       },
       "ChangeDraft": {
@@ -2343,6 +2429,84 @@
         "title": "FeedbackBody",
         "type": "object"
       },
+      "FileDiff": {
+        "properties": {
+          "diff": {
+            "title": "Diff",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "diff"
+        ],
+        "title": "FileDiff",
+        "type": "object"
+      },
+      "GateReport": {
+        "properties": {
+          "baseOk": {
+            "title": "Baseok",
+            "type": "integer"
+          },
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/Check"
+            },
+            "title": "Checks",
+            "type": "array"
+          },
+          "newCase": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CaseOutcome"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ok": {
+            "title": "Ok",
+            "type": "integer"
+          },
+          "passed": {
+            "title": "Passed",
+            "type": "boolean"
+          },
+          "regressions": {
+            "items": {
+              "$ref": "#/components/schemas/CaseOutcome"
+            },
+            "title": "Regressions",
+            "type": "array"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "passed",
+          "total",
+          "ok",
+          "baseOk",
+          "checks",
+          "newCase",
+          "regressions",
+          "summary"
+        ],
+        "title": "GateReport",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -2936,6 +3100,195 @@
         "title": "RejectBody",
         "type": "object"
       },
+      "Release": {
+        "properties": {
+          "canRevert": {
+            "title": "Canrevert",
+            "type": "boolean"
+          },
+          "caseId": {
+            "title": "Caseid",
+            "type": "string"
+          },
+          "channel": {
+            "title": "Channel",
+            "type": "string"
+          },
+          "commit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commit"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "title": "Createdat",
+            "type": "string"
+          },
+          "draftId": {
+            "title": "Draftid",
+            "type": "string"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/FileDiff"
+            },
+            "title": "Files",
+            "type": "array"
+          },
+          "finishedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finishedat"
+          },
+          "kind": {
+            "enum": [
+              "change",
+              "revert"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Number"
+          },
+          "releaseId": {
+            "title": "Releaseid",
+            "type": "string"
+          },
+          "report": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GateReport"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "stage": {
+            "title": "Stage",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "running",
+              "merged",
+              "failed",
+              "error",
+              "reverted"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          }
+        },
+        "required": [
+          "releaseId",
+          "draftId",
+          "caseId",
+          "kind",
+          "status",
+          "title",
+          "channel",
+          "number",
+          "url",
+          "commit",
+          "stage",
+          "files",
+          "report",
+          "error",
+          "canRevert",
+          "createdAt",
+          "finishedAt"
+        ],
+        "title": "Release",
+        "type": "object"
+      },
+      "ReleaseList": {
+        "properties": {
+          "additions": {
+            "items": {
+              "$ref": "#/components/schemas/Addition"
+            },
+            "title": "Additions",
+            "type": "array"
+          },
+          "channel": {
+            "title": "Channel",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Release"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "released": {
+            "title": "Released",
+            "type": "boolean"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "released",
+          "channel",
+          "additions",
+          "items"
+        ],
+        "title": "ReleaseList",
+        "type": "object"
+      },
       "RewriteBody": {
         "properties": {
           "question": {
@@ -2966,6 +3319,17 @@
           "codeVersion": {
             "title": "Codeversion",
             "type": "string"
+          },
+          "configVersion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Configversion"
           },
           "cost": {
             "title": "Cost",
@@ -3092,6 +3456,7 @@
           "codeVersion",
           "promptVersion",
           "model",
+          "configVersion",
           "events",
           "queries"
         ],
@@ -5389,6 +5754,7 @@
     },
     "/api/improve/drafts/{draft_id}/approve": {
       "post": {
+        "description": "批准草稿并在后台发起回归发布。",
         "operationId": "approve_change_draft_api_improve_drafts__draft_id__approve_post",
         "parameters": [
           {
@@ -5578,6 +5944,108 @@
           }
         },
         "summary": "Retrial Change Draft"
+      }
+    },
+    "/api/improve/releases": {
+      "get": {
+        "description": "当前生效的版本和历次发布，新的在前。",
+        "operationId": "list_releases_api_improve_releases_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Releases"
+      }
+    },
+    "/api/improve/releases/{release_id}": {
+      "get": {
+        "operationId": "get_release_api_improve_releases__release_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "release_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_.:-]+$",
+              "title": "Release Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Release"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Release"
+      }
+    },
+    "/api/improve/releases/{release_id}/revert": {
+      "post": {
+        "description": "发起回滚，返回新建的撤销发布。",
+        "operationId": "revert_release_api_improve_releases__release_id__revert_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "release_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_.:-]+$",
+              "title": "Release Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Release"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Revert Release"
       }
     },
     "/api/me": {

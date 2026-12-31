@@ -33,6 +33,8 @@ from app.infra.db import (
 )
 from app.infra.demo_model import DemoChatModel
 from app.infra.model import FakeModelClient, OpenAIChatModel, build_chat_model
+from app.infra.release_gate import SubprocessGate, build_channel
+from app.infra.release_github import GitHubChannel
 from app.infra.settings import Settings
 from app.infra.simulation import SimulatedData
 from app.infra.version import ROOT, code_version
@@ -40,6 +42,8 @@ from app.modules.actions.service import TaskService
 from app.modules.analysis.anomalies import AnomalyService
 from app.modules.analysis.patrol import PATROL, PatrolService
 from app.modules.feedback.drafts import DraftService
+from app.modules.feedback.gate import Gate
+from app.modules.feedback.releases import Channel, ReleaseService
 from app.modules.identity.service import AuthService
 from app.modules.report.evaluation import EvalReports
 from app.modules.runtime.advance import ClockService
@@ -47,7 +51,6 @@ from app.modules.runtime.jobs import JobQueue, JobWorker
 from app.modules.runtime.runlog import RunLog, Versions
 from app.modules.runtime.service import MAX_CONCURRENT_RUNS, RuntimeService
 from app.modules.semantic.access import ScopedQueries
-from app.modules.semantic.additions import bundled
 
 # 限制检查点反序列化范围，避免数据库被篡改后执行任意代码。
 os.environ.setdefault("LANGGRAPH_STRICT_MSGPACK", "true")
@@ -58,6 +61,8 @@ def create_application(
     clock: Clock | None = None,
     settings: Settings | None = None,
     chat_model: ChatModel | None = None,
+    channel: Channel | None = None,
+    gate: Gate | None = None,
 ) -> FastAPI:
     """创建可运行的应用，并在生命周期内打开检查点连接池。"""
 
@@ -105,8 +110,15 @@ def create_application(
         Limits(settings.ask_max_steps, settings.ask_timeout_seconds, settings.ask_max_cost),
         attributor,
     )
-    ask_agent.live.current = bundled()
     drafts = DraftService(run_log, chat_model, queries, ask_agent.live, ask_agent.trial)
+    channel = channel or build_channel(settings)
+    releases = ReleaseService(
+        run_log,
+        drafts,
+        channel,
+        gate or SubprocessGate(settings),
+        f"{versions.code}:{PROMPT_VERSION}:{chat_model.name}",
+    )
     checkpoint_url = role_url(settings, APP_ROLE, settings.checkpoint_database_url)
     holder: dict[str, Any] = {}
     pool = AsyncConnectionPool(
@@ -165,6 +177,11 @@ def create_application(
         await checkpointer.setup()
         holder["graph"] = build_verify_graph(app_model, app_clock, checkpointer)
         ask_agent.attach(checkpointer)
+        if channel.name != "off":
+            try:
+                await releases.start()
+            except Exception:
+                logging.getLogger(__name__).exception("恢复发布状态失败")
         try:
             await business_clock.resume()
         except Exception:
@@ -184,6 +201,9 @@ def create_application(
             yield
         finally:
             await worker.stop()
+            await releases.stop()
+            if isinstance(channel, GitHubChannel):
+                await channel.aclose()
             # 先等运行结束，再关闭它们用到的连接。
             await turns.drain()
             holder.clear()
@@ -207,6 +227,7 @@ def create_application(
         clock=business_clock,
         tasks=tasks,
         drafts=drafts,
+        releases=releases,
         evaluations=EvalReports(Path(settings.eval_results_dir or ROOT / "backend/evals/results")),
         cors_origins=origins,
         lifespan=lifespan,
@@ -215,6 +236,7 @@ def create_application(
     application.state.queries = queries
     application.state.turns = turns
     application.state.drafts = drafts
+    application.state.releases = releases
     return application
 
 
