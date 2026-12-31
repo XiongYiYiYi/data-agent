@@ -21,8 +21,9 @@ from app.modules.runtime.advance import AdvanceError, ClockService
 from tests.db_support import connect_as, plain, temp_database
 from tests.integration.conftest import login
 from tests.integration.test_clarify import sql
+from tests.integration.test_clock_advance import no_patrol
 from tests.integration.test_jobs import admin, client_for
-from tests.simulator_support import gen, loader
+from tests.simulator_support import gen, load_module, loader
 from tests.task_support import act, attribution, create, event_for, post, seed_event
 
 pytestmark = pytest.mark.integration
@@ -70,7 +71,7 @@ def truths(url: str) -> list[tuple[Any, ...]]:
     )
 
 
-def force(url: str, overrides: dict[str, Any]) -> None:
+def force(url: str, overrides: Any) -> None:
     sql(url, "UPDATE eval.sim_runs SET overrides = %s", json.dumps(overrides))
 
 
@@ -184,30 +185,47 @@ def test_advance_applies_events(client: TestClient, db_url: str) -> None:
     assert sql(db_url, "SELECT overrides FROM eval.sim_runs") == [({},)]
 
 
+class BrokenCommit:
+    """模拟业务数据提交失败。"""
+
+    def __init__(self, conn: Any) -> None:
+        self.conn = conn
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self.conn, name)
+
+    def commit(self) -> None:
+        raise RuntimeError("提交失败")
+
+
 async def test_truth_survives_crash_and_bad_overrides(client: TestClient, db_url: str) -> None:
     act(client, create(client, event_for(db_url, STOCK)), "confirm")
     settings = Settings(database_url=db_url)
     engine = create_engine(settings)
     sessions, data = create_session_factory(engine), SimulatedData(settings)
 
-    async def no_patrol() -> None:
-        return None
-
-    async def crash(*args: Any) -> None:
-        await data(*args)
-        raise RuntimeError("写入数据后中断")
+    async def crash(start: Any, until: Any, version: int) -> None:
+        with psycopg.connect(plain(db_url)) as biz, psycopg.connect(plain(db_url)) as truth:
+            load_module("extend").append(BrokenCommit(biz), truth, start, until, version)
 
     try:
         service = ClockService(sessions, SystemClock(), data, no_patrol)
-        force(db_url, {"stockout": {"outcome": "nope"}})
-        with pytest.raises(AdvanceError):
-            await service.advance("admin", 1, "a")
+        for bad in ({"stockout": {"outcome": "nope"}}, []):
+            force(db_url, bad)
+            with pytest.raises(AdvanceError):
+                await service.advance("admin", 1, "a")
         assert sql(db_url, "SELECT count(*) FROM app.clock_advances") == [(0,)]
         force(db_url, {})
         with pytest.raises(RuntimeError):
             await ClockService(sessions, SystemClock(), crash, no_patrol).advance("admin", 1, "b")
+        # 真值先于业务数据提交。
+        assert len(truths(db_url)) == 1
+        assert sql(db_url, "SELECT max(stat_date) FROM biz.traffic_daily")[0][0] < TODAY
         assert await service.resume()
         assert len(truths(db_url)) == 1
+        force(db_url, {"stockout": {"outcome": "effective"}})
+        with pytest.raises(AdvanceError, match="overrides"):
+            await service.advance("admin", 1, "c")
     finally:
         await engine.dispose()
 

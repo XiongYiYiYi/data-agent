@@ -149,7 +149,12 @@ def _events(biz: psycopg.Connection[Any], until: date) -> list[Intervention]:
     return [Intervention(*r) for r in rows]
 
 
-def _save_truth(truth: psycopg.Connection[Any], rows: list[dict[str, Any]]) -> None:
+def _save_truth(
+    truth: psycopg.Connection[Any], rows: list[dict[str, Any]], overrides: dict[str, Any]
+) -> None:
+    truth.execute(
+        "UPDATE eval.sim_runs SET applied_overrides = %s WHERE id = 1", (Jsonb(overrides),)
+    )
     for r in rows:
         truth.execute(
             "INSERT INTO eval.intervention_truth"
@@ -190,11 +195,14 @@ def append(
     if latest >= until - timedelta(days=1):
         biz.rollback()
         return 0
-    overrides = _one(truth, "SELECT overrides FROM eval.sim_runs WHERE id = 1") or {}
+    row = truth.execute("SELECT overrides, applied_overrides FROM eval.sim_runs WHERE id = 1")
+    overrides, applied = row.fetchone() or ({}, None)
     try:
         check_overrides(overrides)
     except ValueError as exc:
         raise ExtendError(str(exc)) from exc
+    if applied is not None and applied != overrides:
+        raise ExtendError("overrides 只能在首次推进前修改，请改回原值或重新生成模拟数据")
     ext = extend(origin, until, _events(biz, until), overrides)
     fresh = [d for d in sorted(ext.added) if d > latest]
     for name in COLUMNS:
@@ -202,7 +210,6 @@ def append(
         if rows:
             _insert(biz, name, rows)
     # 先写真值再提交业务数据，期间一直持有锁，不会与重新灌数交错。
-    if ext.effects and ext.effects.truth:
-        _save_truth(truth, ext.effects.truth)
+    _save_truth(truth, ext.effects.truth if ext.effects else [], overrides)
     biz.commit()
     return len(fresh)

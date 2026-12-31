@@ -54,9 +54,14 @@ def check_overrides(overrides: Any) -> None:
             raise ValueError(f"overrides 不支持 {kind}")
         if forced.get("outcome") not in OUTCOMES:
             raise ValueError(f"未知的效果 {forced.get('outcome')}")
-        delay = forced.get("delay", 0)
-        if type(delay) is not int or delay < 0 or not isinstance(forced.get("shared", False), bool):
-            raise ValueError(f"{kind} 的 delay 或 shared 不合法")
+        delay = forced.get("delay", 3)
+        if (
+            set(forced) - {"outcome", "delay", "shared"}
+            or type(delay) is not int
+            or not 1 <= delay <= 60
+            or not isinstance(forced.get("shared", False), bool)
+        ):
+            raise ValueError(f"{kind} 的配置不合法：delay 为 1–60，shared 为布尔值")
 
 
 def hidden_for(seed: int, a: Anomaly, overrides: dict[str, Any] | None = None) -> Hidden:
@@ -90,7 +95,7 @@ def plan_effects(
     events: list[Intervention],
     overrides: dict[str, Any] | None = None,
 ) -> Effects:
-    check_overrides(overrides or {})
+    check_overrides({} if overrides is None else overrides)
     fx = Effects()
     hidden = {}
     seen: set[tuple[str, str, str]] = set()
@@ -111,8 +116,11 @@ def plan_effects(
         number, h = hidden.get(key, (None, Hidden("ineffective")))
         repeat = key in seen
         seen.add(key)
-        works = h.outcome in ("effective", "delayed")
-        if works and key not in fx.recovered:
+        since = None
+        if key in fx.recovered:
+            # 更早的干预已经治好这个异常，这一次不再起作用。
+            h = Hidden("ineffective")
+        elif h.outcome in ("effective", "delayed"):
             since = fx.recovered[key] = e.day + timedelta(days=h.delay)
             if e.action == "restock" and e.params.get("quantity"):
                 fx.restock[e.region, int(e.target), since] = int(e.params["quantity"])
@@ -122,7 +130,7 @@ def plan_effects(
                 "anomaly_id": number,
                 "outcome": h.outcome,
                 "delay_days": h.delay,
-                "recovered_on": fx.recovered.get(key),
+                "recovered_on": since,
                 "params": {"shared": h.shared, "matched": number is not None, "repeat": repeat},
             }
         )

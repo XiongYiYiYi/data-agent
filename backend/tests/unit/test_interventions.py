@@ -196,7 +196,7 @@ def test_unmatched_and_repeated() -> None:
     )
     assert [(t["event_id"], t["recovered_on"], t["params"]["repeat"]) for t in fx.truth] == [
         ("a", TODAY, False),
-        ("b", TODAY, True),
+        ("b", None, True),
     ]
 
 
@@ -230,7 +230,9 @@ def test_clean_scenario_has_no_match() -> None:
         [],
         {"unknown": {"outcome": "effective"}},
         {"stockout": {"outcome": "x"}},
-        {"stockout": {"outcome": "delayed", "delay": -1}},
+        {"stockout": {"outcome": "delayed", "delay": 0}},
+        {"stockout": {"outcome": "delayed", "delay": 10**9}},
+        {"stockout": {"outcome": "delayed", "delays": 3}},
     ],
 )
 def test_bad_overrides(bad: Any) -> None:

@@ -278,6 +278,7 @@ sim_runs = Table(
     _col("scale", Double),
     _col("scenario", String(32)),
     _col("overrides", JSONB, server_default="{}"),
+    _col("applied_overrides", JSONB, nullable=True),
     CheckConstraint("id = 1", name="ck_sim_runs_single_row"),
     schema="eval",
 )

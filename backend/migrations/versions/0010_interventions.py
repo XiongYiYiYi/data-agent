@@ -55,6 +55,9 @@ def upgrade() -> None:
         sa.Column("overrides", postgresql.JSONB(), nullable=False, server_default="{}"),
         schema="eval",
     )
+    op.add_column(
+        "sim_runs", sa.Column("applied_overrides", postgresql.JSONB(), nullable=True), schema="eval"
+    )
     op.create_table(
         "intervention_truth",
         sa.Column("event_id", sa.String(length=32), nullable=False),
@@ -75,5 +78,6 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     op.drop_table("intervention_truth", schema="eval")
+    op.drop_column("sim_runs", "applied_overrides", schema="eval")
     op.drop_column("sim_runs", "overrides", schema="eval")
     op.drop_table("intervention_events", schema="app")
