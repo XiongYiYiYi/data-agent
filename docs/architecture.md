@@ -274,6 +274,10 @@
 - `modules/feedback/cases.py` 收集和标注失败案例，存在 `app.failure_cases` 和 `app.failure_occurrences`。`TurnRunner` 在结束问答执行记录后调用，`FeedbackService` 在保存点踩后调用，出错只记日志。
 - 接口在 `api/improve.py`，前缀 `/api/improve`，仅管理员可用：`GET /cases`、`GET /cases/{id}`、`POST /cases/{id}/label`、`POST /cases/{id}/unlabel`。
 
+- `modules/semantic/additions.py` 把 `definitions/additions.yaml` 里的增量配置叠加到基础定义上。`LiveConfig` 保存当前生效的配置，`AskAgent.current()` 为每份配置建一个实例，指标字典也读它。命中增量配置时提示词多一段“已确认的配置”。
+- `modules/feedback/drafts.py` 管理 `app.change_drafts`。标注后立即起草，`AskAgent.trial()` 以提问人身份在内存里试跑。
+- 草稿接口：`POST /cases/{id}/drafts`、`GET /drafts`、`GET /drafts/{id}`、`PUT /drafts/{id}/question`、`POST /drafts/{id}/retrial`、`POST /drafts/{id}/approve`、`POST /drafts/{id}/reject`。
+
 ## 防造假门禁
 
 `scripts/guard.py` 在 PR 上检查：已有测试被修改或删除，门禁配置或 CI 被改动。命中时 `Guard / guard` 失败。仓库所有者核对后给 PR 加标签 `gate-change-approved` 放行。放行只对当前提交有效，再推送后要去掉标签重新添加。新增测试和首次创建门禁文件不拦截。需要在分支保护里把 `guard` 设为必需检查才能阻止合并。

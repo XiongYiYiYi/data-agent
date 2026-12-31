@@ -294,6 +294,117 @@ export type CaseEvent = {
 };
 
 /**
+ * ChangeDraft
+ */
+export type ChangeDraft = {
+    after: TrialResult | null;
+    /**
+     * Baseversion
+     */
+    baseVersion: string;
+    before: TrialResult | null;
+    /**
+     * Caseid
+     */
+    caseId: string;
+    /**
+     * Change
+     */
+    change: ({
+        kind: 'synonym';
+    } & Synonym) | ({
+        kind: 'template';
+    } & NewTemplate) | null;
+    /**
+     * Checks
+     */
+    checks: Array<Check>;
+    /**
+     * Createdat
+     */
+    createdAt: string;
+    /**
+     * Decidedat
+     */
+    decidedAt: string | null;
+    /**
+     * Decisionnote
+     */
+    decisionNote: string | null;
+    /**
+     * Draftid
+     */
+    draftId: string;
+    /**
+     * Expect
+     */
+    expect: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Failure
+     */
+    failure: string | null;
+    /**
+     * Kind
+     */
+    kind: 'synonym' | 'template';
+    privacy: Check;
+    /**
+     * Question
+     */
+    question: string;
+    /**
+     * Reason
+     */
+    reason: string;
+    /**
+     * Seq
+     */
+    seq: number;
+    /**
+     * Stale
+     */
+    stale: boolean;
+    /**
+     * Status
+     */
+    status: 'invalid' | 'pending' | 'rejected' | 'approved' | 'failed' | 'merged' | 'reverted';
+    /**
+     * Title
+     */
+    title: string;
+};
+
+/**
+ * ChangeDraftList
+ */
+export type ChangeDraftList = {
+    /**
+     * Items
+     */
+    items: Array<ChangeDraft>;
+};
+
+/**
+ * Check
+ */
+export type Check = {
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Note
+     */
+    note: string;
+    /**
+     * Ok
+     */
+    ok: boolean;
+};
+
+/**
  * ClockState
  */
 export type ClockState = {
@@ -1314,6 +1425,48 @@ export type MetricEntry = {
 };
 
 /**
+ * NewTemplate
+ */
+export type NewTemplate = {
+    /**
+     * Compare
+     */
+    compare?: boolean;
+    /**
+     * Dimensions
+     */
+    dimensions?: Array<string>;
+    /**
+     * Key
+     */
+    key: string;
+    /**
+     * Keywords
+     */
+    keywords: Array<string>;
+    /**
+     * Kind
+     */
+    kind: 'template';
+    /**
+     * Limit
+     */
+    limit?: number | null;
+    /**
+     * Metrics
+     */
+    metrics: Array<string>;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Period
+     */
+    period?: 'yesterday' | 'last_7_days' | 'last_30_days' | 'this_week' | 'last_week' | 'this_month' | 'last_month';
+};
+
+/**
  * PatrolBrief
  *
  * 所有账号可见的巡检概况，不含发起人和其他区域的统计。
@@ -1486,6 +1639,26 @@ export type ReanalyzeBody = {
      * Version
      */
     version: number;
+};
+
+/**
+ * RejectBody
+ */
+export type RejectBody = {
+    /**
+     * Note
+     */
+    note?: string | null;
+};
+
+/**
+ * RewriteBody
+ */
+export type RewriteBody = {
+    /**
+     * Question
+     */
+    question: string;
 };
 
 /**
@@ -1794,6 +1967,24 @@ export type StoredQuery = {
      * Sqltext
      */
     sqlText: string;
+};
+
+/**
+ * Synonym
+ */
+export type Synonym = {
+    /**
+     * Alias
+     */
+    alias: string;
+    /**
+     * Kind
+     */
+    kind: 'synonym';
+    /**
+     * Target
+     */
+    target: string;
 };
 
 /**
@@ -2301,6 +2492,50 @@ export type ThreadSummary = {
 };
 
 /**
+ * TrialResult
+ */
+export type TrialResult = {
+    /**
+     * Columns
+     */
+    columns: Array<{
+        [key: string]: string;
+    }>;
+    /**
+     * Intent
+     */
+    intent: string | null;
+    /**
+     * Preset
+     */
+    preset: string | null;
+    /**
+     * Query
+     */
+    query: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Rows
+     */
+    rows: Array<{
+        [key: string]: unknown;
+    }>;
+    /**
+     * Status
+     */
+    status: string;
+    /**
+     * Text
+     */
+    text: string;
+    /**
+     * Today
+     */
+    today: string | null;
+};
+
+/**
  * TurnRun
  *
  * 一轮里的一次执行。澄清前后是同一轮的两次执行。
@@ -2759,6 +2994,36 @@ export type GetFailureCaseApiImproveCasesCaseIdGetResponses = {
 
 export type GetFailureCaseApiImproveCasesCaseIdGetResponse = GetFailureCaseApiImproveCasesCaseIdGetResponses[keyof GetFailureCaseApiImproveCasesCaseIdGetResponses];
 
+export type RedraftFailureCaseApiImproveCasesCaseIdDraftsPostData = {
+    body?: never;
+    path: {
+        /**
+         * Case Id
+         */
+        case_id: string;
+    };
+    query?: never;
+    url: '/api/improve/cases/{case_id}/drafts';
+};
+
+export type RedraftFailureCaseApiImproveCasesCaseIdDraftsPostErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type RedraftFailureCaseApiImproveCasesCaseIdDraftsPostError = RedraftFailureCaseApiImproveCasesCaseIdDraftsPostErrors[keyof RedraftFailureCaseApiImproveCasesCaseIdDraftsPostErrors];
+
+export type RedraftFailureCaseApiImproveCasesCaseIdDraftsPostResponses = {
+    /**
+     * Successful Response
+     */
+    200: ChangeDraft;
+};
+
+export type RedraftFailureCaseApiImproveCasesCaseIdDraftsPostResponse = RedraftFailureCaseApiImproveCasesCaseIdDraftsPostResponses[keyof RedraftFailureCaseApiImproveCasesCaseIdDraftsPostResponses];
+
 export type LabelFailureCaseApiImproveCasesCaseIdLabelPostData = {
     body: LabelBody;
     path: {
@@ -2818,6 +3083,193 @@ export type UnlabelFailureCaseApiImproveCasesCaseIdUnlabelPostResponses = {
 };
 
 export type UnlabelFailureCaseApiImproveCasesCaseIdUnlabelPostResponse = UnlabelFailureCaseApiImproveCasesCaseIdUnlabelPostResponses[keyof UnlabelFailureCaseApiImproveCasesCaseIdUnlabelPostResponses];
+
+export type ListChangeDraftsApiImproveDraftsGetData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Case Id
+         */
+        case_id?: string | null;
+        /**
+         * Status
+         */
+        status?: 'invalid' | 'pending' | 'rejected' | 'approved' | 'failed' | 'merged' | 'reverted' | null;
+    };
+    url: '/api/improve/drafts';
+};
+
+export type ListChangeDraftsApiImproveDraftsGetErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ListChangeDraftsApiImproveDraftsGetError = ListChangeDraftsApiImproveDraftsGetErrors[keyof ListChangeDraftsApiImproveDraftsGetErrors];
+
+export type ListChangeDraftsApiImproveDraftsGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: ChangeDraftList;
+};
+
+export type ListChangeDraftsApiImproveDraftsGetResponse = ListChangeDraftsApiImproveDraftsGetResponses[keyof ListChangeDraftsApiImproveDraftsGetResponses];
+
+export type GetChangeDraftApiImproveDraftsDraftIdGetData = {
+    body?: never;
+    path: {
+        /**
+         * Draft Id
+         */
+        draft_id: string;
+    };
+    query?: never;
+    url: '/api/improve/drafts/{draft_id}';
+};
+
+export type GetChangeDraftApiImproveDraftsDraftIdGetErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetChangeDraftApiImproveDraftsDraftIdGetError = GetChangeDraftApiImproveDraftsDraftIdGetErrors[keyof GetChangeDraftApiImproveDraftsDraftIdGetErrors];
+
+export type GetChangeDraftApiImproveDraftsDraftIdGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: ChangeDraft;
+};
+
+export type GetChangeDraftApiImproveDraftsDraftIdGetResponse = GetChangeDraftApiImproveDraftsDraftIdGetResponses[keyof GetChangeDraftApiImproveDraftsDraftIdGetResponses];
+
+export type ApproveChangeDraftApiImproveDraftsDraftIdApprovePostData = {
+    body?: never;
+    path: {
+        /**
+         * Draft Id
+         */
+        draft_id: string;
+    };
+    query?: never;
+    url: '/api/improve/drafts/{draft_id}/approve';
+};
+
+export type ApproveChangeDraftApiImproveDraftsDraftIdApprovePostErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ApproveChangeDraftApiImproveDraftsDraftIdApprovePostError = ApproveChangeDraftApiImproveDraftsDraftIdApprovePostErrors[keyof ApproveChangeDraftApiImproveDraftsDraftIdApprovePostErrors];
+
+export type ApproveChangeDraftApiImproveDraftsDraftIdApprovePostResponses = {
+    /**
+     * Successful Response
+     */
+    200: ChangeDraft;
+};
+
+export type ApproveChangeDraftApiImproveDraftsDraftIdApprovePostResponse = ApproveChangeDraftApiImproveDraftsDraftIdApprovePostResponses[keyof ApproveChangeDraftApiImproveDraftsDraftIdApprovePostResponses];
+
+export type RewriteDraftQuestionApiImproveDraftsDraftIdQuestionPutData = {
+    body: RewriteBody;
+    path: {
+        /**
+         * Draft Id
+         */
+        draft_id: string;
+    };
+    query?: never;
+    url: '/api/improve/drafts/{draft_id}/question';
+};
+
+export type RewriteDraftQuestionApiImproveDraftsDraftIdQuestionPutErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type RewriteDraftQuestionApiImproveDraftsDraftIdQuestionPutError = RewriteDraftQuestionApiImproveDraftsDraftIdQuestionPutErrors[keyof RewriteDraftQuestionApiImproveDraftsDraftIdQuestionPutErrors];
+
+export type RewriteDraftQuestionApiImproveDraftsDraftIdQuestionPutResponses = {
+    /**
+     * Successful Response
+     */
+    200: ChangeDraft;
+};
+
+export type RewriteDraftQuestionApiImproveDraftsDraftIdQuestionPutResponse = RewriteDraftQuestionApiImproveDraftsDraftIdQuestionPutResponses[keyof RewriteDraftQuestionApiImproveDraftsDraftIdQuestionPutResponses];
+
+export type RejectChangeDraftApiImproveDraftsDraftIdRejectPostData = {
+    /**
+     * Body
+     */
+    body?: RejectBody | null;
+    path: {
+        /**
+         * Draft Id
+         */
+        draft_id: string;
+    };
+    query?: never;
+    url: '/api/improve/drafts/{draft_id}/reject';
+};
+
+export type RejectChangeDraftApiImproveDraftsDraftIdRejectPostErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type RejectChangeDraftApiImproveDraftsDraftIdRejectPostError = RejectChangeDraftApiImproveDraftsDraftIdRejectPostErrors[keyof RejectChangeDraftApiImproveDraftsDraftIdRejectPostErrors];
+
+export type RejectChangeDraftApiImproveDraftsDraftIdRejectPostResponses = {
+    /**
+     * Successful Response
+     */
+    200: ChangeDraft;
+};
+
+export type RejectChangeDraftApiImproveDraftsDraftIdRejectPostResponse = RejectChangeDraftApiImproveDraftsDraftIdRejectPostResponses[keyof RejectChangeDraftApiImproveDraftsDraftIdRejectPostResponses];
+
+export type RetrialChangeDraftApiImproveDraftsDraftIdRetrialPostData = {
+    body?: never;
+    path: {
+        /**
+         * Draft Id
+         */
+        draft_id: string;
+    };
+    query?: never;
+    url: '/api/improve/drafts/{draft_id}/retrial';
+};
+
+export type RetrialChangeDraftApiImproveDraftsDraftIdRetrialPostErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type RetrialChangeDraftApiImproveDraftsDraftIdRetrialPostError = RetrialChangeDraftApiImproveDraftsDraftIdRetrialPostErrors[keyof RetrialChangeDraftApiImproveDraftsDraftIdRetrialPostErrors];
+
+export type RetrialChangeDraftApiImproveDraftsDraftIdRetrialPostResponses = {
+    /**
+     * Successful Response
+     */
+    200: ChangeDraft;
+};
+
+export type RetrialChangeDraftApiImproveDraftsDraftIdRetrialPostResponse = RetrialChangeDraftApiImproveDraftsDraftIdRetrialPostResponses[keyof RetrialChangeDraftApiImproveDraftsDraftIdRetrialPostResponses];
 
 export type MeApiMeGetData = {
     body?: never;

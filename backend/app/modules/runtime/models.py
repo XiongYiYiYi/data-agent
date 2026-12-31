@@ -558,3 +558,33 @@ class FailureOccurrenceRecord(Base):
     run_id: Mapped[str] = mapped_column(String(32), primary_key=True)
     case_id: Mapped[str] = mapped_column(String(32), ForeignKey("app.failure_cases.case_id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+DRAFT_STATUSES = ("invalid", "pending", "rejected", "approved", "failed", "merged", "reverted")
+
+
+class ChangeDraftRecord(Base):
+    """针对一个失败案例起草的配置变更。"""
+
+    __tablename__ = "change_drafts"
+    __table_args__ = (
+        CheckConstraint(_one_of("status", DRAFT_STATUSES), name="ck_change_drafts_status"),
+        UniqueConstraint("case_id", "seq", name="uq_change_drafts_seq"),
+        {"schema": "app"},
+    )
+
+    draft_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    case_id: Mapped[str] = mapped_column(String(32), ForeignKey("app.failure_cases.case_id"))
+    seq: Mapped[int]
+    kind: Mapped[str] = mapped_column(String(16))
+    status: Mapped[str] = mapped_column(String(16))
+    # 写入回归集的提问，批准前可以改写。
+    question: Mapped[str] = mapped_column(Text)
+    change: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    reason: Mapped[str] = mapped_column(Text)
+    # 校验项、试跑结果、回归期望和失败原因。
+    detail: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    base_version: Mapped[str] = mapped_column(String(64))
+    decision_note: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

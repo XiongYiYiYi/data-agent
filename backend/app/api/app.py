@@ -37,6 +37,7 @@ from app.modules.analysis.patrol import (
     PatrolService,
     PatrolUnavailableError,
 )
+from app.modules.feedback.drafts import DraftService
 from app.modules.feedback.service import Feedback, FeedbackBody, FeedbackError
 from app.modules.identity.catalog import SESSION_COOKIE, Identity
 from app.modules.identity.service import (
@@ -66,7 +67,6 @@ from app.modules.runtime.runlog import (
     StoredQuery,
 )
 from app.modules.runtime.service import ThreadAccessError, ThreadSnapshot
-from app.modules.semantic.catalog import load_catalog, semantic_version
 from app.modules.semantic.dictionary import Dictionary, build_dictionary
 
 MAX_BODY_BYTES = 256 * 1024
@@ -156,6 +156,7 @@ def create_app(
     evaluations: EvalReports,
     clock: ClockService,
     tasks: TaskService,
+    drafts: DraftService,
     cors_origins: list[str],
     lifespan: Any = None,
     cookie_secure: bool = False,
@@ -243,7 +244,8 @@ def create_app(
         """指标字典。口径对所有已登录账号相同。"""
 
         await current_identity(request)
-        return build_dictionary(load_catalog(), semantic_version())
+        config = drafts.live.current
+        return build_dictionary(config.catalog, config.version)
 
     @app.get("/api/threads")
     async def list_threads(
@@ -456,5 +458,5 @@ def create_app(
 
     app.add_exception_handler(Conflict, conflict_response)
     app.include_router(actions_router(current_identity, clock, tasks))
-    app.include_router(improve_router(current_identity, turns.feedback.cases))
+    app.include_router(improve_router(current_identity, turns.feedback.cases, drafts))
     return app

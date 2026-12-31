@@ -111,7 +111,7 @@ class TurnRunner:
             raise TurnError(503, "问答服务未启用")
         if not payload.resume:
             _question(payload)
-        return await self._launch(payload, identity, agent=self._ask)
+        return await self._launch(payload, identity, agent=self._ask.current())
 
     async def load_thread(self, thread_id: str, identity: Identity) -> ThreadSnapshot:
         """读取会话。上次执行失败且会话空闲时先对账，补写没落库的结果。"""

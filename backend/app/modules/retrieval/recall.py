@@ -82,6 +82,9 @@ class Recall:
     metrics: list[str]
     templates: list[str]
     direct: TemplateHit | None = None
+    # 命中的增量配置：同义词 → 目标，以及命中关键词的新增模板。
+    added_words: dict[str, str] = field(default_factory=dict)
+    added_templates: list[TemplateHit] = field(default_factory=list)
 
 
 class Retriever:
@@ -100,6 +103,13 @@ class Retriever:
         self._periods = Lexicon((w, k) for k, words in PERIOD_WORDS.items() for w in words)
         self._keywords = Lexicon(
             (w, k) for k, t in catalog.templates.items() for w in (t.name, *t.keywords)
+        )
+        self._added_words = Lexicon((w, normalize(w)) for w in catalog.added_words)
+        self._word_of = {normalize(w): w for w in catalog.added_words}
+        self._added_keys = Lexicon(
+            (w, k)
+            for k in catalog.added_templates
+            for w in (catalog.templates[k].name, *catalog.templates[k].keywords)
         )
         self._examples = {
             _bare(e): TemplateHit(k, self.example_args(k, e))
@@ -143,4 +153,11 @@ class Retriever:
         ]
         scored.sort(key=lambda item: -item[0])
         templates = [k for s, k in scored if s >= 0.5][:MAX_TEMPLATES]
-        return Recall(metrics, templates, self._examples.get(text))
+        words = {
+            self._word_of[w]: self._catalog.added_words[self._word_of[w]]
+            for w in self._added_words.match(question)
+        }
+        added = [
+            TemplateHit(k, self.example_args(k, question)) for k in self._added_keys.match(question)
+        ]
+        return Recall(metrics, templates, self._examples.get(text), words, added)
