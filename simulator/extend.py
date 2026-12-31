@@ -91,7 +91,16 @@ def read_origin(
         " WHERE stat_date = %s",
         (last,),
     ).fetchall()
-    if sorted(stored) != sorted(r for r in data.tables["biz.traffic_daily"] if r[0] == last):
+    counts = tuple(
+        _one(biz, f"SELECT count(*) FROM biz.{t}")
+        for t in ("orders", "order_items", "refunds", "quality_feedback")
+    )
+    expected = tuple(
+        len(data.tables[f"biz.{t}"])
+        for t in ("orders", "order_items", "refunds", "quality_feedback")
+    )
+    fresh = sorted(r for r in data.tables["biz.traffic_daily"] if r[0] == last)
+    if counts != expected or sorted(stored) != fresh:
         raise ExtendError("无法确定业务数据的生成参数，请重新生成模拟数据")
     save_origin(truth, origin)
     truth.commit()

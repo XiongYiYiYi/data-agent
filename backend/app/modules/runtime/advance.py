@@ -133,13 +133,24 @@ class ClockService:
         )
 
     async def resume(self) -> bool:
-        """补完中断的推进，返回是否补完了一次。"""
+        """补完中断的推进或漏登记的巡检，返回是否做了补救。"""
 
         async with self._sessions() as session:
-            if await self._pending(session) is None:
+            if await self._pending(session) is None and await self._unfinished(session) is None:
                 return False
         async with self._serial():
             return await self._resume()
+
+    @staticmethod
+    async def _unfinished(session: AsyncSession) -> ClockAdvanceRecord | None:
+        """当前时钟对应的推进已提交，但还没登记巡检。"""
+
+        record = await session.scalar(
+            select(ClockAdvanceRecord)
+            .join(ClockRecord, ClockRecord.version == ClockAdvanceRecord.from_version + 1)
+            .where(ClockAdvanceRecord.status == "done")
+        )
+        return record if record and "patrol_job_id" not in record.result else None
 
     @staticmethod
     async def _pending(session: AsyncSession) -> ClockAdvanceRecord | None:
@@ -150,6 +161,10 @@ class ClockService:
     async def _resume(self) -> bool:
         async with self._sessions() as session:
             record = await self._pending(session)
+            left = None if record else await self._unfinished(session)
+        if left is not None:
+            await self._after(left)
+            return True
         if record is None:
             return False
         await self._finish(record)
@@ -189,12 +204,8 @@ class ClockService:
                     session.add(record)
                 elif record.days != days:
                     raise AdvanceError("同一个幂等键已用于其他请求")
-                current = clock.version
             if record.status == "pending":
                 return await self._finish(record)
-            if "patrol_job_id" not in record.result and current == record.from_version + 1:
-                # 上次提交后没来得及登记巡检。
-                return await self._after(record)
             return _view(record)
 
     async def _finish(self, record: ClockAdvanceRecord) -> Advance:

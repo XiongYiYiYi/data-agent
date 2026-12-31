@@ -1,5 +1,6 @@
 """用独立的算术核对行动闭环规格里的手算例子。"""
 
+import math
 from datetime import date, timedelta
 from fractions import Fraction
 from typing import Any
@@ -21,10 +22,21 @@ def test_examples_are_documented() -> None:
 
 @cases("actions")
 def test_actions(case: dict[str, Any]) -> None:
-    if case["expect"] is None:
-        assert case["cause"] in ("campaign_change", "unknown")
-    else:
-        assert DAYS[case["expect"]["action"]] == case["expect"]["days"]
+    table = {
+        "stockout": ("restock", "product", "units_sold"),
+        "ad_cut": ("adjust_budget", "channel", "visitors"),
+        "quality_issue": ("investigate_quality", "product", "refund_rate"),
+    }
+    if case["cause"] not in table:
+        assert case["expect"] is None
+        return
+    action, obj, metric = table[case["cause"]]
+    assert case["expect"] == {
+        "action": action,
+        "object": obj,
+        "metric": metric,
+        "days": DAYS[action],
+    }
 
 
 @cases("clock")
@@ -63,9 +75,15 @@ def test_normal(case: dict[str, Any]) -> None:
     assert [window[0], window[-1]] == case["expect"]["window"]
     assert window[0] >= case["data_start"]
     value = {d: case["weekend"] if d.weekday() >= 5 else case["weekday"] for d in window}
-    normal = Fraction(sum(value.values()) * case["days"], 28)
-    assert normal == case["expect"]["normal"]
-    assert normal * 4 == case["expect"]["restock"]
+    value.update(case.get("override", {}))
+    for d in case.get("excluded", []):
+        del value[d]
+    normal = Fraction(0)
+    for w in range(7):
+        same = [v for d, v in value.items() if d.weekday() == w]
+        normal += Fraction(sum(same), len(same)) * (case["days"] // 7)
+    assert normal == Fraction(case["expect"]["normal"])
+    assert math.ceil(normal * 4) == case["expect"]["restock"]
 
 
 def effect(case: dict[str, Any]) -> dict[str, Any]:

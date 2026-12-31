@@ -212,3 +212,22 @@ async def test_foreign_data_is_refused(db_url: str, parts: tuple[Any, SimulatedD
         await service.advance("admin", 1, "a")
     assert sql(db_url, "SELECT count(*) FROM app.clock_advances") == [(0,)]
     assert clock_of(db_url)[0] == TODAY
+
+
+async def test_missed_patrol_is_retried(db_url: str, parts: tuple[Any, SimulatedData]) -> None:
+    sessions, data = parts
+    calls: list[int] = []
+
+    async def flaky() -> str | None:
+        calls.append(1)
+        if len(calls) == 1:
+            raise RuntimeError("登记失败")
+        return "job-1"
+
+    service = ClockService(sessions, SystemClock(), data, flaky)
+    first = await service.advance("admin", 1, "p1")
+    assert first.patrol_job_id is None and clock_of(db_url)[0] == first.to_date
+    assert await service.resume()
+    assert not await service.resume()
+    assert (await service.advance("admin", 1, "p1")).patrol_job_id == "job-1"
+    assert len(calls) == 2

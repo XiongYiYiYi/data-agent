@@ -46,6 +46,16 @@ normal:
     weekday: 10
     weekend: 20
     expect: {window: [2026-11-29, 2026-12-26], normal: 90, restock: 360}
+  - id: normal_excluded
+    onset: 2026-12-27
+    days: 7
+    data_start: 2026-10-01
+    weekday: 11
+    weekend: 20
+    # 11-29 周日 21 件，11-30 周一和 12-06 周日被剔除。
+    override: {2026-11-29: 21, 2026-11-30: 31}
+    excluded: [2026-11-30, 2026-12-06]
+    expect: {window: [2026-11-29, 2026-12-26], normal: "286/3", restock: 382}
 
 effects:
   # 计数类每组为 [正常水平, 前窗口, 后窗口]。
