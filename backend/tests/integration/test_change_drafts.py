@@ -98,14 +98,21 @@ def test_rewrite_removes_personal_info(db_url: str) -> None:
 
 def test_bad_drafts_are_invalid(db_url: str) -> None:
     replies: list[Any] = [NO, {"change": {**WORD, "sql": "DROP"}}]
-    model = FakeChatModel(lambda _: replies.pop(0))
+
+    def reply(messages: Any) -> Any:
+        if replies:
+            return replies.pop(0)
+        # 前后两次试跑并发进行，按提示词区分。
+        return q(metrics=["units_sold"]) if "已确认的配置" in messages[0].content else NO
+
+    model = FakeChatModel(reply)
     with improve_app(db_url, model) as c:
         d = drafted(c, "昨天的流水")
         assert d["status"] == "invalid" and "sql" in d["checks"][0]["note"]
         again = f"{API}/cases/{d['caseId']}/drafts"
         replies.append(ModelError("坏了"))
         assert "不可用" in c.post(again).json()["checks"][0]["note"]
-        replies += [{"change": WORD}, NO, q(metrics=["units_sold"])]
+        replies.append({"change": WORD})
         unused = c.post(again).json()
         assert unused["status"] == "invalid"
         assert "没有用上" in unused["checks"][-1]["note"]

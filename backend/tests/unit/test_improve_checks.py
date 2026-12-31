@@ -203,6 +203,8 @@ def test_expectation() -> None:
     assert (suite_user("all"), suite_user("east")) == ("hq", "east")
     assert suite.today == date(2026, 12, 30)
     assert uses(WORD, spec) and not uses(template(), spec)
+    area = Synonym(kind="synonym", target="region", alias="片区")
+    assert uses(area, spec) and not uses(area, spec, scoped=True)
     with pytest.raises(ValueError):
         expectation(result.model_copy(update={"today": date(2027, 3, 1)}), "all")
     with pytest.raises(ValueError):

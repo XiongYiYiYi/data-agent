@@ -10,7 +10,7 @@ from app.core.content import ApiModel
 from app.modules.identity.catalog import REGIONS, Identity
 from app.modules.retrieval.recall import PERIOD_WORDS, Lexicon, Retriever, normalize
 from app.modules.semantic.additions import NewTemplate, Synonym
-from app.modules.semantic.catalog import TIME, Catalog
+from app.modules.semantic.catalog import REGION, TIME, Catalog
 from app.modules.semantic.compiler import Scope, plan_query
 from app.modules.semantic.guard import check_question_scope
 from app.modules.semantic.query import QueryError, ScopeError
@@ -245,13 +245,17 @@ def validate(
     ]
 
 
-def uses(change: Synonym | NewTemplate, query: Mapping[str, Any]) -> bool:
+def uses(change: Synonym | NewTemplate, query: Mapping[str, Any], scoped: bool = False) -> bool:
     """试跑得到的查询是否用上了这项变更。"""
 
     metrics = set(query.get("metrics") or [])
     dims = set(query.get("dimensions") or [])
     if isinstance(change, Synonym):
-        return change.target in metrics | dims
+        where = {f["dimension"] for f in query.get("filters") or []}
+        if scoped:
+            # 区域账号的区域筛选由权限自动加上。
+            where.discard(REGION)
+        return change.target in metrics | dims | where
     return set(change.metrics) <= metrics and set(change.dimensions) <= dims
 
 

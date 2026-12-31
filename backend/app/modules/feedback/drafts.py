@@ -238,7 +238,7 @@ class DraftService:
             except ValueError as exc:
                 problem = str(exc)
             else:
-                if uses(change, after.query or {}):
+                if uses(change, after.query or {}, who.region_name is not None):
                     detail["expect"] = expect
                 else:
                     problem = "试跑结果没有用上这项变更"
