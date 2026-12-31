@@ -6,6 +6,7 @@ from typing import Any, cast
 import psycopg
 import pytest
 from fastapi import FastAPI
+from fastapi.testclient import TestClient
 
 from app.core.model import ModelError
 from app.infra.demo_model import DemoChatModel
@@ -42,6 +43,13 @@ def url(d: dict[str, Any], action: str = "") -> str:
     return f"{API}/drafts/{d['draftId']}" + (f"/{action}" if action else "")
 
 
+def approve(c: TestClient, d: dict[str, Any]) -> str:
+    """只做审批这一步，后续的发布流程另行测试。"""
+
+    assert c.portal is not None
+    return c.portal.call(cast(FastAPI, c.app).state.drafts.approve, d["draftId"]).status
+
+
 def test_synonym_draft_trials_as_asker(db_url: str) -> None:
     with improve_app(db_url, DemoChatModel()) as c:
         d = drafted(c, "昨天的流水", user="east")
@@ -59,7 +67,7 @@ def test_synonym_draft_trials_as_asker(db_url: str) -> None:
         case = f"{API}/cases/{d['caseId']}"
         assert c.post(f"{case}/unlabel").status_code == 409
         assert c.post(f"{case}/drafts").status_code == 409
-        assert c.post(url(d, "approve")).json()["status"] == "approved"
+        assert approve(c, d) == "approved"
         assert c.post(url(d, "approve")).status_code == 409
         assert c.post(url(d, "reject")).status_code == 409
         assert c.put(url(d, "question"), json={"question": "上周流水"}).status_code == 409
@@ -93,7 +101,7 @@ def test_rewrite_removes_personal_info(db_url: str) -> None:
         fixed = c.put(url(d, "question"), json={"question": "上周的流水"}).json()
         assert fixed["status"] == "pending" and fixed["privacy"]["ok"]
         assert fixed["expect"]["start"] == "2026-12-21"
-        assert c.post(url(d, "approve")).json()["status"] == "approved"
+        assert approve(c, d) == "approved"
 
 
 def test_bad_drafts_are_invalid(db_url: str) -> None:
@@ -127,7 +135,7 @@ def test_stale_draft_needs_retrial(db_url: str) -> None:
         assert c.post(url(d, "approve")).status_code == 409
         fresh = c.post(url(d, "retrial")).json()
         assert fresh["baseVersion"] == "v2" and not fresh["stale"]
-        assert c.post(url(d, "approve")).status_code == 200
+        assert approve(c, d) == "approved"
 
 
 def test_live_config_affects_answers(db_url: str) -> None:
