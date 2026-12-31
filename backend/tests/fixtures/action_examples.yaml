@@ -1,0 +1,145 @@
+# docs/action-spec.md 中的手算例子。后续实现直接用这些数据做测试。
+# 比率用字符串书写，避免浮点误差。区间首尾都包含。
+
+actions:
+  - {id: map_stockout, cause: stockout, expect: {action: restock, object: product, metric: units_sold, days: 7}}
+  - {id: map_ad_cut, cause: ad_cut, expect: {action: adjust_budget, object: channel, metric: visitors, days: 7}}
+  - {id: map_quality, cause: quality_issue, expect: {action: investigate_quality, object: product, metric: refund_rate, days: 14}}
+  - {id: map_campaign, cause: campaign_change, expect: null}
+  - {id: map_unknown, cause: unknown, expect: null}
+
+clock:
+  - {id: clock_one, used: 0, days: 1, expect: ok}
+  - {id: clock_max_step, used: 0, days: 14, expect: ok}
+  - {id: clock_zero, used: 0, days: 0, expect: invalid}
+  - {id: clock_too_far, used: 0, days: 15, expect: invalid}
+  - {id: clock_reach_limit, used: 56, days: 4, expect: ok}
+  - {id: clock_over_limit, used: 56, days: 5, expect: exceeded}
+  - {id: clock_exhausted, used: 60, days: 1, expect: exceeded}
+
+windows:
+  - id: window_week
+    action: restock
+    confirmed: 2026-12-30
+    expect: {pre: [2026-12-23, 2026-12-29], post: [2026-12-30, 2027-01-05], due: 2027-01-06}
+  - id: window_fortnight
+    action: investigate_quality
+    confirmed: 2026-12-30
+    expect: {pre: [2026-12-16, 2026-12-29], post: [2026-12-30, 2027-01-12], due: 2027-01-13}
+
+dedupe:
+  # 已有任务的异常窗口为 12-23 至 12-29；已确认的在 12-30 确认，观察 7 天。
+  - {id: dedupe_same, existing: pending, window: [2026-12-23, 2026-12-29], expect: true}
+  - {id: dedupe_overlap, existing: rejected, window: [2026-12-29, 2027-01-04], expect: true}
+  - {id: dedupe_after_reject, existing: rejected, window: [2026-12-30, 2027-01-05], expect: false}
+  - {id: dedupe_open, existing: pending, window: [2027-01-10, 2027-01-16], expect: true}
+  - {id: dedupe_observing, existing: done, window: [2027-01-05, 2027-01-11], expect: true}
+  - {id: dedupe_later, existing: archived, window: [2027-01-06, 2027-01-12], expect: false}
+
+normal:
+  - id: normal_level
+    # 异常窗口只有 3 天（12-27 周日 至 12-29 周二），正常水平按 7 天折算。
+    onset: 2026-12-27
+    days: 7
+    data_start: 2026-10-01
+    # 基期每天 10 件，周六、周日 20 件。
+    weekday: 10
+    weekend: 20
+    expect: {window: [2026-11-29, 2026-12-26], normal: 90, restock: 360}
+
+effects:
+  # 计数类每组为 [正常水平, 前窗口, 后窗口]。
+  - id: effect_full_stockout
+    action: restock
+    treated: [100, 0, 80]
+    controls: [[200, 200, 220]]
+    expect: {treated: "0.8", control: "0.1", net: "0.7", verdict: effective}
+  - id: effect_pooled
+    action: restock
+    treated: [100, 20, 80]
+    controls: [[100, 100, 110], [300, 280, 310]]
+    expect: {treated: "0.6", control: "0.1", net: "0.5", verdict: effective}
+  - id: effect_boundary
+    action: restock
+    treated: [100, 50, 80]
+    controls: [[100, 100, 100]]
+    expect: {treated: "0.3", control: "0", net: "0.3", verdict: effective}
+  - id: effect_rebound
+    action: restock
+    treated: [100, 40, 70]
+    controls: [[200, 200, 250]]
+    expect: {treated: "0.3", control: "0.25", net: "0.05", verdict: ineffective}
+  - id: effect_visitors
+    action: adjust_budget
+    treated: [10000, 6000, 10000]
+    controls: [[5000, 5000, 5100], [5000, 4900, 5000]]
+    expect: {treated: "0.4", control: "0.02", net: "0.38", verdict: effective}
+  - id: effect_few_units
+    action: restock
+    treated: [30, 0, 19]
+    controls: [[100, 100, 100]]
+    expect: {verdict: inconclusive, reason: small_sample}
+  - id: effect_few_visitors
+    action: adjust_budget
+    treated: [600, 300, 499]
+    controls: [[1000, 1000, 1000]]
+    expect: {verdict: inconclusive, reason: small_sample}
+  - id: effect_no_control
+    action: restock
+    treated: [100, 0, 80]
+    controls: []
+    expect: {verdict: inconclusive, reason: no_control}
+  - id: effect_no_normal
+    action: restock
+    treated: [0, 0, 80]
+    controls: [[100, 100, 100]]
+    expect: {verdict: inconclusive, reason: no_baseline}
+  # 退款率每组为 [前窗口退款率, 后窗口退款率, 前窗口订单数, 后窗口订单数]。
+  - id: effect_refund
+    action: investigate_quality
+    treated: ["0.30", "0.10", 200, 300]
+    controls: [["0.08", "0.06", 300, 300], ["0.04", "0.02", 100, 100]]
+    expect: {treated: "-0.2", control: "-0.02", net: "-0.18", verdict: effective}
+  - id: effect_refund_boundary
+    action: investigate_quality
+    treated: ["0.30", "0.18", 10, 10]
+    controls: [["0.10", "0.08", 50, 50]]
+    expect: {treated: "-0.12", control: "-0.02", net: "-0.1", verdict: effective}
+  - id: effect_refund_weak
+    action: investigate_quality
+    treated: ["0.30", "0.20", 100, 100]
+    controls: [["0.10", "0.08", 100, 100]]
+    expect: {treated: "-0.1", control: "-0.02", net: "-0.08", verdict: ineffective}
+  - id: effect_few_orders
+    action: investigate_quality
+    treated: ["0.30", "0.10", 9, 40]
+    controls: [["0.10", "0.08", 100, 100]]
+    expect: {verdict: inconclusive, reason: small_sample}
+
+controls:
+  - id: control_pick
+    # 每项为 [基期前 14 天合计, 后 14 天合计]，两段都没有剔除日，处理组趋势 +10%。
+    treated: [100, 110]
+    candidates:
+      a: [200, 220]
+      b: [100, 105]
+      c: [100, 125]
+      d: [100, 128]
+      e: [100, 160]
+      f: [100, 110]
+    intervened: [f]
+    expect: [a, b, c]
+
+scores:
+  - id: score_rates
+    # [真实效果, 结论, 个数]
+    cases:
+      - [effective, effective, 30]
+      - [effective, ineffective, 2]
+      - [effective, inconclusive, 4]
+      - [delayed, effective, 8]
+      - [delayed, ineffective, 4]
+      - [ineffective, ineffective, 6]
+      - [rebound, effective, 3]
+      - [rebound, ineffective, 3]
+    expect: {false_positive: [3, 12], miss: [6, 48], inconclusive: [4, 60]}
