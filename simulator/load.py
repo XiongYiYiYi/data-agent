@@ -24,6 +24,11 @@ def load(conn: psycopg.Connection[Any], data: Dataset) -> None:
     conn.execute("SELECT pg_advisory_xact_lock(hashtext('simulator-load'))")
     conn.execute("SELECT 1 FROM app.clock FOR UPDATE")
     conn.execute("DELETE FROM app.clock_advances")
+    conn.execute("DELETE FROM app.task_requests")
+    conn.execute(
+        "INSERT INTO app.data_loads (id, loaded_at) VALUES (1, clock_timestamp())"
+        " ON CONFLICT (id) DO UPDATE SET loaded_at = EXCLUDED.loaded_at"
+    )
     conn.execute("DELETE FROM app.tasks")
     conn.execute("DELETE FROM app.anomalies")
     names = [sql.Identifier(*name.split(".")) for name in COLUMNS]

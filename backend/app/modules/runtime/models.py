@@ -254,7 +254,7 @@ JOB_STATUSES = ("queued", "running", "succeeded", "failed")
 ANOMALY_OBJECTS = ("region", "channel", "product")
 CAUSES = ("stockout", "ad_cut", "quality_issue", "campaign_change", "unknown")
 TASK_ACTIONS = ("restock", "adjust_budget", "investigate_quality")
-TASK_STATUSES = ("pending", "rejected", "doing", "checking", "done")
+TASK_STATUSES = ("pending", "rejected", "doing", "checking", "done", "archived")
 
 
 class JobRecord(Base):
@@ -340,7 +340,7 @@ class AnomalyRecord(Base):
 
 
 class TaskRecord(Base):
-    """待人工确认的行动任务，状态流转在行动闭环实现。"""
+    """行动任务。来自巡检异常或工作台的一次归因。"""
 
     __tablename__ = "tasks"
     __table_args__ = (
@@ -364,11 +364,12 @@ class TaskRecord(Base):
         CheckConstraint(_one_of("status", TASK_STATUSES), name="ck_tasks_status"),
         CheckConstraint("attempt IN (0, 1)", name="ck_tasks_attempt"),
         CheckConstraint("version >= 1", name="ck_tasks_version"),
+        Index("ix_tasks_object", "region_id", "object_id"),
         {"schema": "app"},
     )
 
     task_id: Mapped[str] = mapped_column(String(32), primary_key=True)
-    anomaly_id: Mapped[str] = mapped_column(String(32))
+    anomaly_id: Mapped[str | None] = mapped_column(String(32))
     region_id: Mapped[str] = mapped_column(String(32))
     object_id: Mapped[str] = mapped_column(String(160))
     metric: Mapped[str] = mapped_column(String(64))
@@ -381,6 +382,14 @@ class TaskRecord(Base):
     attempt: Mapped[int]
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    source_run_id: Mapped[str | None] = mapped_column(String(32))
+    event_id: Mapped[str | None] = mapped_column(String(32))
+    parent_id: Mapped[str | None] = mapped_column(String(32))
+    onset: Mapped[date | None] = mapped_column(Date)
+    confirmed_on: Mapped[date | None] = mapped_column(Date)
+    # 创建时保存的参数和依据。
+    detail: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default="{}")
+    history: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, server_default="[]")
 
 
 class ClockAdvanceRecord(Base):
@@ -409,3 +418,30 @@ class ClockAdvanceRecord(Base):
     result: Mapped[dict[str, Any]] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class TaskRequestRecord(Base):
+    """任务写操作的首次结果，供同一幂等键重放。"""
+
+    __tablename__ = "task_requests"
+    __table_args__ = {"schema": "app"}
+
+    user_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    idempotency_key: Mapped[str] = mapped_column(String(128), primary_key=True)
+    fingerprint: Mapped[str] = mapped_column(String(64))
+    region_id: Mapped[str] = mapped_column(String(32))
+    response: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class DataLoadRecord(Base):
+    """最近一次灌入业务数据的真实时间。"""
+
+    __tablename__ = "data_loads"
+    __table_args__ = (
+        CheckConstraint("id = 1", name="ck_data_loads_single_row"),
+        {"schema": "app"},
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)
+    loaded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

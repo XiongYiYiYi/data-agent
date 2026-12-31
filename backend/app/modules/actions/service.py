@@ -1,0 +1,555 @@
+"""行动任务的创建、查看和状态流转。"""
+
+import hashlib
+import json
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from datetime import date, datetime, timedelta
+from typing import Any, Self, cast
+from uuid import uuid4
+
+from pydantic import ConfigDict, Field, model_validator
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from app.core.clock import Clock
+from app.core.content import ApiModel
+from app.modules.actions.plan import Candidate, Plan, PlanError, Planner, candidates, object_label
+from app.modules.actions.rules import (
+    BY_ACTION,
+    TRANSITIONS,
+    Action,
+    ActionRule,
+    ObjectType,
+    Operation,
+    Span,
+    TaskStatus,
+    conflicts,
+    windows,
+)
+from app.modules.analysis.evidence import CAUSE_NAMES
+from app.modules.identity.catalog import ALL_SCOPE, REGIONS, Identity
+from app.modules.runtime.advance import MAX_TOTAL, used_days
+from app.modules.runtime.models import (
+    AnomalyRecord,
+    ClockAdvanceRecord,
+    ClockRecord,
+    ContentBlockRecord,
+    DataLoadRecord,
+    RunRecord,
+    TaskRecord,
+    TaskRequestRecord,
+)
+from app.modules.runtime.runlog import Reader, clean_text
+from app.modules.semantic.access import ScopedQueries
+from app.modules.semantic.catalog import load_catalog
+from app.modules.semantic.query import QueryError
+
+MAX_LISTED = 200
+SYSTEM_NAME = "系统"
+REF = r"^[A-Za-z0-9_.:-]+$"
+
+
+class TaskForbiddenError(Exception):
+    pass
+
+
+class TaskConflictError(Exception):
+    def __init__(self, message: str, task_id: str | None = None) -> None:
+        super().__init__(message)
+        self.message = message
+        self.task_id = task_id
+
+
+class TaskInvalidError(Exception):
+    pass
+
+
+def _forbidden() -> TaskForbiddenError:
+    return TaskForbiddenError("任务不存在，或你无权访问")
+
+
+class _Body(ApiModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class CreateBody(_Body):
+    event_id: str | None = Field(
+        default=None, max_length=32, pattern=REF, description="巡检异常事件编号"
+    )
+    run_id: str | None = Field(
+        default=None, max_length=32, pattern=REF, description="本人归因的执行编号"
+    )
+    evidence_id: str | None = Field(
+        default=None, max_length=64, pattern=REF, description="选择候选对象，默认取第一条所引证据"
+    )
+
+    @model_validator(mode="after")
+    def _one_source(self) -> Self:
+        if (self.event_id is None) == (self.run_id is None):
+            raise ValueError("eventId 和 runId 必须且只能给出一个")
+        return self
+
+
+class DecisionBody(_Body):
+    version: int = Field(ge=1, le=2**31 - 1)
+    reason: str | None = Field(default=None, max_length=500)
+
+
+class ArchiveBody(_Body):
+    version: int = Field(ge=1, le=2**31 - 1)
+    note: str = Field(min_length=1, max_length=500, description="审核意见")
+
+
+class DateSpan(ApiModel):
+    start: date
+    end: date
+
+
+class TaskParams(ApiModel):
+    normal: float | None = Field(default=None, description="异常前的正常水平")
+    quantity: int | None = Field(default=None, description="补货件数")
+    budget_before: str | None = Field(default=None, description="削减后的日预算")
+    budget_target: str | None = Field(default=None, description="要恢复到的日预算")
+
+
+class TaskPlan(ApiModel):
+    cause: str
+    cause_name: str
+    action: Action
+    action_name: str
+    region_id: str
+    region: str
+    object_type: ObjectType
+    object_id: str
+    target: str
+    metric: str
+    metric_name: str
+    days: int
+    window: DateSpan
+    evidence: str
+
+
+class TaskCandidate(TaskPlan):
+    evidence_id: str
+    onset: date | None
+    params: TaskParams | None
+    existing_task_id: str | None
+    problem: str | None
+
+
+class TaskCandidates(ApiModel):
+    items: list[TaskCandidate]
+    problem: str | None = Field(description="不能创建任务的原因")
+
+
+class TaskStep(ApiModel):
+    status: TaskStatus
+    day: date = Field(description="业务日期")
+    actor: str
+    note: str | None
+    at: datetime
+
+
+class Task(TaskPlan):
+    id: str
+    status: TaskStatus
+    version: int
+    attempt: int
+    parent_id: str | None
+    event_id: str | None
+    run_id: str | None
+    onset: date
+    params: TaskParams
+    pre: DateSpan | None
+    post: DateSpan | None
+    due: date | None
+    history: list[TaskStep]
+    created_at: datetime
+    updated_at: datetime
+
+
+class TaskList(ApiModel):
+    items: list[Task]
+    today: date | None
+
+
+def _visible(identity: Identity) -> list[str]:
+    return list(REGIONS) if identity.scope == ALL_SCOPE else [identity.scope]
+
+
+def _span(s: Span) -> DateSpan:
+    return DateSpan(start=s.start, end=s.end)
+
+
+def _common(
+    rule: ActionRule, region_id: str, object_id: str, window: Span, evidence: str
+) -> dict[str, Any]:
+    return {
+        "cause": rule.cause,
+        "cause_name": CAUSE_NAMES[rule.cause],
+        "action": rule.action,
+        "action_name": rule.name,
+        "region_id": region_id,
+        "region": REGIONS[region_id],
+        "object_type": rule.object_type,
+        "object_id": object_id,
+        "target": object_label(rule.object_type, object_id),
+        "metric": rule.metric,
+        "metric_name": load_catalog().metrics[rule.metric].name,
+        "days": rule.days,
+        "window": _span(window),
+        "evidence": evidence,
+    }
+
+
+def _view(r: TaskRecord, identity: Identity) -> Task:
+    rule = BY_ACTION[r.action]
+    window = Span.parse(r.time_window)
+    w = windows(r.confirmed_on, rule.days) if r.confirmed_on else None
+    mine = r.detail.get("createdBy") == identity.id
+    return Task(
+        **_common(rule, r.region_id, r.object_id, window, r.detail.get("evidence", "")),
+        id=r.task_id,
+        status=cast(TaskStatus, r.status),
+        version=r.version,
+        attempt=r.attempt,
+        parent_id=r.parent_id,
+        event_id=r.event_id,
+        # 执行编号只给发起归因的本人。
+        run_id=r.source_run_id if mine else None,
+        onset=r.onset or window.start,
+        params=TaskParams.model_validate(r.detail.get("params", {})),
+        pre=_span(w.pre) if w else None,
+        post=_span(w.post) if w else None,
+        due=w.due if w else None,
+        history=[TaskStep.model_validate(h) for h in r.history],
+        created_at=r.created_at,
+        updated_at=r.updated_at,
+    )
+
+
+def _step(status: str, day: date, actor: str, note: str | None, at: datetime) -> dict[str, Any]:
+    return {
+        "status": status,
+        "day": day.isoformat(),
+        "actor": actor,
+        "note": note,
+        "at": at.isoformat(),
+    }
+
+
+def _move(
+    r: TaskRecord, status: str, day: date, actor: str, note: str | None, at: datetime
+) -> None:
+    r.status = status
+    r.version += 1
+    r.updated_at = at
+    r.history = [*r.history, _step(status, day, actor, note, at)]
+
+
+def _text(value: str | None) -> str | None:
+    return clean_text((value or "").strip()) or None
+
+
+def _fingerprint(*parts: Any) -> str:
+    return hashlib.sha256(json.dumps(parts, sort_keys=True, default=str).encode()).hexdigest()
+
+
+class TaskService:
+    def __init__(
+        self, sessions: async_sessionmaker[AsyncSession], queries: ScopedQueries, clock: Clock
+    ) -> None:
+        self._sessions = sessions
+        self._planner = Planner(sessions, queries)
+        self._clock = clock
+
+    async def overview(self, identity: Identity, status: TaskStatus | None = None) -> TaskList:
+        query = select(TaskRecord).where(TaskRecord.region_id.in_(_visible(identity)))
+        if status:
+            query = query.where(TaskRecord.status == status)
+        async with self._sessions() as session:
+            clock = await session.get(ClockRecord, 1)
+            rows = await session.scalars(
+                query.order_by(TaskRecord.created_at.desc(), TaskRecord.task_id).limit(MAX_LISTED)
+            )
+            return TaskList(
+                items=[_view(r, identity) for r in rows],
+                today=clock.current_date_cn if clock else None,
+            )
+
+    async def _find(self, session: AsyncSession, identity: Identity, task_id: str) -> TaskRecord:
+        record = await session.get(TaskRecord, task_id)
+        if record is None or record.region_id not in _visible(identity):
+            raise _forbidden()
+        return record
+
+    async def get(self, identity: Identity, task_id: str) -> Task:
+        async with self._sessions() as session:
+            return _view(await self._find(session, identity, task_id), identity)
+
+    # ---------- 来源 ----------
+
+    async def _source(
+        self, session: AsyncSession, identity: Identity, event_id: str | None, run_id: str | None
+    ) -> tuple[str | None, list[Candidate]]:
+        """返回 (异常编号, 候选)。来源不存在和无权访问同样处理。"""
+
+        missing = TaskForbiddenError("归因结果不存在，或你无权访问")
+        if event_id is not None:
+            lead = await session.scalar(
+                select(AnomalyRecord).where(
+                    AnomalyRecord.event_id == event_id,
+                    AnomalyRecord.is_lead,
+                    AnomalyRecord.region_id.in_(_visible(identity)),
+                )
+            )
+            if lead is None:
+                raise missing
+            return lead.anomaly_id, candidates(lead.evidence, lead.region_id)
+
+        owner = Reader(identity.id, identity.scope)
+        run = await session.scalar(
+            select(RunRecord).where(RunRecord.run_id == run_id, *owner.conditions())
+        )
+        if run is None:
+            raise missing
+        block = await session.scalar(
+            select(ContentBlockRecord).where(
+                ContentBlockRecord.thread_id == run.thread_id,
+                ContentBlockRecord.turn_id == run.turn_id,
+                ContentBlockRecord.extra["runId"].astext == run.run_id,
+                ContentBlockRecord.extra.has_key("attribution"),
+            )
+        )
+        if block is None or run.status != "succeeded":
+            raise PlanError("这次执行没有可用的归因结论，不能创建任务")
+        loaded = await session.get(DataLoadRecord, 1)
+        if loaded and run.started_at < loaded.loaded_at:
+            raise PlanError("业务数据已重新生成，请重新归因后再创建任务")
+        found = candidates(block.extra["attribution"])
+        allowed = [c for c in found if c.region_id in _visible(identity)]
+        if not allowed:
+            raise missing
+        return None, allowed
+
+    async def _blocker(self, session: AsyncSession, c: Candidate) -> str | None:
+        rows = await session.scalars(
+            select(TaskRecord)
+            .where(
+                TaskRecord.region_id == c.region_id,
+                TaskRecord.object_id == c.object_id,
+                TaskRecord.action.in_(
+                    [a for a, r in BY_ACTION.items() if r.object_type == c.rule.object_type]
+                ),
+            )
+            .order_by(TaskRecord.created_at.desc())
+        )
+        for r in rows:
+            end = (
+                windows(r.confirmed_on, BY_ACTION[r.action].days).post.end
+                if r.confirmed_on
+                else None
+            )
+            if conflicts(r.status, Span.parse(r.time_window), end, c.window):
+                return r.task_id
+        return None
+
+    async def _plan(self, identity: Identity, c: Candidate) -> Plan:
+        try:
+            return await self._planner.plan(identity, c)
+        except QueryError as exc:
+            raise PlanError(f"无法计算动作参数：{exc.message}") from exc
+
+    async def preview(
+        self, identity: Identity, event_id: str | None, run_id: str | None
+    ) -> TaskCandidates:
+        try:
+            async with self._sessions() as session:
+                _, found = await self._source(session, identity, event_id, run_id)
+                blockers = [await self._blocker(session, c) for c in found]
+        except PlanError as exc:
+            return TaskCandidates(items=[], problem=str(exc))
+        items = []
+        for c, blocker in zip(found, blockers, strict=True):
+            plan, problem = None, None
+            if blocker is None:
+                try:
+                    plan = await self._plan(identity, c)
+                except PlanError as exc:
+                    problem = str(exc)
+            items.append(
+                TaskCandidate(
+                    **_common(c.rule, c.region_id, c.object_id, c.window, c.evidence),
+                    evidence_id=c.evidence_id,
+                    onset=plan.onset if plan else None,
+                    params=TaskParams.model_validate(plan.params) if plan else None,
+                    existing_task_id=blocker,
+                    problem=problem,
+                )
+            )
+        return TaskCandidates(items=items, problem=None)
+
+    # ---------- 写操作 ----------
+
+    @asynccontextmanager
+    async def _writing(self) -> AsyncIterator[tuple[AsyncSession, ClockRecord]]:
+        """任务写操作在时钟行上排队，也与时钟推进和重新灌数互斥。"""
+
+        async with self._sessions() as session, session.begin():
+            clock = await session.get(ClockRecord, 1, with_for_update=True)
+            if clock is None:
+                raise TaskConflictError("业务数据尚未初始化")
+            yield session, clock
+
+    async def _replay(
+        self, session: AsyncSession, identity: Identity, key: str, mark: str
+    ) -> Task | None:
+        done = await session.get(TaskRequestRecord, (identity.id, key))
+        if done is None:
+            return None
+        if done.region_id not in _visible(identity):
+            raise _forbidden()
+        if done.fingerprint != mark:
+            raise TaskConflictError("同一个幂等键已用于其他请求")
+        return Task.model_validate(done.response)
+
+    def _remember(
+        self, session: AsyncSession, identity: Identity, key: str, mark: str, r: TaskRecord
+    ) -> Task:
+        task = _view(r, identity)
+        session.add(
+            TaskRequestRecord(
+                user_id=identity.id,
+                idempotency_key=key,
+                fingerprint=mark,
+                region_id=r.region_id,
+                response=task.model_dump(mode="json", by_alias=True),
+                created_at=self._clock.now(),
+            )
+        )
+        return task
+
+    async def _pick(
+        self, session: AsyncSession, identity: Identity, body: CreateBody
+    ) -> tuple[str | None, Candidate]:
+        try:
+            anomaly_id, found = await self._source(session, identity, body.event_id, body.run_id)
+        except PlanError as exc:
+            raise TaskConflictError(str(exc)) from exc
+        chosen = found[0]
+        if body.evidence_id is not None:
+            picked = [c for c in found if c.evidence_id == body.evidence_id]
+            if not picked:
+                raise TaskInvalidError("所选对象不在这次归因的候选中")
+            chosen = picked[0]
+        if blocker := await self._blocker(session, chosen):
+            raise TaskConflictError("这个对象在该时间段已有任务", blocker)
+        return anomaly_id, chosen
+
+    async def create(self, identity: Identity, body: CreateBody, key: str) -> Task:
+        mark = _fingerprint("create", body.model_dump())
+        async with self._sessions() as session:
+            if done := await self._replay(session, identity, key, mark):
+                return done
+            version = await session.scalar(select(ClockRecord.version))
+            try:
+                _, chosen = await self._pick(session, identity, body)
+            except TaskConflictError:
+                # 同一请求的另一次提交可能刚刚完成。
+                if done := await self._replay(session, identity, key, mark):
+                    return done
+                raise
+        # 取数放在锁外，写入前再核对一次。
+        try:
+            plan = await self._plan(identity, chosen)
+        except PlanError as exc:
+            raise TaskConflictError(str(exc)) from exc
+        async with self._writing() as (session, clock):
+            if done := await self._replay(session, identity, key, mark):
+                return done
+            if clock.version != version:
+                raise TaskConflictError("业务数据已更新，请重试")
+            anomaly_id, again = await self._pick(session, identity, body)
+            if again != chosen:
+                raise TaskConflictError("归因结果已更新，请重试")
+            now = self._clock.now()
+            record = TaskRecord(
+                task_id=uuid4().hex,
+                anomaly_id=anomaly_id,
+                event_id=body.event_id,
+                source_run_id=body.run_id,
+                region_id=chosen.region_id,
+                object_id=chosen.object_id,
+                metric=chosen.rule.metric,
+                action=chosen.rule.action,
+                time_window=str(chosen.window),
+                status="pending",
+                version=1,
+                attempt=0,
+                onset=plan.onset,
+                detail={
+                    "createdBy": identity.id,
+                    "evidence": chosen.evidence,
+                    "params": plan.params,
+                },
+                history=[_step("pending", clock.current_date_cn, identity.display_name, None, now)],
+                created_at=now,
+                updated_at=now,
+            )
+            session.add(record)
+            return self._remember(session, identity, key, mark, record)
+
+    async def decide(
+        self,
+        identity: Identity,
+        task_id: str,
+        op: Operation,
+        version: int,
+        note: str | None,
+        key: str,
+    ) -> Task:
+        if op == "archive" and not identity.is_admin:
+            raise TaskForbiddenError("只有管理员可以审核存档")
+        note = _text(note)
+        if op == "archive" and not note:
+            raise TaskInvalidError("请填写审核意见")
+        mark = _fingerprint(op, task_id, version, note)
+        async with self._sessions() as session:
+            await self._find(session, identity, task_id)
+        async with self._writing() as (session, clock):
+            record = await self._find(session, identity, task_id)
+            if done := await self._replay(session, identity, key, mark):
+                return done
+            if record.version != version:
+                raise TaskConflictError("任务已被更新，请刷新后重试")
+            before, after = TRANSITIONS[op]
+            if record.status != before:
+                raise TaskConflictError("任务当前的状态不允许这个操作")
+            today = clock.current_date_cn
+            if op == "confirm":
+                await self._check_confirmable(session, BY_ACTION[record.action].days)
+                record.confirmed_on = today
+            _move(record, after, today, identity.display_name, note, self._clock.now())
+            return self._remember(session, identity, key, mark, record)
+
+    async def _check_confirmable(self, session: AsyncSession, days: int) -> None:
+        busy = await session.scalar(
+            select(ClockAdvanceRecord.advance_id).where(ClockAdvanceRecord.status == "pending")
+        )
+        if busy:
+            raise TaskConflictError("业务时钟正在推进，请稍后再试")
+        left = MAX_TOTAL - await used_days(session)
+        if left < days:
+            raise TaskConflictError(f"时钟还能推进 {left} 天，不够观察 {days} 天，不能执行")
+
+    async def on_advance(self, session: AsyncSession, today: date) -> None:
+        """在推进时钟的事务里，把收到新数据的任务转为待验证。"""
+
+        rows = await session.scalars(
+            select(TaskRecord).where(TaskRecord.status == "doing", TaskRecord.confirmed_on < today)
+        )
+        now = self._clock.now()
+        for r in rows:
+            assert r.confirmed_on is not None
+            _move(r, "checking", r.confirmed_on + timedelta(days=1), SYSTEM_NAME, None, now)

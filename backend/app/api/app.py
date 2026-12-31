@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 
 from app.agent.ask import TurnError
 from app.agent.turns import ASK_PROMPTS, TurnRunner
-from app.api.actions import actions_router
+from app.api.actions import Conflict, actions_router, conflict_response
 from app.api.sanitize import (
     ID_PATTERN,
     MAX_ID_LENGTH,
@@ -21,6 +21,7 @@ from app.api.sanitize import (
     parse_run_input,
 )
 from app.core.content import ApiModel
+from app.modules.actions.service import TaskService
 from app.modules.analysis.anomalies import (
     AnomalyDetail,
     AnomalyList,
@@ -152,6 +153,7 @@ def create_app(
     worker: JobWorker,
     evaluations: EvalReports,
     clock: ClockService,
+    tasks: TaskService,
     cors_origins: list[str],
     lifespan: Any = None,
     cookie_secure: bool = False,
@@ -438,5 +440,6 @@ def create_app(
         except TurnError as exc:
             raise HTTPException(status_code=exc.status, detail=exc.message) from exc
 
-    app.include_router(actions_router(current_identity, clock))
+    app.add_exception_handler(Conflict, conflict_response)
+    app.include_router(actions_router(current_identity, clock, tasks))
     return app

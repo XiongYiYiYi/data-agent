@@ -7,6 +7,7 @@ from typing import Any
 from uuid import uuid4
 
 from sqlalchemy import delete, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.analysis.baseline import BASE_DAYS, KnownAnomaly
 from app.modules.analysis.detection import Event, ObjectSeries, Signal
@@ -24,7 +25,7 @@ MAX_FILTER_VALUES = 50
 Key = tuple[str, str, str]
 
 
-async def _daily(
+async def daily_rows(
     queries: ScopedQueries,
     identity: Identity,
     region: str,
@@ -68,7 +69,7 @@ async def load_series(
     series: dict[Key, ObjectSeries] = {}
     for region in regions:
         whole = series[region, "region", region] = ObjectSeries()
-        for row in await _daily(
+        for row in await daily_rows(
             queries, identity, region, "channel", list(channels), ["gmv"], span
         ):
             day, gmv = row["time"], Decimal(row["gmv"])
@@ -76,7 +77,7 @@ async def load_series(
             series.setdefault(key, ObjectSeries()).gmv[day] = gmv
             whole.gmv[day] = whole.gmv.get(day, Decimal(0)) + gmv
         metrics = ["gmv", "refund_amount"]
-        for row in await _daily(queries, identity, region, "product", products, metrics, span):
+        for row in await daily_rows(queries, identity, region, "product", products, metrics, span):
             item = series.setdefault((region, "product", row["product"]), ObjectSeries())
             item.gmv[row["time"]] = Decimal(row["gmv"])
             item.refund[row["time"]] = Decimal(row["refund_amount"])
@@ -89,22 +90,28 @@ async def recorded_anomalies(
     """在本期开始前结束、且与基期窗口有交集的已记录异常。"""
 
     async with queue.sessions() as session:
-        rows = await session.execute(
-            select(
-                AnomalyRecord.region_id,
-                AnomalyRecord.object_type,
-                AnomalyRecord.object_id,
-                AnomalyRecord.period_start,
-                AnomalyRecord.anomaly_date,
-            )
-            .distinct()
-            .where(
-                AnomalyRecord.region_id.in_(regions),
-                AnomalyRecord.anomaly_date < start,
-                AnomalyRecord.anomaly_date >= start - timedelta(days=BASE_DAYS),
-            )
+        return await recorded_in(session, regions, start)
+
+
+async def recorded_in(
+    session: AsyncSession, regions: Sequence[str], start: date
+) -> list[KnownAnomaly]:
+    rows = await session.execute(
+        select(
+            AnomalyRecord.region_id,
+            AnomalyRecord.object_type,
+            AnomalyRecord.object_id,
+            AnomalyRecord.period_start,
+            AnomalyRecord.anomaly_date,
         )
-        return [KnownAnomaly(*row) for row in rows]
+        .distinct()
+        .where(
+            AnomalyRecord.region_id.in_(regions),
+            AnomalyRecord.anomaly_date < start,
+            AnomalyRecord.anomaly_date >= start - timedelta(days=BASE_DAYS),
+        )
+    )
+    return [KnownAnomaly(*row) for row in rows]
 
 
 def _round(value: Decimal, places: str) -> Decimal:

@@ -112,7 +112,7 @@
 - `modules/analysis/patrol.py` 负责巡检。`PATROL_ON_STARTUP=true` 时启动后登记一次自动巡检，发起人 `system`，范围 `all`，按业务日期和时钟版本去重。该开关默认关闭，`.cursor/start.sh` 和 `backend/Dockerfile` 已开启。
 - 巡检按任务的 `scope` 构造查询身份，经 `ScopedQueries` 取数。执行前发现时钟版本已变则直接失败。
 - `POST /api/patrols` 手动重跑，返回 202 和 `{created, patrol}`；`GET /api/patrols/latest` 返回最近一次巡检。两者仅管理员可用，业务时钟未初始化时重跑返回 409。
-- `app.anomalies` 每个触发项一行，`event_id` 相同的属于同一事件，`anomaly_date` 是窗口最后一天。`app.tasks` 预留给行动闭环，用复合外键保证与异常同区域。
+- `app.anomalies` 每个触发项一行，`event_id` 相同的属于同一事件，`anomaly_date` 是窗口最后一天。`app.tasks` 用复合外键保证与异常同区域，见“行动任务接口”。
 
 ## 检测
 
@@ -225,15 +225,19 @@
 - 只有运行成功结束才清除中断；失败时返回 `RUN_ERROR`，中断保留，可再次恢复。
 - 不接受 `forwardedProps.command.resume`。
 
-## 任务确认接口（约定，尚未实现）
+## 行动任务接口
 
-行动确认走独立的任务接口，不占用分析流程的中断。
+行动确认走独立的任务接口，不占用分析流程的中断。规则见 `docs/action-spec.md`。
 
-- `POST /api/tasks/{task_id}/confirm`：待确认 → 执行中，同一事务写入干预事件。
-- `POST /api/tasks/{task_id}/reject`：待确认 → 已驳回，不产生干预事件。
-- 请求体 `{"version": 3, "reason": "可选说明"}`，请求头带 `Idempotency-Key`。
-- 响应 200，返回更新后的任务。
-- 身份取自登录态；无权操作或不存在返回 403，版本冲突或状态不允许返回 409。相同幂等键重复提交返回首次结果。
+- `modules/actions/rules.py` 是固定规则，`plan.py` 经 `ScopedQueries` 以当前身份计算异常起点和参数，`service.py` 负责读写。
+- `GET /api/task-candidates?event_id=` 或 `?run_id=` 预览候选；`POST /api/tasks` 接收 `{eventId | runId, evidenceId}`，返回 201。请求体不接受多余字段。
+- `GET /api/tasks`（可按 `status` 筛选，最多 200 条）、`GET /api/tasks/{task_id}`。
+- `POST /api/tasks/{task_id}/confirm`、`/reject` 接收 `{"version": 3, "reason": "可选说明"}`；`/archive` 接收 `{version, note}`，仅管理员。
+- 写操作必须带请求头 `Idempotency-Key`。`app.task_requests` 按账号和幂等键保存首次成功的结果，同键不同请求返回 409。
+- 身份取自登录态。无权访问或不存在返回 403；版本冲突、状态不允许、重复或无法创建返回 409 和 `{detail, taskId}`。
+- 所有写操作先锁 `app.clock` 行，因此去重、幂等和时钟推进互相串行。有未完成的推进时不能确认。执行中转待验证在推进时钟的事务里完成。
+- `app.tasks` 的 `object_id` 与异常表一致。`time_window` 是异常窗口，`detail` 存参数和依据，`history` 存时间线。来自工作台的任务 `anomaly_id` 为空，`runId` 只返回给创建人。
+- 重新灌数时清空任务和幂等记录，并更新 `app.data_loads`；更早的归因结果不能再创建任务。
 
 ## 防造假门禁
 
