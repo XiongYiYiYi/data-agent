@@ -26,6 +26,7 @@ from app.modules.feedback.drafts import (
     RejectBody,
     RewriteBody,
 )
+from app.modules.feedback.releases import Release, ReleaseList, ReleaseService
 from app.modules.identity.catalog import Identity
 
 Key = Annotated[str, Path(max_length=64, pattern=ID_PATTERN)]
@@ -47,6 +48,7 @@ def improve_router(
     current_identity: Callable[[Request], Awaitable[Identity]],
     cases: CaseService,
     drafts: DraftService,
+    releases: ReleaseService,
 ) -> APIRouter:
     async def admin(request: Request) -> Identity:
         identity = await current_identity(request)
@@ -124,12 +126,32 @@ def improve_router(
 
     @router.post("/drafts/{draft_id}/approve")
     async def approve_change_draft(draft_id: Key) -> ChangeDraft:
+        """批准草稿并在后台发起回归发布。"""
+
         with _errors():
-            return await drafts.approve(draft_id)
+            return await releases.approve(draft_id)
 
     @router.post("/drafts/{draft_id}/reject")
     async def reject_change_draft(draft_id: Key, body: RejectBody | None = None) -> ChangeDraft:
         with _errors():
             return await drafts.reject(draft_id, body.note if body else None)
+
+    @router.get("/releases")
+    async def list_releases() -> ReleaseList:
+        """当前生效的版本和历次发布，新的在前。"""
+
+        return await releases.overview()
+
+    @router.get("/releases/{release_id}")
+    async def get_release(release_id: Key) -> Release:
+        with _errors():
+            return await releases.get(release_id)
+
+    @router.post("/releases/{release_id}/revert")
+    async def revert_release(release_id: Key) -> Release:
+        """发起回滚，返回新建的撤销发布。"""
+
+        with _errors():
+            return await releases.revert(release_id)
 
     return router

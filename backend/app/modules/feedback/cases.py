@@ -277,7 +277,8 @@ class CaseService:
             "intent": run.intent,
             "feedback": comment,
             "query": query.query_spec if query and run.intent != "attribution" else None,
-            "version": query.semantic_version if query else run.code_version,
+            "version": run.config_version
+            or (query.semantic_version if query else run.code_version),
         }
 
     async def overview(

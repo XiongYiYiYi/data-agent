@@ -38,6 +38,7 @@ from app.modules.analysis.patrol import (
     PatrolUnavailableError,
 )
 from app.modules.feedback.drafts import DraftService
+from app.modules.feedback.releases import ReleaseService
 from app.modules.feedback.service import Feedback, FeedbackBody, FeedbackError
 from app.modules.identity.catalog import SESSION_COOKIE, Identity
 from app.modules.identity.service import (
@@ -157,6 +158,7 @@ def create_app(
     clock: ClockService,
     tasks: TaskService,
     drafts: DraftService,
+    releases: ReleaseService,
     cors_origins: list[str],
     lifespan: Any = None,
     cookie_secure: bool = False,
@@ -458,5 +460,5 @@ def create_app(
 
     app.add_exception_handler(Conflict, conflict_response)
     app.include_router(actions_router(current_identity, clock, tasks))
-    app.include_router(improve_router(current_identity, turns.feedback.cases, drafts))
+    app.include_router(improve_router(current_identity, turns.feedback.cases, drafts, releases))
     return app

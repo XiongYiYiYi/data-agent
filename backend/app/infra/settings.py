@@ -51,3 +51,11 @@ class Settings(BaseSettings):
     attribution_max_steps: int = Field(default=6, gt=0, le=6)
     attribution_timeout_seconds: float = Field(default=60, gt=0)
     attribution_max_cost: Decimal = Field(default=Decimal("0.1"), ge=0)
+
+    # 质量闭环的发布通道。local 在独立目录的本地 git 仓库里模拟，github 需显式开启。
+    release_channel: Literal["local", "github", "off"] = "local"
+    # 本地发布仓库的目录，留空时放在用户状态目录下，每个数据库一个。
+    release_dir: str = ""
+    release_github_repo: str = ""
+    release_github_token: SecretStr | None = None
+    release_github_branch: str = "main"
