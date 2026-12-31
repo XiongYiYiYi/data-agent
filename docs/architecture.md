@@ -165,10 +165,11 @@
 
 ## 评测报告
 
-- `modules/report/evaluation.py` 在启动时读取 `backend/evals/results` 及其下一级目录中的 `attribution.json`、`compare.json`、`regression.json`，可用 `EVAL_RESULTS_DIR` 改目录。轮次编号为类型，子目录里的为 `类型.目录名`。无法解析、未跑完、只跑子集或属于调试的结果略过并计数，中断的进度文件不读。归因的越权和数字错误含无异常探测。
+- `modules/report/evaluation.py` 在启动时读取 `backend/evals/results` 及其下一级目录中的 `attribution.json`、`compare.json`、`regression.json`、`effects.json` 和 `improve.json`，可用 `EVAL_RESULTS_DIR` 改目录。轮次编号为类型，子目录里的为 `类型.目录名`。无法解析、未跑完、只跑子集或属于调试的结果略过并计数，中断的进度文件不读。归因的越权和数字错误含无异常探测。
 - `GET /api/evaluations` 返回按时间排序的各轮汇总，所有登录账号可读，不含题目。
 - `GET /api/evaluations/{run_id}/cases` 返回逐题明细。非管理员一律 403，轮次不存在 404。
 - 前端 `src/features/evals` 挂在 `/evals`，方式与指标字典相同。趋势只画同类评测的真实运行。归因切片概览见 `docs/attribution-overview.md`。
+- `modules/report/improve_eval.py` 解析 `improve.json`，只收正式结果。汇总在 `GET /api/evaluations` 的 `improve`，明细在 `GET /api/evaluations/{run_id}/improve`，权限同其他评测明细。
 
 ## 时钟推进
 
@@ -189,6 +190,8 @@
 `src/features/metrics` 是指标字典，路由为 `/metrics`。它与工作台共用顶部导航，由 `src/App.tsx` 组合，功能模块之间不互相导入。查看字典时工作台保持挂载，返回后仍是原来的会话。
 
 `src/features/runs` 是执行记录页，路由为 `/runs/:runId?`，挂载方式与指标字典相同。页码和状态筛选放在地址参数里。可见范围完全由服务端决定，前端只按角色决定是否显示发起人。
+
+`src/features/improve` 是改进中心，路由为 `/improve`，挂载方式与指标字典相同。仅管理员可用：导航入口只对管理员显示，普通账号直接访问时提示无权限，`/api/improve` 对非管理员返回 403。
 
 ## 一次运行
 
@@ -280,6 +283,8 @@
 
 - `modules/feedback/releases.py` 在批准后于后台开 PR、跑回归并合并，记录在 `app.releases`。通道实现在 `infra/release_git.py` 和 `infra/release_github.py`，回归由 `evals/gate.py` 在临时库上执行，新增回归题在 `modules/semantic/definitions/fixed.yaml`。执行详情的 `configVersion` 是所用的发布版本。详见 `docs/improve-release.md`。
 - 发布接口：`GET /releases`、`GET /releases/{id}`、`POST /releases/{id}/revert`。
+- 前端改进中心读取上述接口。批准后进入发布详情并轮询回归结果。
+- `PYTHONPATH=backend uv run python -m evals.improve --official` 用真实模型跑质量闭环评测。发布通道用本地 git 模拟，回归库独立。结果在 `backend/evals/results/improve*`，规则见 `docs/specs/step5-eval.md`。质量闭环讲解见 `docs/improve-overview.md`。
 
 ## 防造假门禁
 
