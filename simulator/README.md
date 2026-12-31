@@ -39,3 +39,7 @@ uv run python -m simulator --scenario campaign
 ## 可选场景
 
 `--scenario` 默认为 `default`，即上表四个异常。`clean` 不预埋异常。`campaign` 只预埋一个 `campaign_change`：某个区域的 App 或小程序渠道举办 14 天限时特惠，在最后 7 天开始前结束。活动期间该渠道访客数乘 1.4、转化率乘 1.6、实付打九折，该区域提前补货。真值的起止日期是活动结束后的 7 天，活动日期记在 `params` 里。
+
+## 按天追加
+
+管理员推进时钟时，`simulator/extend.py` 用灌数时记在 `eval.sim_runs` 的参数重放生成过程，只把新增日期的行用 `biz_writer` 写入。除活动变化外，预埋异常在追加的数据里持续存在，`eval.ground_truth` 仍记录初始窗口。处理中的退款保持原样，到期时追加一条已完成的退款；之后的退款只在完成当天写入。重新灌数会清空推进记录。

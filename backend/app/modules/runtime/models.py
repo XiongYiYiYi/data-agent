@@ -381,3 +381,31 @@ class TaskRecord(Base):
     attempt: Mapped[int]
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class ClockAdvanceRecord(Base):
+    """一次时钟推进。先登记为 pending，数据追加完成后与时钟一起提交。"""
+
+    __tablename__ = "clock_advances"
+    __table_args__ = (
+        UniqueConstraint("idempotency_key", name="uq_clock_advances_key"),
+        UniqueConstraint("from_version", name="uq_clock_advances_version"),
+        CheckConstraint(_one_of("status", ("pending", "done")), name="ck_clock_advances_status"),
+        CheckConstraint("days BETWEEN 1 AND 14", name="ck_clock_advances_days"),
+        CheckConstraint("used_days BETWEEN 1 AND 60", name="ck_clock_advances_used"),
+        {"schema": "app"},
+    )
+
+    advance_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    idempotency_key: Mapped[str] = mapped_column(String(128))
+    initiator_id: Mapped[str] = mapped_column(String(64))
+    days: Mapped[int]
+    from_date: Mapped[date] = mapped_column(Date)
+    to_date: Mapped[date] = mapped_column(Date)
+    from_version: Mapped[int]
+    # 本次完成后累计推进的天数。
+    used_days: Mapped[int]
+    status: Mapped[str] = mapped_column(String(16))
+    result: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

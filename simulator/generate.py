@@ -4,7 +4,8 @@
 """
 
 import random
-from dataclasses import dataclass, field
+from collections import defaultdict
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal
 from typing import Any
@@ -153,6 +154,21 @@ class Dataset:
     tables: dict[str, list[tuple[Any, ...]]] = field(
         default_factory=lambda: {name: [] for name in COLUMNS}
     )
+    days: int = DEFAULT_DAYS
+    scale: float = 1.0
+    scenario: str = "default"
+
+
+@dataclass
+class Extension:
+    """在初始数据之后继续生成 extra 天，并记下每天新增的行。"""
+
+    extra: int
+    # 日期 → 表名 → 当天新增的行。
+    added: dict[date, dict[str, list[tuple[Any, ...]]]] = field(default_factory=dict)
+    # 尚未到期的退款和质量反馈，按到期日归集。
+    refunds: dict[date, list[tuple[Any, ...]]] = field(default_factory=lambda: defaultdict(list))
+    feedback: dict[date, list[tuple[Any, ...]]] = field(default_factory=lambda: defaultdict(list))
 
 
 def yuan(cents: int) -> Decimal:
@@ -261,6 +277,7 @@ def generate(
     scale: float = 1.0,
     with_anomalies: bool = True,
     scenario: str = "default",
+    extension: Extension | None = None,
 ) -> Dataset:
     """生成截至 today 前一天的 days 天数据。
 
@@ -281,8 +298,15 @@ def generate(
         anomalies = plan_anomalies(seed, today)
     elif with_anomalies and scenario == "campaign":
         anomalies = plan_campaign(seed, today)
-    data = Dataset(seed, today, anomalies)
+    data = Dataset(seed, today, anomalies, days=days, scale=scale)
+    data.scenario = scenario if with_anomalies else "clean"
     t = data.tables
+    ext = extension or Extension(0)
+    last = end + timedelta(days=ext.extra)
+    # 除活动变化外，预埋异常在追加的数据里持续存在。
+    active = [
+        replace(a, end=last) if ext.extra and a.kind != "campaign_change" else a for a in anomalies
+    ]
     setup = random.Random(f"{seed}:setup")
 
     t["biz.regions"] = [(r, name) for r, (name, _) in REGIONS.items()]
@@ -296,9 +320,7 @@ def generate(
     ]
 
     def find(kind: str, region: str, day: date, target: str | int) -> Anomaly | None:
-        return next(
-            (a for a in data.anomalies if a.kind == kind and a.hits(region, day, target)), None
-        )
+        return next((a for a in active if a.kind == kind and a.hits(region, day, target)), None)
 
     # 活动放在异常窗口之前，避免和异常混在一起。
     promo_start = start + timedelta(days=7)
@@ -362,8 +384,9 @@ def generate(
     stock = dict(target_stock)
     ids = list(prices)
 
-    for offset in range(days):
+    for offset in range(days + ext.extra):
         day = start + timedelta(days=offset)
+        marks = {name: len(rows) for name, rows in t.items()} if day > end else {}
         weekend = 1.2 if day.weekday() >= 5 else 1.0
         in_promo = promo_start <= day <= promo_end
         for region, (_, rw) in REGIONS.items():
@@ -410,7 +433,7 @@ def generate(
                 rate = cvr * rng.gauss(1, 0.05) * (1.1 if in_promo else 1.0)
                 if lift:
                     rate *= lift["conversion_factor"]
-                for a in data.anomalies:
+                for a in active:
                     if a.kind == "stockout" and a.hits(region, day, a.object_id):
                         # 部分顾客因缺货直接离开。
                         rate *= a.params["conversion_factor"]
@@ -482,12 +505,16 @@ def generate(
                             done = day + timedelta(days=rng.randint(1, 5))
                             value = yuan(share if rng.random() < 0.8 else max(1, share // 2))
                             head = (len(t["biz.refunds"]) + 1, item_id, region, p, channel)
-                            if done <= end:
+                            if day > end:
+                                ext.refunds[done].append((*head[1:], done, value))
+                            elif done <= end:
                                 t["biz.refunds"].append(
                                     (*head, "completed", _moment(rng, done), done, value)
                                 )
                             else:
                                 t["biz.refunds"].append((*head, "pending", None, None, value))
+                                if ext.extra:
+                                    ext.refunds[done].append((*head[1:], done, value))
                         if rng.random() < feedback_rate:
                             seen = day + timedelta(days=rng.randint(0, 3))
                             defect = DEFECTS[category[p]]
@@ -506,11 +533,27 @@ def generate(
                                         text,
                                     )
                                 )
+                            elif ext.extra:
+                                ext.feedback[seen].append(
+                                    (region, p, item_id, seen, issue, rating, text)
+                                )
 
             # 记录日终库存。
             for i, p in enumerate(ids):
                 row = t["biz.inventory_daily"][first_stock_row + i]
                 t["biz.inventory_daily"][first_stock_row + i] = (*row[:3], stock[region, p], row[4])
+
+        if marks:
+            # 到期的退款和反馈在当天统一编号，结果与分几次追加无关。
+            for item_id, region, p, channel, done, value in ext.refunds.pop(day, []):
+                moment = _moment(random.Random(f"{seed}:refund:{item_id}"), done)
+                t["biz.refunds"].append(
+                    (len(t["biz.refunds"]) + 1, item_id, region, p, channel)
+                    + ("completed", moment, done, value)
+                )
+            for row in ext.feedback.pop(day, []):
+                t["biz.quality_feedback"].append((len(t["biz.quality_feedback"]) + 1, *row))
+            ext.added[day] = {name: t[name][n:] for name, n in marks.items() if len(t[name]) > n}
 
     t["eval.ground_truth"] = [
         (i, seed, a.kind, a.region, a.object_type, a.object_id, a.start, a.end, a.params)

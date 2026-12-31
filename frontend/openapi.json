@@ -17,6 +17,80 @@
         "title": "AdminLoginBody",
         "type": "object"
       },
+      "Advance": {
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "title": "Createdat",
+            "type": "string"
+          },
+          "days": {
+            "title": "Days",
+            "type": "integer"
+          },
+          "fromDate": {
+            "format": "date",
+            "title": "Fromdate",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "initiatorId": {
+            "title": "Initiatorid",
+            "type": "string"
+          },
+          "patrolJobId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Patroljobid"
+          },
+          "toDate": {
+            "format": "date",
+            "title": "Todate",
+            "type": "string"
+          },
+          "usedDays": {
+            "title": "Useddays",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "initiatorId",
+          "days",
+          "fromDate",
+          "toDate",
+          "usedDays",
+          "patrolJobId",
+          "createdAt"
+        ],
+        "title": "Advance",
+        "type": "object"
+      },
+      "AdvanceBody": {
+        "properties": {
+          "days": {
+            "description": "推进天数",
+            "maximum": 14.0,
+            "minimum": 1.0,
+            "title": "Days",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "days"
+        ],
+        "title": "AdvanceBody",
+        "type": "object"
+      },
       "AnomalyDetail": {
         "properties": {
           "attribution": {
@@ -359,6 +433,55 @@
           "maxDays"
         ],
         "title": "AttrOptions",
+        "type": "object"
+      },
+      "ClockState": {
+        "properties": {
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/Advance"
+            },
+            "title": "History",
+            "type": "array"
+          },
+          "lastDate": {
+            "description": "最晚可以推进到的日期",
+            "format": "date",
+            "title": "Lastdate",
+            "type": "string"
+          },
+          "maxStep": {
+            "title": "Maxstep",
+            "type": "integer"
+          },
+          "remainingDays": {
+            "title": "Remainingdays",
+            "type": "integer"
+          },
+          "today": {
+            "format": "date",
+            "title": "Today",
+            "type": "string"
+          },
+          "usedDays": {
+            "title": "Useddays",
+            "type": "integer"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "today",
+          "version",
+          "usedDays",
+          "remainingDays",
+          "maxStep",
+          "lastDate",
+          "history"
+        ],
+        "title": "ClockState",
         "type": "object"
       },
       "Dictionary": {
@@ -2452,6 +2575,79 @@
           }
         },
         "summary": "Logout"
+      }
+    },
+    "/api/clock": {
+      "get": {
+        "description": "业务时钟和推进记录，仅管理员可读。",
+        "operationId": "get_clock_api_clock_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClockState"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Clock"
+      }
+    },
+    "/api/clock/advance": {
+      "post": {
+        "description": "推进业务时钟并追加数据，完成后自动巡检。仅管理员可用。",
+        "operationId": "advance_clock_api_clock_advance_post",
+        "parameters": [
+          {
+            "description": "同一次操作重试时沿用同一个值",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "description": "同一次操作重试时沿用同一个值",
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_.:-]+$",
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdvanceBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Advance"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Advance Clock"
       }
     },
     "/api/evaluations": {

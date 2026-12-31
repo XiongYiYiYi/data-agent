@@ -34,11 +34,13 @@ from app.infra.db import (
 from app.infra.demo_model import DemoChatModel
 from app.infra.model import FakeModelClient, OpenAIChatModel, build_chat_model
 from app.infra.settings import Settings
+from app.infra.simulation import SimulatedData
 from app.infra.version import ROOT, code_version
 from app.modules.analysis.anomalies import AnomalyService
 from app.modules.analysis.patrol import PATROL, PatrolService
 from app.modules.identity.service import AuthService
 from app.modules.report.evaluation import EvalReports
+from app.modules.runtime.advance import ClockService
 from app.modules.runtime.jobs import JobQueue, JobWorker
 from app.modules.runtime.runlog import RunLog, Versions
 from app.modules.runtime.service import MAX_CONCURRENT_RUNS, RuntimeService
@@ -131,6 +133,15 @@ def create_application(
     )
     worker = JobWorker(jobs, {PATROL: patrol.run})
 
+    async def patrol_after_advance() -> str | None:
+        job = await patrol.schedule_auto()
+        worker.wake()
+        return job.job_id if job else None
+
+    business_clock = ClockService(
+        session_factory, SystemClock(), SimulatedData(settings), patrol_after_advance
+    )
+
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         await ensure_restricted(engine)
@@ -141,6 +152,10 @@ def create_application(
         await checkpointer.setup()
         holder["graph"] = build_verify_graph(app_model, app_clock, checkpointer)
         ask_agent.attach(checkpointer)
+        try:
+            await business_clock.resume()
+        except Exception:
+            logging.getLogger(__name__).exception("补完中断的时钟推进失败")
         if settings.patrol_on_startup:
             try:
                 await patrol.schedule_auto()
@@ -172,6 +187,7 @@ def create_application(
         patrol=patrol,
         anomalies=AnomalyService(jobs, runtime, queries),
         worker=worker,
+        clock=business_clock,
         evaluations=EvalReports(Path(settings.eval_results_dir or ROOT / "backend/evals/results")),
         cors_origins=origins,
         lifespan=lifespan,

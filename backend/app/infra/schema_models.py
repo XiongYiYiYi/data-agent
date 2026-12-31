@@ -8,6 +8,7 @@ from sqlalchemy import (
     Column,
     Date,
     DateTime,
+    Double,
     ForeignKey,
     ForeignKeyConstraint,
     Index,
@@ -264,5 +265,18 @@ ground_truth = Table(
     _col("start_date", Date),
     _col("end_date", Date),
     _col("params", JSONB),
+    schema="eval",
+)
+
+sim_runs = Table(
+    "sim_runs",
+    EvalBase.metadata,
+    _pk("id", Integer),
+    _col("seed", BigInteger),
+    _col("origin_date", Date),
+    _col("days", Integer),
+    _col("scale", Double),
+    _col("scenario", String(32)),
+    CheckConstraint("id = 1", name="ck_sim_runs_single_row"),
     schema="eval",
 )
