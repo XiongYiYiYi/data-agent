@@ -202,9 +202,15 @@ class Investigation:
     hypotheses: dict[str, Hypothesis] = field(default_factory=dict)
     evidence: list[Evidence] = field(default_factory=list)
     calls: list[dict[str, Any]] = field(default_factory=list)
+    # 重新分析时不再考虑的原因。
+    exclude: str | None = None
 
     def __post_init__(self) -> None:
-        self.tools: list[Tool] = usable_tools(self.finder.metric, self.finder.direction)
+        self.tools: list[Tool] = [
+            t
+            for t in usable_tools(self.finder.metric, self.finder.direction)
+            if TOOLS[t] != self.exclude
+        ]
         self.causes: list[str] = [TOOLS[t] for t in self.tools]
         self.days = len(self.finder.days)
 
@@ -514,6 +520,7 @@ class Attributor:
         recorder: RunRecorder,
         budget: Budget,
         question: str = "",
+        exclude: str | None = None,
     ) -> Finding:
         req = data.request
         detail: dict[str, Any] = {
@@ -553,6 +560,8 @@ class Attributor:
             return done(
                 "unknown", UNKNOWN, f"{head}\n原因未确认：现有取证手段无法解释这个方向的变化。"
             )
+        if exclude and all(TOOLS[t] == exclude for t in usable_tools(req.metric, direction)):
+            return done("unknown", UNKNOWN, f"{head}\n原因未确认：排除原主因后没有可用的取证手段。")
 
         facts = f"{head}\n{breakdown_text(self._catalog, b)}"
         brief = facts
@@ -567,6 +576,7 @@ class Attributor:
             brief,
             facts,
             f"指标口径：{m.name}，{m.description}",
+            exclude=exclude,
         )
         verdict, failure, retried = await self._investigate(work)
         detail["retried"] = retried
@@ -658,13 +668,29 @@ class PatrolAnalyst:
     async def __call__(
         self, identity: Identity, request: AttrRequest, job_id: str
     ) -> tuple[str | None, dict[str, Any]]:
-        thread, turn = f"patrol-{job_id}", uuid4().hex
+        return await self._run(identity, request, f"patrol-{job_id}", "巡检归因", None)
+
+    async def again(self, identity: Identity, request: AttrRequest, exclude: str) -> dict[str, Any]:
+        """任务无效后，排除原主因重新归因。"""
+
+        _, detail = await self._run(identity, request, f"task-{uuid4().hex}", "重新分析", exclude)
+        return detail
+
+    async def _run(
+        self,
+        identity: Identity,
+        request: AttrRequest,
+        thread: str,
+        label: str,
+        exclude: str | None,
+    ) -> tuple[str | None, dict[str, Any]]:
+        turn = uuid4().hex
         now = self._clock.now()
         where = " ".join(request.filters.values()) or identity.region_name or ""
         name = load_catalog().metrics[request.metric].name
         try:
             await self._runtime.ensure_thread(thread, identity.id, identity.scope, now)
-            await self._runtime.add_user_message(thread, turn, f"巡检归因：{where} {name}", now)
+            await self._runtime.add_user_message(thread, turn, f"{label}：{where} {name}", now)
             recorder = await self._log.start(thread, turn, identity.id, identity.scope)
         except Exception:
             logger.exception("无法登记巡检归因")
@@ -680,7 +706,11 @@ class PatrolAnalyst:
                 _, basis = self._attributor.basis(data, await self._attributor.today(identity))
                 result = await self._attributor.decompose(data, recorder)
                 finding = await self._attributor.explain(
-                    data, result, recorder, self._attributor.budget(deadline=deadline)
+                    data,
+                    result,
+                    recorder,
+                    self._attributor.budget(deadline=deadline),
+                    exclude=exclude,
                 )
         except asyncio.CancelledError:
             recorder.set_outcome("cancelled", "stopped")

@@ -332,6 +332,12 @@ export type CreateBody = {
      */
     evidenceId?: string | null;
     /**
+     * Parentid
+     *
+     * 已重新分析的来源任务编号
+     */
+    parentId?: string | null;
+    /**
      * Runid
      *
      * 本人归因的执行编号
@@ -407,6 +413,127 @@ export type DimensionEntry = {
     values: {
         [key: string]: string;
     };
+};
+
+/**
+ * Effect
+ */
+export type Effect = {
+    /**
+     * Controls
+     */
+    controls: Array<EffectGroup>;
+    /**
+     * Net
+     */
+    net: number | null;
+    /**
+     * Notes
+     */
+    notes: Array<string>;
+    pooled: EffectGroup | null;
+    /**
+     * Reason
+     */
+    reason: 'small_sample' | 'no_baseline' | 'no_control' | null;
+    /**
+     * Summary
+     */
+    summary: string;
+    /**
+     * Threshold
+     */
+    threshold: number;
+    treated: EffectGroup;
+    trend: EffectTrend;
+    /**
+     * Verdict
+     */
+    verdict: 'effective' | 'ineffective' | 'inconclusive';
+};
+
+/**
+ * EffectGroup
+ */
+export type EffectGroup = {
+    /**
+     * Change
+     */
+    change: number | null;
+    /**
+     * Gap
+     *
+     * 与处理组的趋势差
+     */
+    gap: number | null;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Normal
+     *
+     * 计数类的正常水平
+     */
+    normal: number | null;
+    /**
+     * Post
+     */
+    post: number | null;
+    /**
+     * Postorders
+     */
+    postOrders: number | null;
+    /**
+     * Pre
+     */
+    pre: number | null;
+    /**
+     * Preorders
+     */
+    preOrders: number | null;
+};
+
+/**
+ * EffectPoint
+ */
+export type EffectPoint = {
+    /**
+     * Control
+     */
+    control: number | null;
+    /**
+     * Day
+     */
+    day: string;
+    /**
+     * Treated
+     */
+    treated: number | null;
+};
+
+/**
+ * EffectTrend
+ *
+ * 逐日走势。计数类为当日值，退款率为当日退款率，多个对照按当日订单数加权。
+ */
+export type EffectTrend = {
+    /**
+     * Controlnormal
+     */
+    controlNormal: number | null;
+    /**
+     * Controls
+     */
+    controls: Array<string>;
+    /**
+     * Points
+     */
+    points: Array<EffectPoint>;
+    /**
+     * Treatednormal
+     */
+    treatedNormal: number | null;
 };
 
 /**
@@ -957,6 +1084,50 @@ export type PendingInterrupt = {
 };
 
 /**
+ * Reanalysis
+ */
+export type Reanalysis = {
+    /**
+     * Actionable
+     *
+     * 是否找到了可以创建后续任务的对象
+     */
+    actionable: boolean;
+    /**
+     * Actor
+     */
+    actor: string;
+    /**
+     * Cause
+     *
+     * 新的主因，未确认或数据不足时为空
+     */
+    cause: string | null;
+    /**
+     * Causename
+     */
+    causeName: string;
+    /**
+     * Day
+     */
+    day: string;
+    /**
+     * Text
+     */
+    text: string;
+};
+
+/**
+ * ReanalyzeBody
+ */
+export type ReanalyzeBody = {
+    /**
+     * Version
+     */
+    version: number;
+};
+
+/**
  * RunDetail
  */
 export type RunDetail = {
@@ -1290,6 +1461,12 @@ export type Task = {
      */
     causeName: string;
     /**
+     * Childid
+     *
+     * 重新分析后创建的后续任务
+     */
+    childId: string | null;
+    /**
      * Createdat
      */
     createdAt: string;
@@ -1301,6 +1478,7 @@ export type Task = {
      * Due
      */
     due: string | null;
+    effect: Effect | null;
     /**
      * Eventid
      */
@@ -1344,6 +1522,7 @@ export type Task = {
     parentId: string | null;
     post: DateSpan | null;
     pre: DateSpan | null;
+    reanalysis: Reanalysis | null;
     /**
      * Region
      */
@@ -2305,6 +2484,10 @@ export type TaskCandidatesApiTaskCandidatesGetData = {
          * Run Id
          */
         run_id?: string | null;
+        /**
+         * Parent Id
+         */
+        parent_id?: string | null;
     };
     url: '/api/task-candidates';
 };
@@ -2508,6 +2691,48 @@ export type ConfirmTaskApiTasksTaskIdConfirmPostResponses = {
 
 export type ConfirmTaskApiTasksTaskIdConfirmPostResponse = ConfirmTaskApiTasksTaskIdConfirmPostResponses[keyof ConfirmTaskApiTasksTaskIdConfirmPostResponses];
 
+export type ReanalyzeTaskApiTasksTaskIdReanalyzePostData = {
+    body: ReanalyzeBody;
+    headers: {
+        /**
+         * Idempotency-Key
+         *
+         * 同一次操作重试时沿用同一个值
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        /**
+         * Task Id
+         */
+        task_id: string;
+    };
+    query?: never;
+    url: '/api/tasks/{task_id}/reanalyze';
+};
+
+export type ReanalyzeTaskApiTasksTaskIdReanalyzePostErrors = {
+    /**
+     * Conflict
+     */
+    409: TaskConflict;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ReanalyzeTaskApiTasksTaskIdReanalyzePostError = ReanalyzeTaskApiTasksTaskIdReanalyzePostErrors[keyof ReanalyzeTaskApiTasksTaskIdReanalyzePostErrors];
+
+export type ReanalyzeTaskApiTasksTaskIdReanalyzePostResponses = {
+    /**
+     * Successful Response
+     */
+    200: Task;
+};
+
+export type ReanalyzeTaskApiTasksTaskIdReanalyzePostResponse = ReanalyzeTaskApiTasksTaskIdReanalyzePostResponses[keyof ReanalyzeTaskApiTasksTaskIdReanalyzePostResponses];
+
 export type RejectTaskApiTasksTaskIdRejectPostData = {
     body: DecisionBody;
     headers: {
@@ -2549,6 +2774,40 @@ export type RejectTaskApiTasksTaskIdRejectPostResponses = {
 };
 
 export type RejectTaskApiTasksTaskIdRejectPostResponse = RejectTaskApiTasksTaskIdRejectPostResponses[keyof RejectTaskApiTasksTaskIdRejectPostResponses];
+
+export type TaskTrendApiTasksTaskIdTrendGetData = {
+    body?: never;
+    path: {
+        /**
+         * Task Id
+         */
+        task_id: string;
+    };
+    query?: never;
+    url: '/api/tasks/{task_id}/trend';
+};
+
+export type TaskTrendApiTasksTaskIdTrendGetErrors = {
+    /**
+     * Conflict
+     */
+    409: TaskConflict;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type TaskTrendApiTasksTaskIdTrendGetError = TaskTrendApiTasksTaskIdTrendGetErrors[keyof TaskTrendApiTasksTaskIdTrendGetErrors];
+
+export type TaskTrendApiTasksTaskIdTrendGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: EffectTrend;
+};
+
+export type TaskTrendApiTasksTaskIdTrendGetResponse = TaskTrendApiTasksTaskIdTrendGetResponses[keyof TaskTrendApiTasksTaskIdTrendGetResponses];
 
 export type ListThreadsApiThreadsGetData = {
     body?: never;

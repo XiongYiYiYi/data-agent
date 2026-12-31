@@ -230,7 +230,7 @@
 行动确认走独立的任务接口，不占用分析流程的中断。规则见 `docs/action-spec.md`。
 
 - `modules/actions/rules.py` 是固定规则，`plan.py` 经 `ScopedQueries` 以当前身份计算异常起点和参数，`service.py` 负责读写。
-- `GET /api/task-candidates?event_id=` 或 `?run_id=` 预览候选；`POST /api/tasks` 接收 `{eventId | runId, evidenceId}`，返回 201。请求体不接受多余字段。
+- `GET /api/task-candidates?event_id=`、`?run_id=` 或 `?parent_id=` 预览候选；`POST /api/tasks` 接收 `{eventId | runId | parentId, evidenceId}`，返回 201。请求体不接受多余字段。
 - `GET /api/tasks`（可按 `status` 筛选，最多 200 条，附时钟剩余天数）、`GET /api/tasks/{task_id}`。
 - `POST /api/tasks/{task_id}/confirm`、`/reject` 接收 `{"version": 3, "reason": "可选说明"}`；`/archive` 接收 `{version, note}`，仅管理员。
 - 写操作必须带请求头 `Idempotency-Key`。`app.task_requests` 按账号和幂等键保存首次成功的结果，同键不同请求返回 409。
@@ -245,6 +245,15 @@
 - `simulator/extend.py` 追加数据时以 `biz_writer` 只读这张表，`simulator/intervene.py` 决定隐藏效果。效果规则见 `simulator/README.md`。
 - 每个事件的真值在首次覆盖其生效日的推进中由 `eval_rw` 写入 `eval.intervention_truth`，先于业务数据提交，重复写入会被忽略。`app_rw` 和 `biz_writer` 无权读取。
 - 重新灌数时清空干预事件和真值。
+
+## 效果验证
+
+- `modules/actions/effects.py` 用精确分数实现对照选择、双重差分和判定。`checker.py` 经 `ScopedQueries` 取数，按品类和商品分组查询 GMV 找出同品类商品。处理组沿用创建时保存的正常水平和剔除日。
+- 推进时钟的后续步骤先调用 `TaskService.verify_due()`，以任务所在区域的只读身份验证到期任务，再登记巡检。验证失败不阻止巡检，但这次推进保持未完成，下次推进或后端启动时补做。
+- 结果写入 `app.effect_checks`，每个任务一条，与转为已出结果在同一事务。`detail` 保存接口返回的 `effect`。审核存档时写入审核人和意见。重新灌数时清空。
+- `GET /api/tasks/{task_id}/trend` 返回逐日走势。观察期内实时计算，退款率的对照暂不要求后窗口有数据；出结果后返回保存的走势。
+- `POST /api/tasks/{task_id}/reanalyze` 接收 `{version}`，适用于已出结果和已存档的无效任务。`PatrolAnalyst.again()` 以当前身份、`patrol-` 提示词版本记一条执行日志，去掉原主因的取证工具。分析在锁外进行，成功后版本加一，结果存入 `app.tasks.detail.reanalysis`。失败或复核未通过返回 503，不计次数。
+- `GET /api/task-candidates?parent_id=` 和 `POST /api/tasks` 的 `parentId` 用于后续任务。后续任务 `attempt = 1`，沿用来源任务的 `anomaly_id`，每个来源任务至多一个。
 
 ## 防造假门禁
 
