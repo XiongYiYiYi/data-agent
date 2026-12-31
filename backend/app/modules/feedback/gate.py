@@ -15,7 +15,7 @@ from app.modules.feedback.checks import Check, check, passed
 from app.modules.feedback.trial import needs_notice, suite_user
 from app.modules.semantic.additions import ADDITIONS_FILE
 
-FIXED_FILE = "backend/evals/fixed.yaml"
+FIXED_FILE = "backend/app/modules/semantic/definitions/fixed.yaml"
 FILES = (ADDITIONS_FILE, FIXED_FILE)
 FIXED_HEADER = "# 质量闭环加入的回归题，由系统生成。不要手工修改。\n"
 MAX_REGRESSIONS = 2

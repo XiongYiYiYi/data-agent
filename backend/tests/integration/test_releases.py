@@ -24,6 +24,7 @@ from app.modules.feedback.gate import (
     SuiteRun,
     load_fixed,
 )
+from app.modules.feedback.releases import ChannelError, Snapshot
 from app.modules.semantic.additions import (
     ADDITIONS_FILE,
     Addition,
@@ -112,6 +113,7 @@ def env(url: str, tmp: Path, gate: Any = None, channel: Any = None) -> Iterator[
         database_url=url,
         checkpoint_database_url=plain(url),
         admin_password=SecretStr(PASSWORD),
+        release_channel="local",
         release_dir=str(tmp / "repo"),
     )
     app = create_application(
@@ -243,6 +245,18 @@ def test_outside_change_is_synced(db_url: str, tmp_path: Path) -> None:
         assert e.approve(d)["status"] == "error"
         assert e.releases()["version"] == sha
         assert drafts(e.c, d["caseId"])[0]["stale"]
+
+
+def test_restart_without_channel(db_url: str, tmp_path: Path) -> None:
+    class Down(LocalGitChannel):
+        async def head(self) -> Snapshot:
+            raise ChannelError("连不上")
+
+    with env(db_url, tmp_path, ScriptedGate()) as e:
+        r = e.approve(drafted(e.c, "昨天的流水"))
+    with env(db_url, tmp_path, ScriptedGate(), Down(tmp_path / "repo", seed_files())) as e:
+        assert e.releases()["version"] == r["commit"]
+        assert say(e.c, "昨天的流水").run["status"] == "succeeded"
 
 
 def test_real_gate_on_separate_database(db_url: str, tmp_path: Path) -> None:

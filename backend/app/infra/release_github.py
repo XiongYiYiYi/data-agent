@@ -64,12 +64,16 @@ class GitHubChannel:
     async def _tip(self) -> str:
         return (await self._call("GET", f"/git/ref/heads/{self._base}"))["object"]["sha"]
 
-    async def head(self) -> Snapshot:
-        sha = await self._tip()
+    async def _files(self, sha: str) -> dict[str, str]:
         files: dict[str, str] = {}
         for f in FILES:
             found = await self._call("GET", f"/contents/{f}", missing=True, params={"ref": sha})
             files[f] = base64.b64decode(found["content"]).decode() if found else self._seed[f]
+        return files
+
+    async def head(self) -> Snapshot:
+        sha = await self._tip()
+        files = await self._files(sha)
         commits = await self._call(
             "GET", "/commits", params={"sha": sha, "path": ADDITIONS_FILE, "per_page": 20}
         )
@@ -119,15 +123,10 @@ class GitHubChannel:
         return Pull(pull["number"], branch, base, head, pull.get("html_url"))
 
     async def merge(self, pull: Pull, title: str) -> str:
-        # 回归针对的是开 PR 时的配置，期间配置被改过就不能合并。
-        if await self._tip() != pull.base:
-            now = await self.head()
-            then = await self._call(
-                "GET", f"/contents/{ADDITIONS_FILE}", missing=True, params={"ref": pull.base}
-            )
-            old = base64.b64decode(then["content"]).decode() if then else self._seed[ADDITIONS_FILE]
-            if now.files[ADDITIONS_FILE] != old:
-                raise ChannelError("回归期间仓库里的配置已被改动")
+        # 回归针对的是开 PR 时的配置和题目，期间被改过就不能合并。
+        tip = await self._tip()
+        if tip != pull.base and await self._files(tip) != await self._files(pull.base):
+            raise ChannelError("回归期间仓库里的配置或回归题已被改动")
         done = await self._call(
             "PUT",
             f"/pulls/{pull.number}/merge",

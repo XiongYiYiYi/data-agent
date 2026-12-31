@@ -24,7 +24,7 @@ from app.modules.feedback.gate import (
     judge,
     load_fixed,
 )
-from app.modules.feedback.releases import ChannelError
+from app.modules.feedback.releases import ChannelError, Pull
 from app.modules.semantic.additions import ADDITIONS_FILE
 from evals.gate import fixed_cases
 
@@ -69,7 +69,8 @@ def test_fixed_file() -> None:
 
 
 def test_channel_settings() -> None:
-    assert Settings.model_fields["release_channel"].default == "local"
+    assert Settings.model_fields["release_channel"].default == "off"
+    assert build_channel(Settings(release_channel="local")).name == "local"
     assert not release_dir(Settings()).resolve().is_relative_to(ROOT)
     with pytest.raises(ValueError):
         build_channel(Settings(release_channel="github"))
@@ -205,6 +206,10 @@ async def test_github() -> None:
     stale = await ch.open("improve/c", "c0", SEED, "丙", "说明")
     with pytest.raises(ChannelError, match="已被改动"):
         await ch.merge(stale, "丙")
+
+    hub.refs["main"] = hub._add({**NEXT, FIXED_FILE: "cases: [] # 改\n"}, "手改", sha)
+    with pytest.raises(ChannelError, match="已被改动"):
+        await ch.merge(Pull(9, "improve/d", sha, sha), "丁")
 
     hub.broken = True
     with pytest.raises(ChannelError, match="500") as caught:

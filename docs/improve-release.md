@@ -6,15 +6,15 @@
 
 1. 管理员批准草稿，同一事务里登记一条 `running` 的发布。数据库唯一索引保证同一时间只有一条。
 2. 后台任务读取通道里的当前配置，生成新的 `additions.yaml` 和 `fixed.yaml`，开 PR。
-3. 子进程 `python -m evals.gate` 新建 `gate_*` 临时库，迁移并灌入默认模拟数据，跑原回归集和 `fixed.yaml`，结束后删库。
+3. 子进程 `python -m release_gate`（转调 `evals/gate.py`） 新建 `gate_*` 临时库，迁移并灌入默认模拟数据，跑原回归集和 `fixed.yaml`，结束后删库。
 4. 通过则合并并立即切换生效配置；未通过则关闭 PR 并自动重新起草；出错则关闭 PR，草稿回到待审批。
-5. 后端启动时读取通道里的当前提交，并给中断的发布收尾。
+5. 后端启动时读取通道里的当前提交，读不到时沿用最近一次发布保存在库里的配置，并给中断的发布收尾。
 
-当前配置的回归结果按配置内容、代码版本、提示词版本和模型缓存。真实模型每题最多跑 3 次取多数，单轮成本上限 5 元；演示模型输出确定，每题只跑一次。
+当前配置的回归结果按配置内容、代码版本、提示词版本和模型缓存。真实模型每题最多跑 3 次取多数，单轮成本上限 5 元，超出时按回归环境出错处理；演示模型输出确定，每题只跑一次。
 
 ## 本地通道
 
-默认使用。裸仓库放在 `RELEASE_DIR`，留空时为 `~/.local/state/data-agent/releases/<库名>-<摘要>`。目录不能在开发仓库内，git 命令不继承外部的 `GIT_*` 变量和全局配置。
+`RELEASE_CHANNEL=local` 开启。代码里默认 `off`，`.cursor/start.sh` 和端到端测试环境已开启，直接运行 `uvicorn` 时需自行设置。裸仓库放在 `RELEASE_DIR`，留空时为 `~/.local/state/data-agent/releases/<库名>-<摘要>`。目录不能在开发仓库内，git 命令不继承外部的 `GIT_*` 变量和全局配置。
 
 后端镜像里没有 git，在容器里使用本地通道需要自行安装 git 并把 `RELEASE_DIR` 挂到持久卷。
 
@@ -32,7 +32,7 @@
 
 - `RELEASE_CHANNEL=github`、`RELEASE_GITHUB_REPO=owner/repo`、`RELEASE_GITHUB_BRANCH=main`。
 - `RELEASE_GITHUB_TOKEN` 使用细粒度令牌，只授权目标仓库的 Contents 和 Pull requests 读写。
-- 建议用单独的配置仓库，或本仓库里一条不跑完整 CI 的专用分支。直接合入本仓库 `main` 时，随代码发布的增量配置会进入集成测试和端到端测试，上线前要先让测试固定使用基础配置。
+- 只有开启了发布通道的后端才加载增量配置，测试和评测仍用基础配置。建议用单独的配置仓库，避免每次发布都触发完整 CI。
 
 ### 建议新增的工作流 `improve-gate.yml`
 
@@ -40,7 +40,7 @@
 
 1. 触发：`pull_request`，限定分支前缀 `improve/`。
 2. 检查改动只涉及 `additions.yaml` 和 `fixed.yaml`，且只增删一条变更和对应的一道题。
-3. 起一个 PostgreSQL 服务，用 `python -m evals.gate` 对比基线和候选配置。模型密钥放在受保护的 environment 里，只对机器人账号发起的 PR 开放。
+3. 起一个 PostgreSQL 服务，用 `python -m release_gate` 对比基线和候选配置。模型密钥放在受保护的 environment 里，只对机器人账号发起的 PR 开放。
 4. 把结论写成提交状态。后端改为轮询该状态，通过后再合并。
 5. 目标分支开启分支保护，要求该检查通过，并限制只有发布机器人能合并 `improve/` 分支。
 

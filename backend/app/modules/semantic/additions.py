@@ -147,4 +147,4 @@ class LiveConfig:
     """当前生效的配置。每次问答开始时取一份，执行期间不变。"""
 
     def __init__(self, config: Config | None = None) -> None:
-        self.current = config or bundled()
+        self.current = config or Config()

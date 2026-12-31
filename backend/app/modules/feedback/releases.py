@@ -45,7 +45,7 @@ from app.modules.semantic.additions import (
     dump_additions,
     load_additions,
 )
-from app.modules.semantic.catalog import load_catalog
+from app.modules.semantic.catalog import load_catalog, semantic_version
 
 logger = logging.getLogger(__name__)
 
@@ -273,9 +273,11 @@ class ReleaseService:
     # ---------- 执行 ----------
 
     def _activate(self, snap: Snapshot) -> None:
+        items = load_additions(snap.files[ADDITIONS_FILE])
         if snap.version:
-            items = load_additions(snap.files[ADDITIONS_FILE])
             self._drafts.live.current = Config.of(items, snap.version)
+        elif items:
+            self._drafts.live.current = Config.of(items, semantic_version(), False)
 
     async def _save(self, release_id: str, **values: Any) -> None:
         async with self._log.sessions() as session:
@@ -359,7 +361,12 @@ class ReleaseService:
                 await self._finish(release_id, "failed", report=report)
                 return
 
-            await self._save(release_id, stage="merging", report=_plain(report))
+            await self._save(
+                release_id,
+                stage="merging",
+                report=_plain(report),
+                additions=files[ADDITIONS_FILE],
+            )
             sha = await self._channel.merge(pull, title)
             self._drafts.live.current = Config.of(load_additions(files[ADDITIONS_FILE]), sha)
             key = f"{self._engine}:{digest(files)}"
@@ -471,8 +478,24 @@ class ReleaseService:
         try:
             self._activate(await self._channel.head())
         except Exception:
-            logger.exception("读取已发布的配置失败，沿用随代码发布的配置")
+            logger.exception("读取已发布的配置失败，沿用最近一次发布时保存的配置")
+            await self._restore()
         await self._recover()
+
+    async def _restore(self) -> None:
+        async with self._log.sessions() as session:
+            last = await session.scalar(
+                select(ReleaseRecord)
+                .where(
+                    ReleaseRecord.channel == self._channel.name,
+                    ReleaseRecord.status.in_(("merged", "reverted")),
+                )
+                .order_by(ReleaseRecord.seq.desc())
+                .limit(1)
+            )
+        if last is not None and last.commit_sha and "additions" in last.detail:
+            items = load_additions(last.detail["additions"])
+            self._drafts.live.current = Config.of(items, last.commit_sha)
 
     async def _recover(self, stage: str | None = None) -> None:
         async with self._log.sessions() as session:

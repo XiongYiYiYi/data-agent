@@ -16,8 +16,8 @@
 
 - `app.releases` 记录每次发布和回滚，`app.runs.config_version` 记录执行所用版本。
 - `modules/feedback/releases.py` 编排流程，`gate.py` 负责回归题文件和门禁判定。
-- `infra/release_git.py`、`infra/release_github.py` 实现两种通道，`infra/release_gate.py` 启动 `evals/gate.py` 子进程。
-- 新增回归题写入 `backend/evals/fixed.yaml`。上线方案见 `docs/improve-release.md`。
+- `infra/release_git.py`、`infra/release_github.py` 实现两种通道，`infra/release_gate.py` 经 `backend/release_gate.py` 启动 `evals/gate.py` 子进程，产品代码不直接引用评测模块。
+- 新增回归题写入 `modules/semantic/definitions/fixed.yaml`。上线方案见 `docs/improve-release.md`。
 
 ## 输入和期望输出
 

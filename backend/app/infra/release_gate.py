@@ -124,7 +124,7 @@ class SubprocessGate:
                 proc = await asyncio.create_subprocess_exec(
                     sys.executable,
                     "-m",
-                    "evals.gate",
+                    "release_gate",
                     str(source),
                     str(target),
                     cwd=ROOT,

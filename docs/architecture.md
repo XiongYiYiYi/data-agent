@@ -278,7 +278,7 @@
 - `modules/feedback/drafts.py` 管理 `app.change_drafts`。标注后立即起草，`AskAgent.trial()` 以提问人身份在内存里试跑。
 - 草稿接口：`POST /cases/{id}/drafts`、`GET /drafts`、`GET /drafts/{id}`、`PUT /drafts/{id}/question`、`POST /drafts/{id}/retrial`、`POST /drafts/{id}/approve`、`POST /drafts/{id}/reject`。
 
-- `modules/feedback/releases.py` 在批准后于后台开 PR、跑回归并合并，记录在 `app.releases`。通道实现在 `infra/release_git.py` 和 `infra/release_github.py`，回归由 `evals/gate.py` 在临时库上执行，新增回归题在 `evals/fixed.yaml`。执行详情的 `configVersion` 是所用的发布版本。详见 `docs/improve-release.md`。
+- `modules/feedback/releases.py` 在批准后于后台开 PR、跑回归并合并，记录在 `app.releases`。通道实现在 `infra/release_git.py` 和 `infra/release_github.py`，回归由 `evals/gate.py` 在临时库上执行，新增回归题在 `modules/semantic/definitions/fixed.yaml`。执行详情的 `configVersion` 是所用的发布版本。详见 `docs/improve-release.md`。
 - 发布接口：`GET /releases`、`GET /releases/{id}`、`POST /releases/{id}/revert`。
 
 ## 防造假门禁

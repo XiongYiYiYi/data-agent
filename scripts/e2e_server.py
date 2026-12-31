@@ -8,9 +8,11 @@ E2E_OVERRIDES 可指定干预的真实效果，格式同 simulator.intervene.che
 
 import json
 import os
+import shutil
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 from pathlib import Path
 from typing import Any
@@ -57,6 +59,8 @@ def main() -> None:
                 DATABASE_URL=url,
                 CHECKPOINT_DATABASE_URL=plain,
                 MODEL_PROVIDER="fake",
+                RELEASE_CHANNEL="local",
+                RELEASE_DIR=os.path.join(tempfile.gettempdir(), f"release-{name}"),
                 PATROL_ON_STARTUP="false" if empty else "true",
                 ADMIN_PASSWORD=os.environ["E2E_ADMIN_PASSWORD"],
             )
@@ -111,6 +115,7 @@ def main() -> None:
             print(f"READY http://127.0.0.1:{sock.getsockname()[1]}", flush=True)
             server.run(sockets=[sock])
         finally:
+            shutil.rmtree(os.path.join(tempfile.gettempdir(), f"release-{name}"), True)
             conn.execute(f'DROP DATABASE "{name}" WITH (FORCE)'.encode())
 
 

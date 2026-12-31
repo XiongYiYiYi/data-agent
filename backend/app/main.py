@@ -51,7 +51,6 @@ from app.modules.runtime.jobs import JobQueue, JobWorker
 from app.modules.runtime.runlog import RunLog, Versions
 from app.modules.runtime.service import MAX_CONCURRENT_RUNS, RuntimeService
 from app.modules.semantic.access import ScopedQueries
-from app.modules.semantic.additions import bundled
 
 # 限制检查点反序列化范围，避免数据库被篡改后执行任意代码。
 os.environ.setdefault("LANGGRAPH_STRICT_MSGPACK", "true")
@@ -111,7 +110,6 @@ def create_application(
         Limits(settings.ask_max_steps, settings.ask_timeout_seconds, settings.ask_max_cost),
         attributor,
     )
-    ask_agent.live.current = bundled()
     drafts = DraftService(run_log, chat_model, queries, ask_agent.live, ask_agent.trial)
     channel = channel or build_channel(settings)
     releases = ReleaseService(
@@ -179,7 +177,7 @@ def create_application(
         await checkpointer.setup()
         holder["graph"] = build_verify_graph(app_model, app_clock, checkpointer)
         ask_agent.attach(checkpointer)
-        if settings.release_channel != "off":
+        if channel.name != "off":
             try:
                 await releases.start()
             except Exception:

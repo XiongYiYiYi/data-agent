@@ -1,6 +1,6 @@
 """质量闭环发布前的回归。在独立的临时库上运行，不碰开发和演示数据。
 
-用法：PYTHONPATH=backend python -m evals.gate 输入.json 输出.json
+用法：PYTHONPATH=backend python -m release_gate 输入.json 输出.json
 """
 
 import json
@@ -157,6 +157,8 @@ def run_config(
             results = run_suite(client, oracle, cases, 4, budget, lambda _: None)
     if sum(map(_outage, results)) > max(1, len(cases) * MAX_OUTAGE):
         raise RuntimeError("模型服务不可用或评分出错")
+    if len(results) < len(cases):
+        raise RuntimeError("回归达到成本上限，没有跑完")
     return SuiteRun(planned=len(cases), results=[_outcome(r) for r in results])
 
 
@@ -171,7 +173,3 @@ def main(source: Path, target: Path) -> None:
         after = run_config(settings, oracle, job["candidate"], BUDGET)
     out = {"base": base.model_dump(mode="json"), "after": after.model_dump(mode="json")}
     target.write_text(json.dumps(out, ensure_ascii=False), encoding="utf-8")
-
-
-if __name__ == "__main__":
-    main(Path(sys.argv[1]), Path(sys.argv[2]))
