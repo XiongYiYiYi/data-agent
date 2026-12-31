@@ -23,6 +23,7 @@ from app.agent.ask import STEP_NAMES, AskAgent, Resume, StopSignal, TurnError
 from app.agent.runner import RUN_ERROR_MESSAGE, stream_events
 from app.core.clock import Clock
 from app.core.content import ContentBlock
+from app.modules.feedback.cases import AUTO_SOURCES
 from app.modules.feedback.service import FeedbackService
 from app.modules.identity.catalog import Identity
 from app.modules.runtime.activity import ThreadActivity, ThreadPage, list_threads, thread_runs
@@ -365,6 +366,13 @@ class TurnRunner:
                             outcome = "error" if status == "failed" else "ok"
                             await recorder.event("step", name, outcome, elapsed_ms(started))
                         await recorder.finish(status)
+                        current = asyncio.current_task()
+                        if (
+                            not record_steps
+                            and recorder.final in AUTO_SOURCES
+                            and not (current and current.cancelling())
+                        ):
+                            await self.feedback.cases.collect(recorder.run_id)
                 finally:
                     await stack.aclose()
             finally:

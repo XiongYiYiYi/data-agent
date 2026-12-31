@@ -65,7 +65,7 @@
 | `intervention_events` | 已存在·行动闭环 | 一次已确认的干预 | `region_id` | `event_id`、`task_id`（唯一）、`object_type`、`object_id`、`action`、`params`、`effective_date` | 后端与模拟器的唯一约定 |
 | `effect_checks` | 已存在·行动闭环 | 一个任务的效果验证 | `region_id` | `task_id`、`control_object_ids`、`window_days`、`diff_in_diff`、`verdict`、`reason`、`detail`、`reviewed_by`、`review_note` | 效果验证、审核存档 |
 | `feedback` | 问数 | 一次赞踩 | `scope` | `run_id`、`user_id`、`rating`、`comment` | 回答反馈 |
-| `failure_cases` | 后续·质量闭环 | 一个失败案例 | `scope` | `case_id`、`run_id`、`source`、`confirmed_cause`、`status`；扩展阶段加 `suggested_cause` | 失败收集、人工标注 |
+| `failure_cases` | 质量闭环 | 一个失败案例 | `scope` | `case_id`、`run_id`、`source`、`confirmed_cause`、`status`；扩展阶段加 `suggested_cause` | 失败收集、人工标注 |
 | `change_drafts` | 后续·质量闭环 | 一份变更草稿 | 无（仅管理员） | `draft_id`、`case_id`、`kind`、`patch`、`status`、`pr_url`、`commit_sha`、`fail_count` | 变更审批、发布历史 |
 | `weekly_reports` | 后续·扩展 | 一周 × 一个范围 | `scope` | `week_start`、`content`、`generated_at` | 经营周报 |
 | `retrieval_docs` | 后续·扩展 | 一条可召回问法 | 无 | `target`、`text`、`embedding` | 混合检索 |
@@ -74,6 +74,7 @@
 - `users` 约束：`role = 'region'` 时 `region_id` 必填，其余角色为空；`admin` 必须有 `password_hash` 且 `is_demo = false`。现有 `hq`、`east` 两行保留并补齐字段。
 - 归因阶段为这三张表补充了租约、结果、事件分组等字段，见 `docs/architecture.md` 的“后台任务与巡检”。
 - 行动闭环为 `tasks` 增加 `archived` 状态和来源、起点、确认日、参数、时间线字段，`anomaly_id` 可空；另建 `task_requests` 和 `data_loads`。重新分析的结果存在 `tasks.detail`，后续任务用 `parent_id` 关联来源任务。见 `docs/architecture.md` 的“行动任务接口”。异常与任务页直接读取这些表对应的接口，没有新增表。
+- 质量闭环为 `failure_cases` 增加提问、次数、说明、失败次数和处理记录，另建 `failure_occurrences` 记录每次出现。见 `docs/improve-spec.md`。
 - 澄清恢复会产生新的 `runId`，同一次问答用 `(thread_id, turn_id)` 串起来。
 - `query_results` 先于内容块落库，内容块在 `extra` 里记录 `query_id`，用于处理 `docs/progress.md` 提到的结论丢失和补写。
 

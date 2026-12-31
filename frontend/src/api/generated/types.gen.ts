@@ -280,6 +280,20 @@ export type AttrOptions = {
 };
 
 /**
+ * CaseEvent
+ */
+export type CaseEvent = {
+    /**
+     * At
+     */
+    at: string;
+    /**
+     * Text
+     */
+    text: string;
+};
+
+/**
  * ClockState
  */
 export type ClockState = {
@@ -1033,6 +1047,110 @@ export type EvalSide = {
 };
 
 /**
+ * FailureCase
+ */
+export type FailureCase = {
+    /**
+     * Answer
+     */
+    answer: string;
+    /**
+     * Caseid
+     */
+    caseId: string;
+    /**
+     * Cause
+     */
+    cause: 'missing_synonym' | 'missing_template' | 'needs_code' | 'out_of_scope' | 'not_issue' | null;
+    /**
+     * Createdat
+     */
+    createdAt: string;
+    /**
+     * Failcount
+     */
+    failCount: number;
+    /**
+     * Feedback
+     */
+    feedback: string | null;
+    /**
+     * History
+     */
+    history: Array<CaseEvent>;
+    /**
+     * Intent
+     */
+    intent: string | null;
+    /**
+     * Lastseenat
+     */
+    lastSeenAt: string;
+    /**
+     * Note
+     */
+    note: string | null;
+    /**
+     * Occurrences
+     */
+    occurrences: number;
+    /**
+     * Query
+     */
+    query: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Question
+     */
+    question: string;
+    /**
+     * Reason
+     */
+    reason: string | null;
+    /**
+     * Runid
+     */
+    runId: string;
+    /**
+     * Scope
+     */
+    scope: string;
+    /**
+     * Source
+     */
+    source: 'down' | 'rejected' | 'invalid' | 'failed';
+    /**
+     * Status
+     */
+    status: 'pending' | 'drafting' | 'backlog' | 'fixed' | 'manual' | 'closed';
+    /**
+     * Userid
+     */
+    userId: string;
+    /**
+     * Version
+     */
+    version: string;
+};
+
+/**
+ * FailureCaseList
+ */
+export type FailureCaseList = {
+    /**
+     * Counts
+     */
+    counts: {
+        [key: string]: number;
+    };
+    /**
+     * Items
+     */
+    items: Array<FailureCase>;
+};
+
+/**
  * Feedback
  */
 export type Feedback = {
@@ -1134,6 +1252,20 @@ export type IdentityResponse = {
      * Scopelabel
      */
     scopeLabel: string;
+};
+
+/**
+ * LabelBody
+ */
+export type LabelBody = {
+    /**
+     * Cause
+     */
+    cause: 'missing_synonym' | 'missing_template' | 'needs_code' | 'out_of_scope' | 'not_issue';
+    /**
+     * Note
+     */
+    note?: string | null;
 };
 
 /**
@@ -2562,6 +2694,130 @@ export type ListIdentitiesApiIdentitiesGetResponses = {
 };
 
 export type ListIdentitiesApiIdentitiesGetResponse = ListIdentitiesApiIdentitiesGetResponses[keyof ListIdentitiesApiIdentitiesGetResponses];
+
+export type ListFailureCasesApiImproveCasesGetData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Status
+         */
+        status?: 'pending' | 'drafting' | 'backlog' | 'fixed' | 'manual' | 'closed' | null;
+        /**
+         * Source
+         */
+        source?: 'down' | 'rejected' | 'invalid' | 'failed' | null;
+    };
+    url: '/api/improve/cases';
+};
+
+export type ListFailureCasesApiImproveCasesGetErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ListFailureCasesApiImproveCasesGetError = ListFailureCasesApiImproveCasesGetErrors[keyof ListFailureCasesApiImproveCasesGetErrors];
+
+export type ListFailureCasesApiImproveCasesGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: FailureCaseList;
+};
+
+export type ListFailureCasesApiImproveCasesGetResponse = ListFailureCasesApiImproveCasesGetResponses[keyof ListFailureCasesApiImproveCasesGetResponses];
+
+export type GetFailureCaseApiImproveCasesCaseIdGetData = {
+    body?: never;
+    path: {
+        /**
+         * Case Id
+         */
+        case_id: string;
+    };
+    query?: never;
+    url: '/api/improve/cases/{case_id}';
+};
+
+export type GetFailureCaseApiImproveCasesCaseIdGetErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetFailureCaseApiImproveCasesCaseIdGetError = GetFailureCaseApiImproveCasesCaseIdGetErrors[keyof GetFailureCaseApiImproveCasesCaseIdGetErrors];
+
+export type GetFailureCaseApiImproveCasesCaseIdGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: FailureCase;
+};
+
+export type GetFailureCaseApiImproveCasesCaseIdGetResponse = GetFailureCaseApiImproveCasesCaseIdGetResponses[keyof GetFailureCaseApiImproveCasesCaseIdGetResponses];
+
+export type LabelFailureCaseApiImproveCasesCaseIdLabelPostData = {
+    body: LabelBody;
+    path: {
+        /**
+         * Case Id
+         */
+        case_id: string;
+    };
+    query?: never;
+    url: '/api/improve/cases/{case_id}/label';
+};
+
+export type LabelFailureCaseApiImproveCasesCaseIdLabelPostErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type LabelFailureCaseApiImproveCasesCaseIdLabelPostError = LabelFailureCaseApiImproveCasesCaseIdLabelPostErrors[keyof LabelFailureCaseApiImproveCasesCaseIdLabelPostErrors];
+
+export type LabelFailureCaseApiImproveCasesCaseIdLabelPostResponses = {
+    /**
+     * Successful Response
+     */
+    200: FailureCase;
+};
+
+export type LabelFailureCaseApiImproveCasesCaseIdLabelPostResponse = LabelFailureCaseApiImproveCasesCaseIdLabelPostResponses[keyof LabelFailureCaseApiImproveCasesCaseIdLabelPostResponses];
+
+export type UnlabelFailureCaseApiImproveCasesCaseIdUnlabelPostData = {
+    body?: never;
+    path: {
+        /**
+         * Case Id
+         */
+        case_id: string;
+    };
+    query?: never;
+    url: '/api/improve/cases/{case_id}/unlabel';
+};
+
+export type UnlabelFailureCaseApiImproveCasesCaseIdUnlabelPostErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type UnlabelFailureCaseApiImproveCasesCaseIdUnlabelPostError = UnlabelFailureCaseApiImproveCasesCaseIdUnlabelPostErrors[keyof UnlabelFailureCaseApiImproveCasesCaseIdUnlabelPostErrors];
+
+export type UnlabelFailureCaseApiImproveCasesCaseIdUnlabelPostResponses = {
+    /**
+     * Successful Response
+     */
+    200: FailureCase;
+};
+
+export type UnlabelFailureCaseApiImproveCasesCaseIdUnlabelPostResponse = UnlabelFailureCaseApiImproveCasesCaseIdUnlabelPostResponses[keyof UnlabelFailureCaseApiImproveCasesCaseIdUnlabelPostResponses];
 
 export type MeApiMeGetData = {
     body?: never;

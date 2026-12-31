@@ -267,6 +267,13 @@
 - `modules/report/effect_eval.py` 解析 `effects.json`，只收正式结果。汇总在 `GET /api/evaluations` 的 `effects`，明细在 `GET /api/evaluations/{run_id}/effects`，权限同其他评测明细。
 - `scripts/e2e_server.py` 可用 `E2E_OVERRIDES` 指定干预效果。行动闭环概览见 `docs/action-overview.md`。
 
+## 质量闭环
+
+规则见 `docs/improve-spec.md`。
+
+- `modules/feedback/cases.py` 收集和标注失败案例，存在 `app.failure_cases` 和 `app.failure_occurrences`。`TurnRunner` 在结束问答执行记录后调用，`FeedbackService` 在保存点踩后调用，出错只记日志。
+- 接口在 `api/improve.py`，前缀 `/api/improve`，仅管理员可用：`GET /cases`、`GET /cases/{id}`、`POST /cases/{id}/label`、`POST /cases/{id}/unlabel`。
+
 ## 防造假门禁
 
 `scripts/guard.py` 在 PR 上检查：已有测试被修改或删除，门禁配置或 CI 被改动。命中时 `Guard / guard` 失败。仓库所有者核对后给 PR 加标签 `gate-change-approved` 放行。放行只对当前提交有效，再推送后要去掉标签重新添加。新增测试和首次创建门禁文件不拦截。需要在分支保护里把 `guard` 设为必需检查才能阻止合并。

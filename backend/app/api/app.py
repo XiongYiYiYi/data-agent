@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 from app.agent.ask import TurnError
 from app.agent.turns import ASK_PROMPTS, TurnRunner
 from app.api.actions import Conflict, actions_router, conflict_response
+from app.api.improve import improve_router
 from app.api.sanitize import (
     ID_PATTERN,
     MAX_ID_LENGTH,
@@ -455,4 +456,5 @@ def create_app(
 
     app.add_exception_handler(Conflict, conflict_response)
     app.include_router(actions_router(current_identity, clock, tasks))
+    app.include_router(improve_router(current_identity, turns.feedback.cases))
     return app
