@@ -5,7 +5,8 @@ from typing import Any
 from fastapi.testclient import TestClient
 
 from tests.improve_support import API, cases, label, say
-\n
+
+
 def drafts(client: TestClient, case_id: str) -> list[dict[str, Any]]:
     response = client.get(f"{API}/drafts", params={"case_id": case_id})
     assert response.status_code == 200, response.text
