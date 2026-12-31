@@ -1,0 +1,3743 @@
+{
+ "meta": {
+  "start": "2026-12-31 10:44",
+  "code": "a0d2f2a3e51b",
+  "semantic": "eb1bcfdbd2ee",
+  "detection": "5dba6e8c",
+  "seeds": [
+   9101,
+   9102,
+   9103,
+   9104,
+   9105,
+   9106,
+   9107,
+   9108,
+   9109,
+   9110,
+   9111,
+   9112,
+   9113,
+   9114,
+   9115,
+   9116,
+   9117,
+   9118,
+   9119,
+   9120
+  ],
+  "official": true,
+  "thresholds": {
+   "count": 0.3,
+   "refund": 0.1
+  },
+  "end": "2026-12-31 10:46"
+ },
+ "summary": {
+  "cases": 60,
+  "false_positive": {
+   "passed": 2,
+   "cases": 10,
+   "ci95": [
+    0.0567,
+    0.5098
+   ],
+   "undecided": 0
+  },
+  "miss": {
+   "passed": 4,
+   "cases": 50,
+   "ci95": [
+    0.0315,
+    0.1884
+   ],
+   "undecided": 3
+  },
+  "inconclusive": {
+   "passed": 3,
+   "cases": 60,
+   "ci95": [
+    0.0171,
+    0.137
+   ],
+   "undecided": 3
+  },
+  "correct": {
+   "passed": 51,
+   "cases": 60,
+   "ci95": [
+    0.7389,
+    0.919
+   ],
+   "undecided": 3
+  },
+  "planned": 60,
+  "skipped": 0,
+  "split": {
+   "miss_immediate": {
+    "passed": 0,
+    "cases": 42,
+    "ci95": [
+     0.0,
+     0.0838
+    ],
+    "undecided": 2
+   },
+   "miss_delayed": {
+    "passed": 4,
+    "cases": 8,
+    "ci95": [
+     0.2152,
+     0.7848
+    ],
+    "undecided": 1
+   },
+   "false_positive_rebound": {
+    "passed": 2,
+    "cases": 6,
+    "ci95": [
+     0.0968,
+     0.7
+    ],
+    "undecided": 0
+   },
+   "false_positive_shared": {
+    "passed": 0,
+    "cases": 4,
+    "ci95": [
+     0.0,
+     0.4899
+    ],
+    "undecided": 0
+   },
+   "false_positive_alone": {
+    "passed": 2,
+    "cases": 2,
+    "ci95": [
+     0.3424,
+     1.0
+    ],
+    "undecided": 0
+   },
+   "false_positive_plain": {
+    "passed": 0,
+    "cases": 4,
+    "ci95": [
+     0.0,
+     0.4899
+    ],
+    "undecided": 0
+   }
+  },
+  "matrix": {
+   "effective": {
+    "effective": 40,
+    "ineffective": 0,
+    "inconclusive": 2
+   },
+   "delayed": {
+    "effective": 3,
+    "ineffective": 4,
+    "inconclusive": 1
+   },
+   "ineffective": {
+    "effective": 0,
+    "ineffective": 4,
+    "inconclusive": 0
+   },
+   "rebound": {
+    "effective": 2,
+    "ineffective": 4,
+    "inconclusive": 0
+   }
+  },
+  "reasons": {
+   "no_control": 3
+  },
+  "actions": {
+   "restock": {
+    "cases": 20,
+    "false_positive": {
+     "passed": 1,
+     "cases": 2,
+     "ci95": [
+      0.0945,
+      0.9055
+     ],
+     "undecided": 0
+    },
+    "miss": {
+     "passed": 2,
+     "cases": 18,
+     "ci95": [
+      0.031,
+      0.328
+     ],
+     "undecided": 2
+    },
+    "inconclusive": {
+     "passed": 2,
+     "cases": 20,
+     "ci95": [
+      0.0279,
+      0.301
+     ],
+     "undecided": 2
+    },
+    "correct": {
+     "passed": 15,
+     "cases": 20,
+     "ci95": [
+      0.5313,
+      0.8881
+     ],
+     "undecided": 2
+    },
+    "matrix": {
+     "effective": {
+      "effective": 13,
+      "ineffective": 0,
+      "inconclusive": 1
+     },
+     "delayed": {
+      "effective": 1,
+      "ineffective": 2,
+      "inconclusive": 1
+     },
+     "ineffective": {
+      "effective": 0,
+      "ineffective": 0,
+      "inconclusive": 0
+     },
+     "rebound": {
+      "effective": 1,
+      "ineffective": 1,
+      "inconclusive": 0
+     }
+    },
+    "gains": {
+     "effective": {
+      "cases": 14,
+      "treated": 0.9739,
+      "control": 0.026,
+      "net": 0.9776
+     },
+     "delayed": {
+      "cases": 4,
+      "treated": 0.3192,
+      "control": 0.2823,
+      "net": 0.0845
+     },
+     "ineffective": {
+      "cases": 0,
+      "treated": null,
+      "control": null,
+      "net": null
+     },
+     "rebound": {
+      "cases": 2,
+      "treated": 0.6243,
+      "control": 0.3016,
+      "net": 0.3226
+     }
+    }
+   },
+   "adjust_budget": {
+    "cases": 20,
+    "false_positive": {
+     "passed": 0,
+     "cases": 4,
+     "ci95": [
+      0.0,
+      0.4899
+     ],
+     "undecided": 0
+    },
+    "miss": {
+     "passed": 2,
+     "cases": 16,
+     "ci95": [
+      0.035,
+      0.3602
+     ],
+     "undecided": 0
+    },
+    "inconclusive": {
+     "passed": 0,
+     "cases": 20,
+     "ci95": [
+      0.0,
+      0.1611
+     ],
+     "undecided": 0
+    },
+    "correct": {
+     "passed": 18,
+     "cases": 20,
+     "ci95": [
+      0.699,
+      0.9721
+     ],
+     "undecided": 0
+    },
+    "matrix": {
+     "effective": {
+      "effective": 14,
+      "ineffective": 0,
+      "inconclusive": 0
+     },
+     "delayed": {
+      "effective": 0,
+      "ineffective": 2,
+      "inconclusive": 0
+     },
+     "ineffective": {
+      "effective": 0,
+      "ineffective": 1,
+      "inconclusive": 0
+     },
+     "rebound": {
+      "effective": 0,
+      "ineffective": 3,
+      "inconclusive": 0
+     }
+    },
+    "gains": {
+     "effective": {
+      "cases": 14,
+      "treated": 0.4094,
+      "control": 0.0062,
+      "net": 0.3946
+     },
+     "delayed": {
+      "cases": 2,
+      "treated": 0.2339,
+      "control": -0.0043,
+      "net": 0.2382
+     },
+     "ineffective": {
+      "cases": 1,
+      "treated": 0.0171,
+      "control": -0.015,
+      "net": 0.0321
+     },
+     "rebound": {
+      "cases": 3,
+      "treated": 0.3716,
+      "control": 0.3998,
+      "net": -0.0449
+     }
+    }
+   },
+   "investigate_quality": {
+    "cases": 20,
+    "false_positive": {
+     "passed": 1,
+     "cases": 4,
+     "ci95": [
+      0.0456,
+      0.6994
+     ],
+     "undecided": 0
+    },
+    "miss": {
+     "passed": 0,
+     "cases": 16,
+     "ci95": [
+      0.0,
+      0.1936
+     ],
+     "undecided": 1
+    },
+    "inconclusive": {
+     "passed": 1,
+     "cases": 20,
+     "ci95": [
+      0.0089,
+      0.2361
+     ],
+     "undecided": 1
+    },
+    "correct": {
+     "passed": 18,
+     "cases": 20,
+     "ci95": [
+      0.699,
+      0.9721
+     ],
+     "undecided": 1
+    },
+    "matrix": {
+     "effective": {
+      "effective": 13,
+      "ineffective": 0,
+      "inconclusive": 1
+     },
+     "delayed": {
+      "effective": 2,
+      "ineffective": 0,
+      "inconclusive": 0
+     },
+     "ineffective": {
+      "effective": 0,
+      "ineffective": 3,
+      "inconclusive": 0
+     },
+     "rebound": {
+      "effective": 1,
+      "ineffective": 0,
+      "inconclusive": 0
+     }
+    },
+    "gains": {
+     "effective": {
+      "cases": 14,
+      "treated": 0.2297,
+      "control": -0.0163,
+      "net": 0.2499
+     },
+     "delayed": {
+      "cases": 2,
+      "treated": 0.1311,
+      "control": 0.0028,
+      "net": 0.1283
+     },
+     "ineffective": {
+      "cases": 3,
+      "treated": -0.0622,
+      "control": 0.0257,
+      "net": -0.1293
+     },
+     "rebound": {
+      "cases": 1,
+      "treated": 0.1567,
+      "control": 0.0184,
+      "net": 0.1383
+     }
+    }
+   }
+  }
+ },
+ "cases": [
+  {
+   "id": "effect-01",
+   "seed": 9101,
+   "action": "restock",
+   "region": "east",
+   "target": "空气炸锅",
+   "actual_onset": "2026-12-23",
+   "onset": "2026-12-23",
+   "truth": "effective",
+   "delay": 0,
+   "shared": false,
+   "verdict": "effective",
+   "reason": null,
+   "kind": "correct",
+   "net": 0.978303,
+   "treated": {
+    "name": "空气炸锅",
+    "normal": 332.0,
+    "pre": 0.0,
+    "post": 300.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": 0.903614,
+    "gap": null
+   },
+   "control": {
+    "name": "对照组合计",
+    "normal": 120.5,
+    "pre": 115.0,
+    "post": 106.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": -0.074689,
+    "gap": null
+   },
+   "controls": [
+    {
+     "name": "扫地机器人",
+     "normal": 120.5,
+     "pre": 115.0,
+     "post": 106.0,
+     "pre_orders": null,
+     "post_orders": null,
+     "change": -0.074689,
+     "gap": 0.039829
+    }
+   ],
+   "summary": "销量净恢复 97.8 个百分点，达到净恢复 30 个百分点的门槛。"
+  },
+  {
+   "id": "effect-02",
+   "seed": 9101,
+   "action": "adjust_budget",
+   "region": "north",
+   "target": "小程序",
+   "actual_onset": "2026-12-23",
+   "onset": "2026-12-23",
+   "truth": "effective",
+   "delay": 0,
+   "shared": false,
+   "verdict": "effective",
+   "reason": null,
+   "kind": "correct",
+   "net": 0.368744,
+   "treated": {
+    "name": "小程序",
+    "normal": 11109.5,
+    "pre": 6543.0,
+    "post": 10725.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": 0.376435,
+    "gap": null
+   },
+   "control": {
+    "name": "对照组合计",
+    "normal": 22364.25,
+    "pre": 22608.0,
+    "post": 22780.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": 0.007691,
+    "gap": null
+   },
+   "controls": [
+    {
+     "name": "网页",
+     "normal": 5480.5,
+     "pre": 5548.0,
+     "post": 5646.0,
+     "pre_orders": null,
+     "post_orders": null,
+     "change": 0.017882,
+     "gap": 0.008867
+    },
+    {
+     "name": "App",
+     "normal": 16883.75,
+     "pre": 17060.0,
+     "post": 17134.0,
+     "pre_orders": null,
+     "post_orders": null,
+     "change": 0.004383,
+     "gap": 0.040196
+    }
+   ],
+   "summary": "访客数净恢复 36.9 个百分点，达到净恢复 30 个百分点的门槛。"
+  },
+  {
+   "id": "effect-03",
+   "seed": 9101,
+   "action": "investigate_quality",
+   "region": "south",
+   "target": "保湿精华",
+   "actual_onset": "2026-12-16",
+   "onset": "2026-12-16",
+   "truth": "effective",
+   "delay": 0,
+   "shared": false,
+   "verdict": "effective",
+   "reason": null,
+   "kind": "correct",
+   "net": -0.274268,
+   "treated": {
+    "name": "保湿精华",
+    "normal": null,
+    "pre": 0.31826,
+    "post": 0.073076,
+    "pre_orders": 224,
+    "post_orders": 415,
+    "change": -0.245183,
+    "gap": null
+   },
+   "control": {
+    "name": "对照组合计",
+    "normal": null,
+    "pre": 0.032459,
+    "post": 0.061543,
+    "pre_orders": 125,
+    "post_orders": 124,
+    "change": 0.029085,
+    "gap": null
+   },
+   "controls": [
+    {
+     "name": "防晒霜",
+     "normal": null,
+     "pre": 0.032459,
+     "post": 0.061543,
+     "pre_orders": 125,
+     "post_orders": 124,
+     "change": 0.029085,
+     "gap": 0.033618
+    }
+   ],
+   "summary": "退款率净下降 27.4 个百分点，达到净下降 10 个百分点的门槛。"
+  },
+  {
+   "id": "effect-04",
+   "seed": 9102,
+   "action": "restock",
+   "region": "south",
+   "target": "保湿精华",
+   "actual_onset": "2026-12-23",
+   "onset": "2026-12-23",
+   "truth": "delayed",
+   "delay": 4,
+   "shared": false,
+   "verdict": "ineffective",
+   "reason": null,
+   "kind": "miss",
+   "net": 0.084539,
+   "treated": {
+    "name": "保湿精华",
+    "normal": 256.25,
+    "pre": 0.0,
+    "post": 94.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": 0.366829,
+    "gap": null
+   },
+   "control": {
+    "name": "对照组合计",
+    "normal": 187.75,
+    "pre": 193.0,
+    "post": 246.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": 0.28229,
+    "gap": null
+   },
+   "controls": [
+    {
+     "name": "防晒霜",
+     "normal": 91.75,
+     "pre": 98.0,
+     "post": 134.0,
+     "pre_orders": null,
+     "post_orders": null,
+     "change": 0.392371,
+     "gap": 0.040219
+    },
+    {
+     "name": "口红",
+     "normal": 96.0,
+     "pre": 95.0,
+     "post": 112.0,
+     "pre_orders": null,
+     "post_orders": null,
+     "change": 0.177083,
+     "gap": 0.178117
+    }
+   ],
+   "summary": "销量净恢复 8.5 个百分点，未达到净恢复 30 个百分点的门槛。"
+  },
+  {
+   "id": "effect-05",
+   "seed": 9102,
+   "action": "adjust_budget",
+   "region": "north",
+   "target": "小程序",
+   "actual_onset": "2026-12-23",
+   "onset": "2026-12-23",
+   "truth": "effective",
+   "delay": 0,
+   "shared": false,
+   "verdict": "effective",
+   "reason": null,
+   "kind": "correct",
+   "net": 0.419358,
+   "treated": {
+    "name": "小程序",
+    "normal": 10959.5,
+    "pre": 6714.0,
+    "post": 11301.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": 0.418541,
+    "gap": null
+   },
+   "control": {
+    "name": "对照组合计",
+    "normal": 22021.5,
+    "pre": 22279.0,
+    "post": 22261.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": -0.000817,
+    "gap": null
+   },
+   "controls": [
+    {
+     "name": "网页",
+     "normal": 5489.0,
+     "pre": 5355.0,
+     "post": 5559.0,
+     "pre_orders": null,
+     "post_orders": null,
+     "change": 0.037165,
+     "gap": 0.002558
+    },
+    {
+     "name": "App",
+     "normal": 16532.5,
+     "pre": 16924.0,
+     "post": 16702.0,
+     "pre_orders": null,
+     "post_orders": null,
+     "change": -0.013428,
+     "gap": 0.004389
+    }
+   ],
+   "summary": "访客数净恢复 41.9 个百分点，达到净恢复 30 个百分点的门槛。"
+  },
+  {
+   "id": "effect-06",
+   "seed": 9102,
+   "action": "investigate_quality",
+   "region": "southwest",
+   "target": "坚果礼盒",
+   "actual_onset": "2026-12-16",
+   "onset": "2026-12-16",
+   "truth": "effective",
+   "delay": 0,
+   "shared": false,
+   "verdict": "effective",
+   "reason": null,
+   "kind": "correct",
+   "net": -0.165441,
+   "treated": {
+    "name": "坚果礼盒",
+    "normal": null,
+    "pre": 0.265156,
+    "post": 0.088311,
+    "pre_orders": 129,
+    "post_orders": 236,
+    "change": -0.176844,
+    "gap": null
+   },
+   "control": {
+    "name": "对照组合计",
+    "normal": null,
+    "pre": 0.046488,
+    "post": 0.035085,
+    "pre_orders": 160,
+    "post_orders": 150,
+    "change": -0.011403,
+    "gap": null
+   },
+   "controls": [
+    {
+     "name": "有机牛奶",
+     "normal": null,
+     "pre": 0.053227,
+     "post": 0.037949,
+     "pre_orders": 66,
+     "post_orders": 55,
+     "change": -0.015277,
+     "gap": 0.048138
+    },
+    {
+     "name": "挂耳咖啡",
+     "normal": null,
+     "pre": 0.041757,
+     "post": 0.033427,
+     "pre_orders": 94,
+     "post_orders": 95,
+     "change": -0.00833,
+     "gap": 0.10507
+    }
+   ],
+   "summary": "退款率净下降 16.5 个百分点，达到净下降 10 个百分点的门槛。"
+  },
+  {
+   "id": "effect-07",
+   "seed": 9103,
+   "action": "restock",
+   "region": "south",
+   "target": "坚果礼盒",
+   "actual_onset": "2026-12-23",
+   "onset": "2026-12-23",
+   "truth": "effective",
+   "delay": 0,
+   "shared": false,
+   "verdict": "effective",
+   "reason": null,
+   "kind": "correct",
+   "net": 0.942173,
+   "treated": {
+    "name": "坚果礼盒",
+    "normal": 255.75,
+    "pre": 0.0,
+    "post": 249.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": 0.973607,
+    "gap": null
+   },
+   "control": {
+    "name": "对照组合计",
+    "normal": 127.25,
+    "pre": 110.0,
+    "post": 114.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": 0.031434,
+    "gap": null
+   },
+   "controls": [
+    {
+     "name": "挂耳咖啡",
+     "normal": 127.25,
+     "pre": 110.0,
+     "post": 114.0,
+     "pre_orders": null,
+     "post_orders": null,
+     "change": 0.031434,
+     "gap": 0.025852
+    }
+   ],
+   "summary": "销量净恢复 94.2 个百分点，达到净恢复 30 个百分点的门槛。"
+  },
+  {
+   "id": "effect-08",
+   "seed": 9103,
+   "action": "adjust_budget",
+   "region": "southwest",
+   "target": "小程序",
+   "actual_onset": "2026-12-23",
+   "onset": "2026-12-23",
+   "truth": "effective",
+   "delay": 0,
+   "shared": false,
+   "verdict": "effective",
+   "reason": null,
+   "kind": "correct",
+   "net": 0.382621,
+   "treated": {
+    "name": "小程序",
+    "normal": 7891.75,
+    "pre": 4737.0,
+    "post": 7587.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": 0.361137,
+    "gap": null
+   },
+   "control": {
+    "name": "对照组合计",
+    "normal": 15267.0,
+    "pre": 16082.0,
+    "post": 15754.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": -0.021484,
+    "gap": null
+   },
+   "controls": [
+    {
+     "name": "App",
+     "normal": 11468.25,
+     "pre": 12157.0,
+     "post": 11810.0,
+     "pre_orders": null,
+     "post_orders": null,
+     "change": -0.030257,
+     "gap": 0.00618
+    },
+    {
+     "name": "网页",
+     "normal": 3798.75,
+     "pre": 3925.0,
+     "post": 3944.0,
+     "pre_orders": null,
+     "post_orders": null,
+     "change": 0.005002,
+     "gap": 0.00947
+    }
+   ],
+   "summary": "访客数净恢复 38.3 个百分点，达到净恢复 30 个百分点的门槛。"
+  },
+  {
+   "id": "effect-09",
+   "seed": 9103,
+   "action": "investigate_quality",
+   "region": "east",
+   "target": "羊毛大衣",
+   "actual_onset": "2026-12-16",
+   "onset": "2026-12-16",
+   "truth": "effective",
+   "delay": 0,
+   "shared": false,
+   "verdict": "effective",
+   "reason": null,
+   "kind": "correct",
+   "net": -0.256087,
+   "treated": {
+    "name": "羊毛大衣",
+    "normal": null,
+    "pre": 0.302762,
+    "post": 0.075219,
+    "pre_orders": 273,
+    "post_orders": 491,
+    "change": -0.227543,
+    "gap": null
+   },
+   "control": {
+    "name": "对照组合计",
+    "normal": null,
+    "pre": 0.036848,
+    "post": 0.065393,
+    "pre_orders": 440,
+    "post_orders": 368,
+    "change": 0.028545,
+    "gap": null
+   },
+   "controls": [
+    {
+     "name": "纯棉T恤",
+     "normal": null,
+     "pre": 0.045372,
+     "post": 0.040549,
+     "pre_orders": 232,
+     "post_orders": 194,
+     "change": -0.004823,
+     "gap": 0.014649
+    },
+    {
+     "name": "运动鞋",
+     "normal": null,
+     "pre": 0.02734,
+     "post": 0.093092,
+     "pre_orders": 208,
+     "post_orders": 174,
+     "change": 0.065752,
+     "gap": 0.142126
+    }
+   ],
+   "summary": "退款率净下降 25.6 个百分点，达到净下降 10 个百分点的门槛。"
+  },
+  {
+   "id": "effect-10",
+   "seed": 9104,
+   "action": "restock",
+   "region": "south",
+   "target": "降噪耳机",
+   "actual_onset": "2026-12-23",
+   "onset": "2026-12-23",
+   "truth": "effective",
+   "delay": 0,
+   "shared": false,
+   "verdict": "effective",
+   "reason": null,
+   "kind": "correct",
+   "net": 0.996497,
+   "treated": {
+    "name": "降噪耳机",
+    "normal": 255.25,
+    "pre": 0.0,
+    "post": 261.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": 1.022527,
+    "gap": null
+   },
+   "control": {
+    "name": "对照组合计",
+    "normal": 115.25,
+    "pre": 132.0,
+    "post": 135.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": 0.02603,
+    "gap": null
+   },
+   "controls": [
+    {
+     "name": "机械键盘",
+     "normal": 115.25,
+     "pre": 132.0,
+     "post": 135.0,
+     "pre_orders": null,
+     "post_orders": null,
+     "change": 0.02603,
+     "gap": 0.158788
+    }
+   ],
+   "summary": "销量净恢复 99.6 个百分点，达到净恢复 30 个百分点的门槛。"
+  },
+  {
+   "id": "effect-11",
+   "seed": 9104,
+   "action": "adjust_budget",
+   "region": "east",
+   "target": "App",
+   "actual_onset": "2026-12-23",
+   "onset": "2026-12-23",
+   "truth": "delayed",
+   "delay": 3,
+   "shared": false,
+   "verdict": "ineffective",
+   "reason": null,
+   "kind": "miss",
+   "net": 0.201604,
+   "treated": {
+    "name": "App",
+    "normal": 25185.75,
+    "pre": 14865.0,
+    "post": 20368.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": 0.218497,
+    "gap": null
+   },
+   "control": {
+    "name": "对照组合计",
+    "normal": 25277.5,
+    "pre": 24246.0,
+    "post": 24673.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": 0.016892,
+    "gap": null
+   },
+   "controls": [
+    {
+     "name": "网页",
+     "normal": 8438.5,
+     "pre": 8260.0,
+     "post": 8127.0,
+     "pre_orders": null,
+     "post_orders": null,
+     "change": -0.015761,
+     "gap": 0.01378
+    },
+    {
+     "name": "小程序",
+     "normal": 16839.0,
+     "pre": 15986.0,
+     "post": 16546.0,
+     "pre_orders": null,
+     "post_orders": null,
+     "change": 0.033256,
+     "gap": 0.034587
+    }
+   ],
+   "summary": "访客数净恢复 20.2 个百分点，未达到净恢复 30 个百分点的门槛。"
+  },
+  {
+   "id": "effect-12",
+   "seed": 9104,
+   "action": "investigate_quality",
+   "region": "southwest",
+   "target": "保湿精华",
+   "actual_onset": "2026-12-16",
+   "onset": "2026-12-16",
+   "truth": "delayed",
+   "delay": 3,
+   "shared": false,
+   "verdict": "effective",
+   "reason": null,
+   "kind": "correct",
+   "net": -0.148666,
+   "treated": {
+    "name": "保湿精华",
+    "normal": null,
+    "pre": 0.267994,
+    "post": 0.123471,
+    "pre_orders": 131,
+    "post_orders": 175,
+    "change": -0.144523,
+    "gap": null
+   },
+   "control": {
+    "name": "对照组合计",
+    "normal": null,
+    "pre": 0.045124,
+    "post": 0.049267,
+    "pre_orders": 172,
+    "post_orders": 202,
+    "change": 0.004143,
+    "gap": null
+   },
+   "controls": [
+    {
+     "name": "口红",
+     "normal": null,
+     "pre": 0.051451,
+     "post": 0.042506,
+     "pre_orders": 98,
+     "post_orders": 133,
+     "change": -0.008946,
+     "gap": 0.018108
+    },
+    {
+     "name": "防晒霜",
+     "normal": null,
+     "pre": 0.036744,
+     "post": 0.062299,
+     "pre_orders": 74,
+     "post_orders": 69,
+     "change": 0.025555,
+     "gap": 0.049568
+    }
+   ],
+   "summary": "退款率净下降 14.9 个百分点，达到净下降 10 个百分点的门槛。"
+  },
+  {
+   "id": "effect-13",
+   "seed": 9105,
+   "action": "restock",
+   "region": "east",
+   "target": "空气炸锅",
+   "actual_onset": "2026-12-23",
+   "onset": "2026-12-23",
+   "truth": "effective",
+   "delay": 0,
+   "shared": false,
+   "verdict": "effective",
+   "reason": null,
+   "kind": "correct",
+   "net": 0.977562,
+   "treated": {
+    "name": "空气炸锅",
+    "normal": 342.75,
+    "pre": 0.0,
+    "post": 308.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": 0.898614,
+    "gap": null
+   },
+   "control": {
+    "name": "对照组合计",
+    "normal": 228.0,
+    "pre": 244.0,
+    "post": 226.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": -0.078947,
+    "gap": null
+   },
+   "controls": [
+    {
+     "name": "扫地机器人",
+     "normal": 109.75,
+     "pre": 127.0,
+     "post": 92.0,
+     "pre_orders": null,
+     "post_orders": null,
+     "change": -0.318907,
+     "gap": 0.06075
+    },
+    {
+     "name": "电热水壶",
+     "normal": 118.25,
+     "pre": 117.0,
+     "post": 134.0,
+     "pre_orders": null,
+     "post_orders": null,
+     "change": 0.143763,
+     "gap": 0.085802
+    }
+   ],
+   "summary": "销量净恢复 97.8 个百分点，达到净恢复 30 个百分点的门槛。"
+  },
+  {
+   "id": "effect-14",
+   "seed": 9105,
+   "action": "adjust_budget",
+   "region": "southwest",
+   "target": "小程序",
+   "actual_onset": "2026-12-23",
+   "onset": "2026-12-23",
+   "truth": "rebound",
+   "delay": 0,
+   "shared": true,
+   "verdict": "ineffective",
+   "reason": null,
+   "kind": "correct",
+   "net": 0.013815,
+   "treated": {
+    "name": "小程序",
+    "normal": 7823.75,
+    "pre": 4600.0,
+    "post": 7711.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": 0.397635,
+    "gap": null
+   },
+   "control": {
+    "name": "对照组合计",
+    "normal": 15358.75,
+    "pre": 15727.0,
+    "post": 21622.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": 0.38382,
+    "gap": null
+   },
+   "controls": [
+    {
+     "name": "网页",
+     "normal": 3930.75,
+     "pre": 3962.0,
+     "post": 5386.0,
+     "pre_orders": null,
+     "post_orders": null,
+     "change": 0.362272,
+     "gap": 0.006283
+    },
+    {
+     "name": "App",
+     "normal": 11428.0,
+     "pre": 11765.0,
+     "post": 16236.0,
+     "pre_orders": null,
+     "post_orders": null,
+     "change": 0.391232,
+     "gap": 0.032629
+    }
+   ],
+   "summary": "访客数净恢复 1.4 个百分点，未达到净恢复 30 个百分点的门槛。"
+  },
+  {
+   "id": "effect-15",
+   "seed": 9105,
+   "action": "investigate_quality",
+   "region": "north",
+   "target": "降噪耳机",
+   "actual_onset": "2026-12-16",
+   "onset": "2026-12-16",
+   "truth": "effective",
+   "delay": 0,
+   "shared": false,
+   "verdict": "effective",
+   "reason": null,
+   "kind": "correct",
+   "net": -0.237028,
+   "treated": {
+    "name": "降噪耳机",
+    "normal": null,
+    "pre": 0.278821,
+    "post": 0.058042,
+    "pre_orders": 182,
+    "post_orders": 354,
+    "change": -0.220778,
+    "gap": null
+   },
+   "control": {
+    "name": "对照组合计",
+    "normal": null,
+    "pre": 0.046089,
+    "post": 0.062339,
+    "pre_orders": 252,
+    "post_orders": 216,
+    "change": 0.01625,
+    "gap": null
+   },
+   "controls": [
+    {
+     "name": "充电宝",
+     "normal": null,
+     "pre": 0.038878,
+     "post": 0.054696,
+     "pre_orders": 121,
+     "post_orders": 112,
+     "change": 0.015818,
+     "gap": 0.068258
+    },
+    {
+     "name": "机械键盘",
+     "normal": null,
+     "pre": 0.052749,
+     "post": 0.070569,
+     "pre_orders": 131,
+     "post_orders": 104,
+     "change": 0.01782,
+     "gap": 0.083704
+    }
+   ],
+   "summary": "退款率净下降 23.7 个百分点，达到净下降 10 个百分点的门槛。"
+  },
+  {
+   "id": "effect-16",
+   "seed": 9106,
+   "action": "restock",
+   "region": "southwest",
+   "target": "降噪耳机",
+   "actual_onset": "2026-12-23",
+   "onset": "2026-12-23",
+   "truth": "rebound",
+   "delay": 0,
+   "shared": false,
+   "verdict": "effective",
+   "reason": null,
+   "kind": "false_positive",
+   "net": 0.43817,
+   "treated": {
+    "name": "降噪耳机",
+    "normal": 148.25,
+    "pre": 0.0,
+    "post": 84.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": 0.56661,
+    "gap": null
+   },
+   "control": {
+    "name": "对照组合计",
+    "normal": 54.5,
+    "pre": 60.0,
+    "post": 67.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": 0.12844,
+    "gap": null
+   },
+   "controls": [
+    {
+     "name": "机械键盘",
+     "normal": 54.5,
+     "pre": 60.0,
+     "post": 67.0,
+     "pre_orders": null,
+     "post_orders": null,
+     "change": 0.12844,
+     "gap": 0.081014
+    }
+   ],
+   "summary": "销量净恢复 43.8 个百分点，达到净恢复 30 个百分点的门槛。"
+  },
+  {
+   "id": "effect-17",
+   "seed": 9106,
+   "action": "adjust_budget",
+   "region": "east",
+   "target": "小程序",
+   "actual_onset": "2026-12-23",
+   "onset": "2026-12-23",
+   "truth": "delayed",
+   "delay": 3,
+   "shared": false,
+   "verdict": "ineffective",
+   "reason": null,
+   "kind": "miss",
+   "net": 0.274762,
+   "treated": {
+    "name": "小程序",
+    "normal": 17068.5,
+    "pre": 10001.0,
+    "post": 14257.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": 0.249348,
+    "gap": null
+   },
+   "control": {
+    "name": "对照组合计",
+    "normal": 33722.5,
+    "pre": 33611.0,
+    "post": 32754.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": -0.025413,
+    "gap": null
+   },
+   "controls": [
+    {
+     "name": "网页",
+     "normal": 8274.0,
+     "pre": 8017.0,
+     "post": 8066.0,
+     "pre_orders": null,
+     "post_orders": null,
+     "change": 0.005922,
+     "gap": 0.005031
+    },
+    {
+     "name": "App",
+     "normal": 25448.5,
+     "pre": 25594.0,
+     "post": 24688.0,
+     "pre_orders": null,
+     "post_orders": null,
+     "change": -0.035601,
+     "gap": 0.030337
+    }
+   ],
+   "summary": "访客数净恢复 27.5 个百分点，未达到净恢复 30 个百分点的门槛。"
+  },
+  {
+   "id": "effect-18",
+   "seed": 9106,
+   "action": "investigate_quality",
+   "region": "south",
+   "target": "保湿精华",
+   "actual_onset": "2026-12-16",
+   "onset": "2026-12-16",
+   "truth": "effective",
+   "delay": 0,
+   "shared": false,
+   "verdict": "effective",
+   "reason": null,
+   "kind": "correct",
+   "net": -0.249909,
+   "treated": {
+    "name": "保湿精华",
+    "normal": null,
+    "pre": 0.303646,
+    "post": 0.071748,
+    "pre_orders": 243,
+    "post_orders": 424,
+    "change": -0.231898,
+    "gap": null
+   },
+   "control": {
+    "name": "对照组合计",
+    "normal": null,
+    "pre": 0.027928,
+    "post": 0.045939,
+    "pre_orders": 400,
+    "post_orders": 331,
+    "change": 0.018011,
+    "gap": null
+   },
+   "controls": [
+    {
+     "name": "口红",
+     "normal": null,
+     "pre": 0.028305,
+     "post": 0.049235,
+     "pre_orders": 223,
+     "post_orders": 188,
+     "change": 0.020929,
+     "gap": 0.002091
+    },
+    {
+     "name": "防晒霜",
+     "normal": null,
+     "pre": 0.027453,
+     "post": 0.041606,
+     "pre_orders": 177,
+     "post_orders": 143,
+     "change": 0.014153,
+     "gap": 0.059779
+    }
+   ],
+   "summary": "退款率净下降 25.0 个百分点，达到净下降 10 个百分点的门槛。"
+  },
+  {
+   "id": "effect-19",
+   "seed": 9107,
+   "action": "restock",
+   "region": "south",
+   "target": "坚果礼盒",
+   "actual_onset": "2026-12-23",
+   "onset": "2026-12-23",
+   "truth": "effective",
+   "delay": 0,
+   "shared": false,
+   "verdict": "effective",
+   "reason": null,
+   "kind": "correct",
+   "net": 0.996155,
+   "treated": {
+    "name": "坚果礼盒",
+    "normal": 242.75,
+    "pre": 0.0,
+    "post": 258.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": 1.062822,
+    "gap": null
+   },
+   "control": {
+    "name": "对照组合计",
+    "normal": 225.0,
+    "pre": 203.0,
+    "post": 218.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": 0.066667,
+    "gap": null
+   },
+   "controls": [
+    {
+     "name": "有机牛奶",
+     "normal": 124.0,
+     "pre": 109.0,
+     "post": 105.0,
+     "pre_orders": null,
+     "post_orders": null,
+     "change": -0.032258,
+     "gap": 0.100237
+    },
+    {
+     "name": "挂耳咖啡",
+     "normal": 101.0,
+     "pre": 94.0,
+     "post": 113.0,
+     "pre_orders": null,
+     "post_orders": null,
+     "change": 0.188119,
+     "gap": 0.134579
+    }
+   ],
+   "summary": "销量净恢复 99.6 个百分点，达到净恢复 30 个百分点的门槛。"
+  },
+  {
+   "id": "effect-20",
+   "seed": 9107,
+   "action": "adjust_budget",
+   "region": "southwest",
+   "target": "App",
+   "actual_onset": "2026-12-23",
+   "onset": "2026-12-23",
+   "truth": "ineffective",
+   "delay": 0,
+   "shared": false,
+   "verdict": "ineffective",
+   "reason": null,
+   "kind": "correct",
+   "net": 0.032136,
+   "treated": {
+    "name": "App",
+    "normal": 11686.0,
+    "pre": 6977.0,
+    "post": 7177.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": 0.017114,
+    "gap": null
+   },
+   "control": {
+    "name": "对照组合计",
+    "normal": 11450.5,
+    "pre": 11774.0,
+    "post": 11602.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": -0.015021,
+    "gap": null
+   },
+   "controls": [
+    {
+     "name": "网页",
+     "normal": 3772.25,
+     "pre": 3974.0,
+     "post": 3804.0,
+     "pre_orders": null,
+     "post_orders": null,
+     "change": -0.045066,
+     "gap": 0.002666
+    },
+    {
+     "name": "小程序",
+     "normal": 7678.25,
+     "pre": 7800.0,
+     "post": 7798.0,
+     "pre_orders": null,
+     "post_orders": null,
+     "change": -0.00026,
+     "gap": 0.029636
+    }
+   ],
+   "summary": "访客数净恢复 3.2 个百分点，未达到净恢复 30 个百分点的门槛。"
+  },
+  {
+   "id": "effect-21",
+   "seed": 9107,
+   "action": "investigate_quality",
+   "region": "east",
+   "target": "空气炸锅",
+   "actual_onset": "2026-12-16",
+   "onset": "2026-12-16",
+   "truth": "effective",
+   "delay": 0,
+   "shared": false,
+   "verdict": "effective",
+   "reason": null,
+   "kind": "correct",
+   "net": -0.214773,
+   "treated": {
+    "name": "空气炸锅",
+    "normal": null,
+    "pre": 0.282415,
+    "post": 0.079587,
+    "pre_orders": 278,
+    "post_orders": 516,
+    "change": -0.202828,
+    "gap": null
+   },
+   "control": {
+    "name": "对照组合计",
+    "normal": null,
+    "pre": 0.042439,
+    "post": 0.054384,
+    "pre_orders": 254,
+    "post_orders": 246,
+    "change": 0.011945,
+    "gap": null
+   },
+   "controls": [
+    {
+     "name": "扫地机器人",
+     "normal": null,
+     "pre": 0.042439,
+     "post": 0.054384,
+     "pre_orders": 254,
+     "post_orders": 246,
+     "change": 0.011945,
+     "gap": 0.073715
+    }
+   ],
+   "summary": "退款率净下降 21.5 个百分点，达到净下降 10 个百分点的门槛。"
+  },
+  {
+   "id": "effect-22",
+   "seed": 9108,
+   "action": "restock",
+   "region": "southwest",
+   "target": "坚果礼盒",
+   "actual_onset": "2026-12-23",
+   "onset": "2026-12-23",
+   "truth": "effective",
+   "delay": 0,
+   "shared": false,
+   "verdict": "effective",
+   "reason": null,
+   "kind": "correct",
+   "net": 0.340574,
+   "treated": {
+    "name": "坚果礼盒",
+    "normal": 157.0,
+    "pre": 0.0,
+    "post": 135.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": 0.859873,
+    "gap": null
+   },
+   "control": {
+    "name": "对照组合计",
+    "normal": 71.25,
+    "pre": 57.0,
+    "post": 94.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": 0.519298,
+    "gap": null
+   },
+   "controls": [
+    {
+     "name": "有机牛奶",
+     "normal": 71.25,
+     "pre": 57.0,
+     "post": 94.0,
+     "pre_orders": null,
+     "post_orders": null,
+     "change": 0.519298,
+     "gap": 0.081708
+    }
+   ],
+   "summary": "销量净恢复 34.1 个百分点，达到净恢复 30 个百分点的门槛。"
+  },
+  {
+   "id": "effect-23",
+   "seed": 9108,
+   "action": "adjust_budget",
+   "region": "north",
+   "target": "App",
+   "actual_onset": "2026-12-23",
+   "onset": "2026-12-23",
+   "truth": "effective",
+   "delay": 0,
+   "shared": false,
+   "verdict": "effective",
+   "reason": null,
+   "kind": "correct",
+   "net": 0.39363,
+   "treated": {
+    "name": "App",
+    "normal": 16689.25,
+    "pre": 9838.0,
+    "post": 16336.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": 0.389352,
+    "gap": null
+   },
+   "control": {
+    "name": "对照组合计",
+    "normal": 16597.0,
+    "pre": 17027.0,
+    "post": 16956.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": -0.004278,
+    "gap": null
+   },
+   "controls": [
+    {
+     "name": "小程序",
+     "normal": 11023.5,
+     "pre": 11436.0,
+     "post": 11245.0,
+     "pre_orders": null,
+     "post_orders": null,
+     "change": -0.017327,
+     "gap": 0.017117
+    },
+    {
+     "name": "网页",
+     "normal": 5573.5,
+     "pre": 5591.0,
+     "post": 5711.0,
+     "pre_orders": null,
+     "post_orders": null,
+     "change": 0.02153,
+     "gap": 0.017362
+    }
+   ],
+   "summary": "访客数净恢复 39.4 个百分点，达到净恢复 30 个百分点的门槛。"
+  },
+  {
+   "id": "effect-24",
+   "seed": 9108,
+   "action": "investigate_quality",
+   "region": "east",
+   "target": "羊毛大衣",
+   "actual_onset": "2026-12-16",
+   "onset": "2026-12-16",
+   "truth": "delayed",
+   "delay": 4,
+   "shared": false,
+   "verdict": "effective",
+   "reason": null,
+   "kind": "correct",
+   "net": -0.107983,
+   "treated": {
+    "name": "羊毛大衣",
+    "normal": null,
+    "pre": 0.272271,
+    "post": 0.154606,
+    "pre_orders": 259,
+    "post_orders": 426,
+    "change": -0.117665,
+    "gap": null
+   },
+   "control": {
+    "name": "对照组合计",
+    "normal": null,
+    "pre": 0.073253,
+    "post": 0.063572,
+    "pre_orders": 309,
+    "post_orders": 248,
+    "change": -0.009682,
+    "gap": null
+   },
+   "controls": [
+    {
+     "name": "纯棉T恤",
+     "normal": null,
+     "pre": 0.066461,
+     "post": 0.059006,
+     "pre_orders": 141,
+     "post_orders": 113,
+     "change": -0.007455,
+     "gap": 0.019216
+    },
+    {
+     "name": "运动鞋",
+     "normal": null,
+     "pre": 0.078954,
+     "post": 0.067393,
+     "pre_orders": 168,
+     "post_orders": 135,
+     "change": -0.011561,
+     "gap": 0.1836
+    }
+   ],
+   "summary": "退款率净下降 10.8 个百分点，达到净下降 10 个百分点的门槛。"
+  },
+  {
+   "id": "effect-25",
+   "seed": 9109,
+   "action": "restock",
+   "region": "south",
+   "target": "坚果礼盒",
+   "actual_onset": "2026-12-23",
+   "onset": "2026-12-23",
+   "truth": "effective",
+   "delay": 0,
+   "shared": false,
+   "verdict": "effective",
+   "reason": null,
+   "kind": "correct",
+   "net": 1.077478,
+   "treated": {
+    "name": "坚果礼盒",
+    "normal": 251.0,
+    "pre": 0.0,
+    "post": 276.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": 1.099602,
+    "gap": null
+   },
+   "control": {
+    "name": "对照组合计",
+    "normal": 226.0,
+    "pre": 231.0,
+    "post": 236.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": 0.022124,
+    "gap": null
+   },
+   "controls": [
+    {
+     "name": "挂耳咖啡",
+     "normal": 111.5,
+     "pre": 103.0,
+     "post": 115.0,
+     "pre_orders": null,
+     "post_orders": null,
+     "change": 0.107623,
+     "gap": 0.070158
+    },
+    {
+     "name": "有机牛奶",
+     "normal": 114.5,
+     "pre": 128.0,
+     "post": 121.0,
+     "pre_orders": null,
+     "post_orders": null,
+     "change": -0.061135,
+     "gap": 0.124703
+    }
+   ],
+   "summary": "销量净恢复 107.7 个百分点，达到净恢复 30 个百分点的门槛。"
+  },
+  {
+   "id": "effect-26",
+   "seed": 9109,
+   "action": "adjust_budget",
+   "region": "north",
+   "target": "小程序",
+   "actual_onset": "2026-12-23",
+   "onset": "2026-12-23",
+   "truth": "effective",
+   "delay": 0,
+   "shared": false,
+   "verdict": "effective",
+   "reason": null,
+   "kind": "correct",
+   "net": 0.33765,
+   "treated": {
+    "name": "小程序",
+    "normal": 11376.5,
+    "pre": 7127.0,
+    "post": 11155.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": 0.354063,
+    "gap": null
+   },
+   "control": {
+    "name": "对照组合计",
+    "normal": 22360.25,
+    "pre": 21799.0,
+    "post": 22166.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": 0.016413,
+    "gap": null
+   },
+   "controls": [
+    {
+     "name": "App",
+     "normal": 16787.25,
+     "pre": 16296.0,
+     "post": 16615.0,
+     "pre_orders": null,
+     "post_orders": null,
+     "change": 0.019003,
+     "gap": 0.035462
+    },
+    {
+     "name": "网页",
+     "normal": 5573.0,
+     "pre": 5503.0,
+     "post": 5551.0,
+     "pre_orders": null,
+     "post_orders": null,
+     "change": 0.008613,
+     "gap": 0.05126
+    }
+   ],
+   "summary": "访客数净恢复 33.8 个百分点，达到净恢复 30 个百分点的门槛。"
+  },
+  {
+   "id": "effect-27",
+   "seed": 9109,
+   "action": "investigate_quality",
+   "region": "east",
+   "target": "降噪耳机",
+   "actual_onset": "2026-12-16",
+   "onset": "2026-12-16",
+   "truth": "effective",
+   "delay": 0,
+   "shared": false,
+   "verdict": "effective",
+   "reason": null,
+   "kind": "correct",
+   "net": -0.266537,
+   "treated": {
+    "name": "降噪耳机",
+    "normal": null,
+    "pre": 0.318066,
+    "post": 0.083288,
+    "pre_orders": 261,
+    "post_orders": 536,
+    "change": -0.234778,
+    "gap": null
+   },
+   "control": {
+    "name": "对照组合计",
+    "normal": null,
+    "pre": 0.032328,
+    "post": 0.064088,
+    "pre_orders": 447,
+    "post_orders": 415,
+    "change": 0.031759,
+    "gap": null
+   },
+   "controls": [
+    {
+     "name": "机械键盘",
+     "normal": null,
+     "pre": 0.037918,
+     "post": 0.045754,
+     "pre_orders": 206,
+     "post_orders": 189,
+     "change": 0.007836,
+     "gap": 0.095773
+    },
+    {
+     "name": "充电宝",
+     "normal": null,
+     "pre": 0.027551,
+     "post": 0.07942,
+     "pre_orders": 241,
+     "post_orders": 226,
+     "change": 0.051869,
+     "gap": 0.136782
+    }
+   ],
+   "summary": "退款率净下降 26.7 个百分点，达到净下降 10 个百分点的门槛。"
+  },
+  {
+   "id": "effect-28",
+   "seed": 9110,
+   "action": "restock",
+   "region": "east",
+   "target": "羊毛大衣",
+   "actual_onset": "2026-12-23",
+   "onset": "2026-12-23",
+   "truth": "effective",
+   "delay": 0,
+   "shared": false,
+   "verdict": "effective",
+   "reason": null,
+   "kind": "correct",
+   "net": 0.956062,
+   "treated": {
+    "name": "羊毛大衣",
+    "normal": 302.5,
+    "pre": 0.0,
+    "post": 296.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": 0.978512,
+    "gap": null
+   },
+   "control": {
+    "name": "对照组合计",
+    "normal": 267.25,
+    "pre": 268.0,
+    "post": 274.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": 0.022451,
+    "gap": null
+   },
+   "controls": [
+    {
+     "name": "运动鞋",
+     "normal": 115.75,
+     "pre": 120.0,
+     "post": 122.0,
+     "pre_orders": null,
+     "post_orders": null,
+     "change": 0.017279,
+     "gap": 0.033014
+    },
+    {
+     "name": "纯棉T恤",
+     "normal": 151.5,
+     "pre": 148.0,
+     "post": 152.0,
+     "pre_orders": null,
+     "post_orders": null,
+     "change": 0.026403,
+     "gap": 0.064326
+    }
+   ],
+   "summary": "销量净恢复 95.6 个百分点，达到净恢复 30 个百分点的门槛。"
+  },
+  {
+   "id": "effect-29",
+   "seed": 9110,
+   "action": "adjust_budget",
+   "region": "south",
+   "target": "小程序",
+   "actual_onset": "2026-12-23",
+   "onset": "2026-12-23",
+   "truth": "effective",
+   "delay": 0,
+   "shared": false,
+   "verdict": "effective",
+   "reason": null,
+   "kind": "correct",
+   "net": 0.435012,
+   "treated": {
+    "name": "小程序",
+    "normal": 13367.75,
+    "pre": 7767.0,
+    "post": 13457.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": 0.425651,
+    "gap": null
+   },
+   "control": {
+    "name": "对照组合计",
+    "normal": 26493.0,
+    "pre": 26609.0,
+    "post": 26361.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": -0.009361,
+    "gap": null
+   },
+   "controls": [
+    {
+     "name": "网页",
+     "normal": 6660.75,
+     "pre": 6649.0,
+     "post": 6555.0,
+     "pre_orders": null,
+     "post_orders": null,
+     "change": -0.014113,
+     "gap": 0.013183
+    },
+    {
+     "name": "App",
+     "normal": 19832.25,
+     "pre": 19960.0,
+     "post": 19806.0,
+     "pre_orders": null,
+     "post_orders": null,
+     "change": -0.007765,
+     "gap": 0.025982
+    }
+   ],
+   "summary": "访客数净恢复 43.5 个百分点，达到净恢复 30 个百分点的门槛。"
+  },
+  {
+   "id": "effect-30",
+   "seed": 9110,
+   "action": "investigate_quality",
+   "region": "north",
+   "target": "降噪耳机",
+   "actual_onset": "2026-12-16",
+   "onset": "2026-12-16",
+   "truth": "effective",
+   "delay": 0,
+   "shared": false,
+   "verdict": "effective",
+   "reason": null,
+   "kind": "correct",
+   "net": -0.288392,
+   "treated": {
+    "name": "降噪耳机",
+    "normal": null,
+    "pre": 0.36443,
+    "post": 0.064818,
+    "pre_orders": 182,
+    "post_orders": 347,
+    "change": -0.299612,
+    "gap": null
+   },
+   "control": {
+    "name": "对照组合计",
+    "normal": null,
+    "pre": 0.063799,
+    "post": 0.052578,
+    "pre_orders": 234,
+    "post_orders": 227,
+    "change": -0.01122,
+    "gap": null
+   },
+   "controls": [
+    {
+     "name": "机械键盘",
+     "normal": null,
+     "pre": 0.063663,
+     "post": 0.055387,
+     "pre_orders": 122,
+     "post_orders": 120,
+     "change": -0.008275,
+     "gap": 0.028212
+    },
+    {
+     "name": "充电宝",
+     "normal": null,
+     "pre": 0.063947,
+     "post": 0.049428,
+     "pre_orders": 112,
+     "post_orders": 107,
+     "change": -0.014519,
+     "gap": 0.186416
+    }
+   ],
+   "summary": "退款率净下降 28.8 个百分点，达到净下降 10 个百分点的门槛。"
+  },
+  {
+   "id": "effect-31",
+   "seed": 9111,
+   "action": "restock",
+   "region": "north",
+   "target": "空气炸锅",
+   "actual_onset": "2026-12-23",
+   "onset": "2026-12-23",
+   "truth": "effective",
+   "delay": 0,
+   "shared": false,
+   "verdict": "effective",
+   "reason": null,
+   "kind": "correct",
+   "net": 0.818326,
+   "treated": {
+    "name": "空气炸锅",
+    "normal": 218.75,
+    "pre": 0.0,
+    "post": 232.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": 1.060571,
+    "gap": null
+   },
+   "control": {
+    "name": "对照组合计",
+    "normal": 169.25,
+    "pre": 140.0,
+    "post": 181.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": 0.242245,
+    "gap": null
+   },
+   "controls": [
+    {
+     "name": "电热水壶",
+     "normal": 80.5,
+     "pre": 60.0,
+     "post": 78.0,
+     "pre_orders": null,
+     "post_orders": null,
+     "change": 0.223602,
+     "gap": 0.052934
+    },
+    {
+     "name": "扫地机器人",
+     "normal": 88.75,
+     "pre": 80.0,
+     "post": 103.0,
+     "pre_orders": null,
+     "post_orders": null,
+     "change": 0.259155,
+     "gap": 0.190111
+    }
+   ],
+   "summary": "销量净恢复 81.8 个百分点，达到净恢复 30 个百分点的门槛。"
+  },
+  {
+   "id": "effect-32",
+   "seed": 9111,
+   "action": "adjust_budget",
+   "region": "south",
+   "target": "App",
+   "actual_onset": "2026-12-23",
+   "onset": "2026-12-23",
+   "truth": "effective",
+   "delay": 0,
+   "shared": false,
+   "verdict": "effective",
+   "reason": null,
+   "kind": "correct",
+   "net": 0.374938,
+   "treated": {
+    "name": "App",
+    "normal": 19994.5,
+    "pre": 12234.0,
+    "post": 20573.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": 0.417065,
+    "gap": null
+   },
+   "control": {
+    "name": "对照组合计",
+    "normal": 19773.5,
+    "pre": 19807.0,
+    "post": 20640.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": 0.042127,
+    "gap": null
+   },
+   "controls": [
+    {
+     "name": "小程序",
+     "normal": 13095.25,
+     "pre": 12764.0,
+     "post": 13782.0,
+     "pre_orders": null,
+     "post_orders": null,
+     "change": 0.077738,
+     "gap": 0.000986
+    },
+    {
+     "name": "网页",
+     "normal": 6678.25,
+     "pre": 7043.0,
+     "post": 6858.0,
+     "pre_orders": null,
+     "post_orders": null,
+     "change": -0.027702,
+     "gap": 0.019784
+    }
+   ],
+   "summary": "访客数净恢复 37.5 个百分点，达到净恢复 30 个百分点的门槛。"
+  },
+  {
+   "id": "effect-33",
+   "seed": 9111,
+   "action": "investigate_quality",
+   "region": "southwest",
+   "target": "降噪耳机",
+   "actual_onset": "2026-12-16",
+   "onset": "2026-12-16",
+   "truth": "ineffective",
+   "delay": 0,
+   "shared": false,
+   "verdict": "ineffective",
+   "reason": null,
+   "kind": "correct",
+   "net": 0.137167,
+   "treated": {
+    "name": "降噪耳机",
+    "normal": null,
+    "pre": 0.311639,
+    "post": 0.373839,
+    "pre_orders": 144,
+    "post_orders": 144,
+    "change": 0.0622,
+    "gap": null
+   },
+   "control": {
+    "name": "对照组合计",
+    "normal": null,
+    "pre": 0.088826,
+    "post": 0.01386,
+    "pre_orders": 120,
+    "post_orders": 124,
+    "change": -0.074967,
+    "gap": null
+   },
+   "controls": [
+    {
+     "name": "机械键盘",
+     "normal": null,
+     "pre": 0.088826,
+     "post": 0.01386,
+     "pre_orders": 120,
+     "post_orders": 124,
+     "change": -0.074967,
+     "gap": 0.170032
+    }
+   ],
+   "summary": "退款率净上升 13.7 个百分点，未达到净下降 10 个百分点的门槛。"
+  },
+  {
+   "id": "effect-34",
+   "seed": 9112,
+   "action": "restock",
+   "region": "southwest",
+   "target": "保湿精华",
+   "actual_onset": "2026-12-23",
+   "onset": "2026-12-23",
+   "truth": "delayed",
+   "delay": 5,
+   "shared": false,
+   "verdict": "inconclusive",
+   "reason": "no_control",
+   "kind": "inconclusive",
+   "net": null,
+   "treated": {
+    "name": "保湿精华",
+    "normal": 162.0,
+    "pre": 0.0,
+    "post": 44.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": 0.271605,
+    "gap": null
+   },
+   "control": null,
+   "controls": [],
+   "summary": "没有找到未被干预、且异常前 4 周趋势相近的同类对象，缺少对照组。"
+  },
+  {
+   "id": "effect-35",
+   "seed": 9112,
+   "action": "adjust_budget",
+   "region": "south",
+   "target": "小程序",
+   "actual_onset": "2026-12-23",
+   "onset": "2026-12-23",
+   "truth": "effective",
+   "delay": 0,
+   "shared": false,
+   "verdict": "effective",
+   "reason": null,
+   "kind": "correct",
+   "net": 0.442555,
+   "treated": {
+    "name": "小程序",
+    "normal": 13181.0,
+    "pre": 7961.0,
+    "post": 13549.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": 0.423944,
+    "gap": null
+   },
+   "control": {
+    "name": "对照组合计",
+    "normal": 26704.25,
+    "pre": 26192.0,
+    "post": 25695.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": -0.018611,
+    "gap": null
+   },
+   "controls": [
+    {
+     "name": "网页",
+     "normal": 6643.25,
+     "pre": 6571.0,
+     "post": 6431.0,
+     "pre_orders": null,
+     "post_orders": null,
+     "change": -0.021074,
+     "gap": 0.004689
+    },
+    {
+     "name": "App",
+     "normal": 20061.0,
+     "pre": 19621.0,
+     "post": 19264.0,
+     "pre_orders": null,
+     "post_orders": null,
+     "change": -0.017796,
+     "gap": 0.034154
+    }
+   ],
+   "summary": "访客数净恢复 44.3 个百分点，达到净恢复 30 个百分点的门槛。"
+  },
+  {
+   "id": "effect-36",
+   "seed": 9112,
+   "action": "investigate_quality",
+   "region": "east",
+   "target": "空气炸锅",
+   "actual_onset": "2026-12-16",
+   "onset": "2026-12-16",
+   "truth": "effective",
+   "delay": 0,
+   "shared": false,
+   "verdict": "effective",
+   "reason": null,
+   "kind": "correct",
+   "net": -0.246802,
+   "treated": {
+    "name": "空气炸锅",
+    "normal": null,
+    "pre": 0.307808,
+    "post": 0.089535,
+    "pre_orders": 273,
+    "post_orders": 480,
+    "change": -0.218273,
+    "gap": null
+   },
+   "control": {
+    "name": "对照组合计",
+    "normal": null,
+    "pre": 0.041601,
+    "post": 0.07013,
+    "pre_orders": 257,
+    "post_orders": 280,
+    "change": 0.028529,
+    "gap": null
+   },
+   "controls": [
+    {
+     "name": "扫地机器人",
+     "normal": null,
+     "pre": 0.041601,
+     "post": 0.07013,
+     "pre_orders": 257,
+     "post_orders": 280,
+     "change": 0.028529,
+     "gap": 0.085425
+    }
+   ],
+   "summary": "退款率净下降 24.7 个百分点，达到净下降 10 个百分点的门槛。"
+  },
+  {
+   "id": "effect-37",
+   "seed": 9113,
+   "action": "restock",
+   "region": "south",
+   "target": "坚果礼盒",
+   "actual_onset": "2026-12-23",
+   "onset": "2026-12-23",
+   "truth": "delayed",
+   "delay": 5,
+   "shared": false,
+   "verdict": "ineffective",
+   "reason": null,
+   "kind": "miss",
+   "net": -0.041389,
+   "treated": {
+    "name": "坚果礼盒",
+    "normal": 257.5,
+    "pre": 0.0,
+    "post": 64.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": 0.248544,
+    "gap": null
+   },
+   "control": {
+    "name": "对照组合计",
+    "normal": 186.25,
+    "pre": 164.0,
+    "post": 218.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": 0.289933,
+    "gap": null
+   },
+   "controls": [
+    {
+     "name": "有机牛奶",
+     "normal": 88.25,
+     "pre": 93.0,
+     "post": 94.0,
+     "pre_orders": null,
+     "post_orders": null,
+     "change": 0.011331,
+     "gap": 0.155963
+    },
+    {
+     "name": "挂耳咖啡",
+     "normal": 98.0,
+     "pre": 71.0,
+     "post": 124.0,
+     "pre_orders": null,
+     "post_orders": null,
+     "change": 0.540816,
+     "gap": 0.170515
+    }
+   ],
+   "summary": "销量净下降 4.1 个百分点，未达到净恢复 30 个百分点的门槛。"
+  },
+  {
+   "id": "effect-38",
+   "seed": 9113,
+   "action": "adjust_budget",
+   "region": "southwest",
+   "target": "小程序",
+   "actual_onset": "2026-12-23",
+   "onset": "2026-12-23",
+   "truth": "effective",
+   "delay": 0,
+   "shared": false,
+   "verdict": "effective",
+   "reason": null,
+   "kind": "correct",
+   "net": 0.413804,
+   "treated": {
+    "name": "小程序",
+    "normal": 7672.25,
+    "pre": 4511.0,
+    "post": 7763.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": 0.423865,
+    "gap": null
+   },
+   "control": {
+    "name": "对照组合计",
+    "normal": 15603.75,
+    "pre": 15942.0,
+    "post": 16099.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": 0.010062,
+    "gap": null
+   },
+   "controls": [
+    {
+     "name": "网页",
+     "normal": 3876.25,
+     "pre": 4066.0,
+     "post": 3849.0,
+     "pre_orders": null,
+     "post_orders": null,
+     "change": -0.055982,
+     "gap": 0.029583
+    },
+    {
+     "name": "App",
+     "normal": 11727.5,
+     "pre": 11876.0,
+     "post": 12250.0,
+     "pre_orders": null,
+     "post_orders": null,
+     "change": 0.031891,
+     "gap": 0.034229
+    }
+   ],
+   "summary": "访客数净恢复 41.4 个百分点，达到净恢复 30 个百分点的门槛。"
+  },
+  {
+   "id": "effect-39",
+   "seed": 9113,
+   "action": "investigate_quality",
+   "region": "north",
+   "target": "降噪耳机",
+   "actual_onset": "2026-12-16",
+   "onset": "2026-12-16",
+   "truth": "effective",
+   "delay": 0,
+   "shared": false,
+   "verdict": "effective",
+   "reason": null,
+   "kind": "correct",
+   "net": -0.293276,
+   "treated": {
+    "name": "降噪耳机",
+    "normal": null,
+    "pre": 0.376566,
+    "post": 0.08721,
+    "pre_orders": 182,
+    "post_orders": 326,
+    "change": -0.289356,
+    "gap": null
+   },
+   "control": {
+    "name": "对照组合计",
+    "normal": null,
+    "pre": 0.032522,
+    "post": 0.036443,
+    "pre_orders": 225,
+    "post_orders": 173,
+    "change": 0.00392,
+    "gap": null
+   },
+   "controls": [
+    {
+     "name": "充电宝",
+     "normal": null,
+     "pre": 0.026614,
+     "post": 0.040534,
+     "pre_orders": 118,
+     "post_orders": 80,
+     "change": 0.01392,
+     "gap": 0.136585
+    },
+    {
+     "name": "机械键盘",
+     "normal": null,
+     "pre": 0.039038,
+     "post": 0.032924,
+     "pre_orders": 107,
+     "post_orders": 93,
+     "change": -0.006115,
+     "gap": 0.145656
+    }
+   ],
+   "summary": "退款率净下降 29.3 个百分点，达到净下降 10 个百分点的门槛。"
+  },
+  {
+   "id": "effect-40",
+   "seed": 9114,
+   "action": "restock",
+   "region": "southwest",
+   "target": "坚果礼盒",
+   "actual_onset": "2026-12-23",
+   "onset": "2026-12-23",
+   "truth": "effective",
+   "delay": 0,
+   "shared": false,
+   "verdict": "inconclusive",
+   "reason": "no_control",
+   "kind": "inconclusive",
+   "net": null,
+   "treated": {
+    "name": "坚果礼盒",
+    "normal": 155.5,
+    "pre": 0.0,
+    "post": 151.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": 0.971061,
+    "gap": null
+   },
+   "control": null,
+   "controls": [],
+   "summary": "没有找到未被干预、且异常前 4 周趋势相近的同类对象，缺少对照组。"
+  },
+  {
+   "id": "effect-41",
+   "seed": 9114,
+   "action": "adjust_budget",
+   "region": "east",
+   "target": "小程序",
+   "actual_onset": "2026-12-23",
+   "onset": "2026-12-23",
+   "truth": "effective",
+   "delay": 0,
+   "shared": false,
+   "verdict": "effective",
+   "reason": null,
+   "kind": "correct",
+   "net": 0.396994,
+   "treated": {
+    "name": "小程序",
+    "normal": 16743.25,
+    "pre": 10022.0,
+    "post": 16748.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": 0.401714,
+    "gap": null
+   },
+   "control": {
+    "name": "对照组合计",
+    "normal": 33470.25,
+    "pre": 32978.0,
+    "post": 33136.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": 0.004721,
+    "gap": null
+   },
+   "controls": [
+    {
+     "name": "App",
+     "normal": 25241.5,
+     "pre": 24510.0,
+     "post": 25096.0,
+     "pre_orders": null,
+     "post_orders": null,
+     "change": 0.023216,
+     "gap": 0.004729
+    },
+    {
+     "name": "网页",
+     "normal": 8228.75,
+     "pre": 8468.0,
+     "post": 8040.0,
+     "pre_orders": null,
+     "post_orders": null,
+     "change": -0.052013,
+     "gap": 0.023745
+    }
+   ],
+   "summary": "访客数净恢复 39.7 个百分点，达到净恢复 30 个百分点的门槛。"
+  },
+  {
+   "id": "effect-42",
+   "seed": 9114,
+   "action": "investigate_quality",
+   "region": "north",
+   "target": "羊毛大衣",
+   "actual_onset": "2026-12-16",
+   "onset": "2026-12-16",
+   "truth": "rebound",
+   "delay": 0,
+   "shared": false,
+   "verdict": "effective",
+   "reason": null,
+   "kind": "false_positive",
+   "net": -0.138261,
+   "treated": {
+    "name": "羊毛大衣",
+    "normal": null,
+    "pre": 0.321526,
+    "post": 0.164872,
+    "pre_orders": 190,
+    "post_orders": 186,
+    "change": -0.156654,
+    "gap": null
+   },
+   "control": {
+    "name": "对照组合计",
+    "normal": null,
+    "pre": 0.050578,
+    "post": 0.032186,
+    "pre_orders": 221,
+    "post_orders": 212,
+    "change": -0.018392,
+    "gap": null
+   },
+   "controls": [
+    {
+     "name": "纯棉T恤",
+     "normal": null,
+     "pre": 0.082978,
+     "post": 0.030501,
+     "pre_orders": 100,
+     "post_orders": 83,
+     "change": -0.052477,
+     "gap": 0.080148
+    },
+    {
+     "name": "运动鞋",
+     "normal": null,
+     "pre": 0.023801,
+     "post": 0.03327,
+     "pre_orders": 121,
+     "post_orders": 129,
+     "change": 0.009469,
+     "gap": 0.105096
+    }
+   ],
+   "summary": "退款率净下降 13.8 个百分点，达到净下降 10 个百分点的门槛。"
+  },
+  {
+   "id": "effect-43",
+   "seed": 9115,
+   "action": "restock",
+   "region": "east",
+   "target": "空气炸锅",
+   "actual_onset": "2026-12-23",
+   "onset": "2026-12-23",
+   "truth": "rebound",
+   "delay": 0,
+   "shared": true,
+   "verdict": "ineffective",
+   "reason": null,
+   "kind": "correct",
+   "net": 0.207108,
+   "treated": {
+    "name": "空气炸锅",
+    "normal": 327.0,
+    "pre": 0.0,
+    "post": 223.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": 0.681957,
+    "gap": null
+   },
+   "control": {
+    "name": "对照组合计",
+    "normal": 248.5,
+    "pre": 227.0,
+    "post": 345.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": 0.474849,
+    "gap": null
+   },
+   "controls": [
+    {
+     "name": "电热水壶",
+     "normal": 123.5,
+     "pre": 125.0,
+     "post": 167.0,
+     "pre_orders": null,
+     "post_orders": null,
+     "change": 0.340081,
+     "gap": 0.060222
+    },
+    {
+     "name": "扫地机器人",
+     "normal": 125.0,
+     "pre": 102.0,
+     "post": 178.0,
+     "pre_orders": null,
+     "post_orders": null,
+     "change": 0.608,
+     "gap": 0.092331
+    }
+   ],
+   "summary": "销量净恢复 20.7 个百分点，未达到净恢复 30 个百分点的门槛。"
+  },
+  {
+   "id": "effect-44",
+   "seed": 9115,
+   "action": "adjust_budget",
+   "region": "north",
+   "target": "App",
+   "actual_onset": "2026-12-23",
+   "onset": "2026-12-23",
+   "truth": "effective",
+   "delay": 0,
+   "shared": false,
+   "verdict": "effective",
+   "reason": null,
+   "kind": "correct",
+   "net": 0.395148,
+   "treated": {
+    "name": "App",
+    "normal": 16671.5,
+    "pre": 10438.0,
+    "post": 16642.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": 0.372132,
+    "gap": null
+   },
+   "control": {
+    "name": "对照组合计",
+    "normal": 16597.0,
+    "pre": 17209.0,
+    "post": 16827.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": -0.023016,
+    "gap": null
+   },
+   "controls": [
+    {
+     "name": "网页",
+     "normal": 5612.75,
+     "pre": 5589.0,
+     "post": 5598.0,
+     "pre_orders": null,
+     "post_orders": null,
+     "change": 0.001603,
+     "gap": 0.000577
+    },
+    {
+     "name": "小程序",
+     "normal": 10984.25,
+     "pre": 11620.0,
+     "post": 11229.0,
+     "pre_orders": null,
+     "post_orders": null,
+     "change": -0.035596,
+     "gap": 0.051307
+    }
+   ],
+   "summary": "访客数净恢复 39.5 个百分点，达到净恢复 30 个百分点的门槛。"
+  },
+  {
+   "id": "effect-45",
+   "seed": 9115,
+   "action": "investigate_quality",
+   "region": "south",
+   "target": "羊毛大衣",
+   "actual_onset": "2026-12-16",
+   "onset": "2026-12-23",
+   "truth": "effective",
+   "delay": 0,
+   "shared": false,
+   "verdict": "inconclusive",
+   "reason": "no_control",
+   "kind": "inconclusive",
+   "net": null,
+   "treated": {
+    "name": "羊毛大衣",
+    "normal": null,
+    "pre": 0.248998,
+    "post": 0.04676,
+    "pre_orders": 225,
+    "post_orders": 449,
+    "change": -0.202238,
+    "gap": null
+   },
+   "control": null,
+   "controls": [],
+   "summary": "没有找到未被干预、且异常前 4 周趋势相近的同类对象，缺少对照组。"
+  },
+  {
+   "id": "effect-46",
+   "seed": 9116,
+   "action": "restock",
+   "region": "southwest",
+   "target": "降噪耳机",
+   "actual_onset": "2026-12-23",
+   "onset": "2026-12-23",
+   "truth": "effective",
+   "delay": 0,
+   "shared": false,
+   "verdict": "effective",
+   "reason": null,
+   "kind": "correct",
+   "net": 0.849841,
+   "treated": {
+    "name": "降噪耳机",
+    "normal": 155.0,
+    "pre": 0.0,
+    "post": 151.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": 0.974194,
+    "gap": null
+   },
+   "control": {
+    "name": "对照组合计",
+    "normal": 96.5,
+    "pre": 94.0,
+    "post": 106.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": 0.124352,
+    "gap": null
+   },
+   "controls": [
+    {
+     "name": "机械键盘",
+     "normal": 57.5,
+     "pre": 55.0,
+     "post": 63.0,
+     "pre_orders": null,
+     "post_orders": null,
+     "change": 0.13913,
+     "gap": 0.014098
+    },
+    {
+     "name": "充电宝",
+     "normal": 39.0,
+     "pre": 39.0,
+     "post": 43.0,
+     "pre_orders": null,
+     "post_orders": null,
+     "change": 0.102564,
+     "gap": 0.039474
+    }
+   ],
+   "summary": "销量净恢复 85.0 个百分点，达到净恢复 30 个百分点的门槛。"
+  },
+  {
+   "id": "effect-47",
+   "seed": 9116,
+   "action": "adjust_budget",
+   "region": "east",
+   "target": "App",
+   "actual_onset": "2026-12-23",
+   "onset": "2026-12-23",
+   "truth": "rebound",
+   "delay": 0,
+   "shared": true,
+   "verdict": "ineffective",
+   "reason": null,
+   "kind": "correct",
+   "net": -0.044867,
+   "treated": {
+    "name": "App",
+    "normal": 24848.25,
+    "pre": 15132.0,
+    "post": 23952.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": 0.354955,
+    "gap": null
+   },
+   "control": {
+    "name": "对照组合计",
+    "normal": 24636.0,
+    "pre": 25462.0,
+    "post": 35312.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": 0.399821,
+    "gap": null
+   },
+   "controls": [
+    {
+     "name": "网页",
+     "normal": 8190.5,
+     "pre": 8244.0,
+     "post": 11618.0,
+     "pre_orders": null,
+     "post_orders": null,
+     "change": 0.411941,
+     "gap": 0.00465
+    },
+    {
+     "name": "小程序",
+     "normal": 16445.5,
+     "pre": 17218.0,
+     "post": 23694.0,
+     "pre_orders": null,
+     "post_orders": null,
+     "change": 0.393786,
+     "gap": 0.040776
+    }
+   ],
+   "summary": "访客数净下降 4.5 个百分点，未达到净恢复 30 个百分点的门槛。"
+  },
+  {
+   "id": "effect-48",
+   "seed": 9116,
+   "action": "investigate_quality",
+   "region": "south",
+   "target": "坚果礼盒",
+   "actual_onset": "2026-12-16",
+   "onset": "2026-12-16",
+   "truth": "ineffective",
+   "delay": 0,
+   "shared": false,
+   "verdict": "ineffective",
+   "reason": null,
+   "kind": "correct",
+   "net": 0.129327,
+   "treated": {
+    "name": "坚果礼盒",
+    "normal": null,
+    "pre": 0.317902,
+    "post": 0.421487,
+    "pre_orders": 242,
+    "post_orders": 224,
+    "change": 0.103585,
+    "gap": null
+   },
+   "control": {
+    "name": "对照组合计",
+    "normal": null,
+    "pre": 0.047619,
+    "post": 0.021877,
+    "pre_orders": 130,
+    "post_orders": 144,
+    "change": -0.025742,
+    "gap": null
+   },
+   "controls": [
+    {
+     "name": "有机牛奶",
+     "normal": null,
+     "pre": 0.047619,
+     "post": 0.021877,
+     "pre_orders": 130,
+     "post_orders": 144,
+     "change": -0.025742,
+     "gap": 0.03329
+    }
+   ],
+   "summary": "退款率净上升 12.9 个百分点，未达到净下降 10 个百分点的门槛。"
+  },
+  {
+   "id": "effect-49",
+   "seed": 9117,
+   "action": "restock",
+   "region": "southwest",
+   "target": "羊毛大衣",
+   "actual_onset": "2026-12-23",
+   "onset": "2026-12-23",
+   "truth": "effective",
+   "delay": 0,
+   "shared": false,
+   "verdict": "effective",
+   "reason": null,
+   "kind": "correct",
+   "net": 0.406756,
+   "treated": {
+    "name": "羊毛大衣",
+    "normal": 156.25,
+    "pre": 0.0,
+    "post": 133.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": 0.8512,
+    "gap": null
+   },
+   "control": {
+    "name": "对照组合计",
+    "normal": 49.5,
+    "pre": 43.0,
+    "post": 65.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": 0.444444,
+    "gap": null
+   },
+   "controls": [
+    {
+     "name": "纯棉T恤",
+     "normal": 49.5,
+     "pre": 43.0,
+     "post": 65.0,
+     "pre_orders": null,
+     "post_orders": null,
+     "change": 0.444444,
+     "gap": 0.061557
+    }
+   ],
+   "summary": "销量净恢复 40.7 个百分点，达到净恢复 30 个百分点的门槛。"
+  },
+  {
+   "id": "effect-50",
+   "seed": 9117,
+   "action": "adjust_budget",
+   "region": "east",
+   "target": "App",
+   "actual_onset": "2026-12-23",
+   "onset": "2026-12-23",
+   "truth": "effective",
+   "delay": 0,
+   "shared": false,
+   "verdict": "effective",
+   "reason": null,
+   "kind": "correct",
+   "net": 0.394081,
+   "treated": {
+    "name": "App",
+    "normal": 25055.0,
+    "pre": 14438.0,
+    "post": 25127.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": 0.426621,
+    "gap": null
+   },
+   "control": {
+    "name": "对照组合计",
+    "normal": 25045.75,
+    "pre": 24738.0,
+    "post": 25553.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": 0.03254,
+    "gap": null
+   },
+   "controls": [
+    {
+     "name": "网页",
+     "normal": 8313.25,
+     "pre": 8387.0,
+     "post": 8355.0,
+     "pre_orders": null,
+     "post_orders": null,
+     "change": -0.003849,
+     "gap": 0.028263
+    },
+    {
+     "name": "小程序",
+     "normal": 16732.5,
+     "pre": 16351.0,
+     "post": 17198.0,
+     "pre_orders": null,
+     "post_orders": null,
+     "change": 0.05062,
+     "gap": 0.044172
+    }
+   ],
+   "summary": "访客数净恢复 39.4 个百分点，达到净恢复 30 个百分点的门槛。"
+  },
+  {
+   "id": "effect-51",
+   "seed": 9117,
+   "action": "investigate_quality",
+   "region": "south",
+   "target": "空气炸锅",
+   "actual_onset": "2026-12-16",
+   "onset": "2026-12-16",
+   "truth": "effective",
+   "delay": 0,
+   "shared": false,
+   "verdict": "effective",
+   "reason": null,
+   "kind": "correct",
+   "net": -0.278863,
+   "treated": {
+    "name": "空气炸锅",
+    "normal": null,
+    "pre": 0.300935,
+    "post": 0.085672,
+    "pre_orders": 195,
+    "post_orders": 385,
+    "change": -0.215263,
+    "gap": null
+   },
+   "control": {
+    "name": "对照组合计",
+    "normal": null,
+    "pre": 0.026106,
+    "post": 0.089707,
+    "pre_orders": 175,
+    "post_orders": 141,
+    "change": 0.063601,
+    "gap": null
+   },
+   "controls": [
+    {
+     "name": "扫地机器人",
+     "normal": null,
+     "pre": 0.026106,
+     "post": 0.089707,
+     "pre_orders": 175,
+     "post_orders": 141,
+     "change": 0.063601,
+     "gap": 0.080448
+    }
+   ],
+   "summary": "退款率净下降 27.9 个百分点，达到净下降 10 个百分点的门槛。"
+  },
+  {
+   "id": "effect-52",
+   "seed": 9118,
+   "action": "restock",
+   "region": "east",
+   "target": "降噪耳机",
+   "actual_onset": "2026-12-23",
+   "onset": "2026-12-23",
+   "truth": "effective",
+   "delay": 0,
+   "shared": false,
+   "verdict": "effective",
+   "reason": null,
+   "kind": "correct",
+   "net": 1.210934,
+   "treated": {
+    "name": "降噪耳机",
+    "normal": 296.5,
+    "pre": 0.0,
+    "post": 344.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": 1.160202,
+    "gap": null
+   },
+   "control": {
+    "name": "对照组合计",
+    "normal": 256.25,
+    "pre": 243.0,
+    "post": 230.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": -0.050732,
+    "gap": null
+   },
+   "controls": [
+    {
+     "name": "机械键盘",
+     "normal": 124.75,
+     "pre": 96.0,
+     "post": 102.0,
+     "pre_orders": null,
+     "post_orders": null,
+     "change": 0.048096,
+     "gap": 0.05326
+    },
+    {
+     "name": "充电宝",
+     "normal": 131.5,
+     "pre": 147.0,
+     "post": 128.0,
+     "pre_orders": null,
+     "post_orders": null,
+     "change": -0.144487,
+     "gap": 0.100349
+    }
+   ],
+   "summary": "销量净恢复 121.1 个百分点，达到净恢复 30 个百分点的门槛。"
+  },
+  {
+   "id": "effect-53",
+   "seed": 9118,
+   "action": "adjust_budget",
+   "region": "south",
+   "target": "小程序",
+   "actual_onset": "2026-12-23",
+   "onset": "2026-12-23",
+   "truth": "effective",
+   "delay": 0,
+   "shared": false,
+   "verdict": "effective",
+   "reason": null,
+   "kind": "correct",
+   "net": 0.409214,
+   "treated": {
+    "name": "小程序",
+    "normal": 13491.5,
+    "pre": 8029.0,
+    "post": 13719.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": 0.421747,
+    "gap": null
+   },
+   "control": {
+    "name": "对照组合计",
+    "normal": 26171.0,
+    "pre": 26317.0,
+    "post": 26645.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": 0.012533,
+    "gap": null
+   },
+   "controls": [
+    {
+     "name": "App",
+     "normal": 19665.25,
+     "pre": 19861.0,
+     "post": 20089.0,
+     "pre_orders": null,
+     "post_orders": null,
+     "change": 0.011594,
+     "gap": 0.004616
+    },
+    {
+     "name": "网页",
+     "normal": 6505.75,
+     "pre": 6456.0,
+     "post": 6556.0,
+     "pre_orders": null,
+     "post_orders": null,
+     "change": 0.015371,
+     "gap": 0.014474
+    }
+   ],
+   "summary": "访客数净恢复 40.9 个百分点，达到净恢复 30 个百分点的门槛。"
+  },
+  {
+   "id": "effect-54",
+   "seed": 9118,
+   "action": "investigate_quality",
+   "region": "southwest",
+   "target": "保湿精华",
+   "actual_onset": "2026-12-16",
+   "onset": "2026-12-16",
+   "truth": "effective",
+   "delay": 0,
+   "shared": false,
+   "verdict": "effective",
+   "reason": null,
+   "kind": "correct",
+   "net": -0.215073,
+   "treated": {
+    "name": "保湿精华",
+    "normal": null,
+    "pre": 0.301693,
+    "post": 0.063084,
+    "pre_orders": 132,
+    "post_orders": 237,
+    "change": -0.238609,
+    "gap": null
+   },
+   "control": {
+    "name": "对照组合计",
+    "normal": null,
+    "pre": 0.037622,
+    "post": 0.014086,
+    "pre_orders": 206,
+    "post_orders": 179,
+    "change": -0.023536,
+    "gap": null
+   },
+   "controls": [
+    {
+     "name": "口红",
+     "normal": null,
+     "pre": 0.03335,
+     "post": 0.016989,
+     "pre_orders": 81,
+     "post_orders": 76,
+     "change": -0.016361,
+     "gap": 0.030883
+    },
+    {
+     "name": "防晒霜",
+     "normal": null,
+     "pre": 0.04039,
+     "post": 0.011944,
+     "pre_orders": 125,
+     "post_orders": 103,
+     "change": -0.028446,
+     "gap": 0.187018
+    }
+   ],
+   "summary": "退款率净下降 21.5 个百分点，达到净下降 10 个百分点的门槛。"
+  },
+  {
+   "id": "effect-55",
+   "seed": 9119,
+   "action": "restock",
+   "region": "southwest",
+   "target": "保湿精华",
+   "actual_onset": "2026-12-23",
+   "onset": "2026-12-23",
+   "truth": "delayed",
+   "delay": 4,
+   "shared": false,
+   "verdict": "effective",
+   "reason": null,
+   "kind": "correct",
+   "net": 0.735612,
+   "treated": {
+    "name": "保湿精华",
+    "normal": 143.75,
+    "pre": 0.0,
+    "post": 79.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": 0.549565,
+    "gap": null
+   },
+   "control": {
+    "name": "对照组合计",
+    "normal": 118.25,
+    "pre": 127.0,
+    "post": 105.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": -0.186047,
+    "gap": null
+   },
+   "controls": [
+    {
+     "name": "防晒霜",
+     "normal": 49.25,
+     "pre": 70.0,
+     "post": 47.0,
+     "pre_orders": null,
+     "post_orders": null,
+     "change": -0.467005,
+     "gap": 0.000285
+    },
+    {
+     "name": "口红",
+     "normal": 69.0,
+     "pre": 57.0,
+     "post": 58.0,
+     "pre_orders": null,
+     "post_orders": null,
+     "change": 0.014493,
+     "gap": 0.08042
+    }
+   ],
+   "summary": "销量净恢复 73.6 个百分点，达到净恢复 30 个百分点的门槛。"
+  },
+  {
+   "id": "effect-56",
+   "seed": 9119,
+   "action": "adjust_budget",
+   "region": "south",
+   "target": "App",
+   "actual_onset": "2026-12-23",
+   "onset": "2026-12-23",
+   "truth": "rebound",
+   "delay": 0,
+   "shared": true,
+   "verdict": "ineffective",
+   "reason": null,
+   "kind": "correct",
+   "net": -0.091498,
+   "treated": {
+    "name": "App",
+    "normal": 20169.25,
+    "pre": 12113.0,
+    "post": 19607.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": 0.371556,
+    "gap": null
+   },
+   "control": {
+    "name": "对照组合计",
+    "normal": 19518.25,
+    "pre": 19650.0,
+    "post": 28688.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": 0.463054,
+    "gap": null
+   },
+   "controls": [
+    {
+     "name": "小程序",
+     "normal": 12824.75,
+     "pre": 12930.0,
+     "post": 19668.0,
+     "pre_orders": null,
+     "post_orders": null,
+     "change": 0.52539,
+     "gap": 0.009873
+    },
+    {
+     "name": "网页",
+     "normal": 6693.5,
+     "pre": 6720.0,
+     "post": 9020.0,
+     "pre_orders": null,
+     "post_orders": null,
+     "change": 0.343617,
+     "gap": 0.022856
+    }
+   ],
+   "summary": "访客数净下降 9.1 个百分点，未达到净恢复 30 个百分点的门槛。"
+  },
+  {
+   "id": "effect-57",
+   "seed": 9119,
+   "action": "investigate_quality",
+   "region": "east",
+   "target": "空气炸锅",
+   "actual_onset": "2026-12-16",
+   "onset": "2026-12-23",
+   "truth": "ineffective",
+   "delay": 0,
+   "shared": false,
+   "verdict": "ineffective",
+   "reason": null,
+   "kind": "correct",
+   "net": 0.019781,
+   "treated": {
+    "name": "空气炸锅",
+    "normal": null,
+    "pre": 0.297843,
+    "post": 0.314188,
+    "pre_orders": 298,
+    "post_orders": 289,
+    "change": 0.016344,
+    "gap": null
+   },
+   "control": {
+    "name": "对照组合计",
+    "normal": null,
+    "pre": 0.031993,
+    "post": 0.028556,
+    "pre_orders": 199,
+    "post_orders": 182,
+    "change": -0.003437,
+    "gap": null
+   },
+   "controls": [
+    {
+     "name": "扫地机器人",
+     "normal": null,
+     "pre": 0.031993,
+     "post": 0.028556,
+     "pre_orders": 199,
+     "post_orders": 182,
+     "change": -0.003437,
+     "gap": 0.117342
+    }
+   ],
+   "summary": "退款率净上升 2.0 个百分点，未达到净下降 10 个百分点的门槛。"
+  },
+  {
+   "id": "effect-58",
+   "seed": 9120,
+   "action": "restock",
+   "region": "east",
+   "target": "保湿精华",
+   "actual_onset": "2026-12-23",
+   "onset": "2026-12-23",
+   "truth": "effective",
+   "delay": 0,
+   "shared": false,
+   "verdict": "effective",
+   "reason": null,
+   "kind": "correct",
+   "net": 1.097358,
+   "treated": {
+    "name": "保湿精华",
+    "normal": 340.0,
+    "pre": 0.0,
+    "post": 327.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": 0.961765,
+    "gap": null
+   },
+   "control": {
+    "name": "对照组合计",
+    "normal": 265.5,
+    "pre": 258.0,
+    "post": 222.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": -0.135593,
+    "gap": null
+   },
+   "controls": [
+    {
+     "name": "口红",
+     "normal": 139.25,
+     "pre": 144.0,
+     "post": 120.0,
+     "pre_orders": null,
+     "post_orders": null,
+     "change": -0.172352,
+     "gap": 0.096377
+    },
+    {
+     "name": "防晒霜",
+     "normal": 126.25,
+     "pre": 114.0,
+     "post": 102.0,
+     "pre_orders": null,
+     "post_orders": null,
+     "change": -0.09505,
+     "gap": 0.123768
+    }
+   ],
+   "summary": "销量净恢复 109.7 个百分点，达到净恢复 30 个百分点的门槛。"
+  },
+  {
+   "id": "effect-59",
+   "seed": 9120,
+   "action": "adjust_budget",
+   "region": "north",
+   "target": "小程序",
+   "actual_onset": "2026-12-23",
+   "onset": "2026-12-23",
+   "truth": "effective",
+   "delay": 0,
+   "shared": false,
+   "verdict": "effective",
+   "reason": null,
+   "kind": "correct",
+   "net": 0.334343,
+   "treated": {
+    "name": "小程序",
+    "normal": 11053.75,
+    "pre": 6750.0,
+    "post": 10711.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": 0.35834,
+    "gap": null
+   },
+   "control": {
+    "name": "对照组合计",
+    "normal": 22169.25,
+    "pre": 21692.0,
+    "post": 22224.0,
+    "pre_orders": null,
+    "post_orders": null,
+    "change": 0.023997,
+    "gap": null
+   },
+   "controls": [
+    {
+     "name": "网页",
+     "normal": 5538.25,
+     "pre": 5280.0,
+     "post": 5537.0,
+     "pre_orders": null,
+     "post_orders": null,
+     "change": 0.046405,
+     "gap": 0.000738
+    },
+    {
+     "name": "App",
+     "normal": 16631.0,
+     "pre": 16412.0,
+     "post": 16687.0,
+     "pre_orders": null,
+     "post_orders": null,
+     "change": 0.016535,
+     "gap": 0.001088
+    }
+   ],
+   "summary": "访客数净恢复 33.4 个百分点，达到净恢复 30 个百分点的门槛。"
+  },
+  {
+   "id": "effect-60",
+   "seed": 9120,
+   "action": "investigate_quality",
+   "region": "south",
+   "target": "降噪耳机",
+   "actual_onset": "2026-12-16",
+   "onset": "2026-12-16",
+   "truth": "effective",
+   "delay": 0,
+   "shared": false,
+   "verdict": "effective",
+   "reason": null,
+   "kind": "correct",
+   "net": -0.229679,
+   "treated": {
+    "name": "降噪耳机",
+    "normal": null,
+    "pre": 0.329233,
+    "post": 0.092668,
+    "pre_orders": 217,
+    "post_orders": 459,
+    "change": -0.236565,
+    "gap": null
+   },
+   "control": {
+    "name": "对照组合计",
+    "normal": null,
+    "pre": 0.053907,
+    "post": 0.047021,
+    "pre_orders": 274,
+    "post_orders": 287,
+    "change": -0.006886,
+    "gap": null
+   },
+   "controls": [
+    {
+     "name": "充电宝",
+     "normal": null,
+     "pre": 0.072192,
+     "post": 0.065754,
+     "pre_orders": 187,
+     "post_orders": 181,
+     "change": -0.006438,
+     "gap": 0.004673
+    },
+    {
+     "name": "机械键盘",
+     "normal": null,
+     "pre": 0.014606,
+     "post": 0.015035,
+     "pre_orders": 87,
+     "post_orders": 106,
+     "change": 0.000429,
+     "gap": 0.16503
+    }
+   ],
+   "summary": "退款率净下降 23.0 个百分点，达到净下降 10 个百分点的门槛。"
+  }
+ ]
+}
