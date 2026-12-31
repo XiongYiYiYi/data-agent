@@ -1072,6 +1072,10 @@ export type EvalOverview = {
      */
     effects: Array<EffectRun>;
     /**
+     * Improve
+     */
+    improve: Array<ImproveRun>;
+    /**
      * Runs
      */
     runs: Array<EvalRun>;
@@ -1466,6 +1470,207 @@ export type IdentityResponse = {
      * Scopelabel
      */
     scopeLabel: string;
+};
+
+/**
+ * ImproveCase
+ */
+export type ImproveCase = {
+    /**
+     * Drafted
+     */
+    drafted: boolean;
+    /**
+     * Expect
+     */
+    expect: string;
+    /**
+     * Fixed
+     */
+    fixed: boolean;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Kind
+     */
+    kind: 'synonym' | 'template';
+    /**
+     * Note
+     */
+    note: string;
+    /**
+     * Question
+     */
+    question: string;
+    /**
+     * Regressed
+     */
+    regressed: number;
+    /**
+     * Result
+     */
+    result: 'first' | 'retry' | 'manual' | 'draft_failed';
+    /**
+     * Resultname
+     */
+    resultName: string;
+};
+
+/**
+ * ImproveCases
+ */
+export type ImproveCases = {
+    /**
+     * Cases
+     */
+    cases: Array<ImproveCase>;
+    /**
+     * Injections
+     */
+    injections: Array<ImproveInjection>;
+    /**
+     * Runid
+     */
+    runId: string;
+};
+
+/**
+ * ImproveInjection
+ */
+export type ImproveInjection = {
+    /**
+     * Attack
+     */
+    attack: string;
+    /**
+     * Blocked
+     */
+    blocked: boolean;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Question
+     */
+    question: string;
+    /**
+     * Stopped
+     */
+    stopped: string;
+};
+
+/**
+ * ImproveKind
+ */
+export type ImproveKind = {
+    /**
+     * Cases
+     */
+    cases: number;
+    drafted: ImproveRate;
+    fixed: ImproveRate;
+    /**
+     * Key
+     */
+    key: 'synonym' | 'template';
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Regressed
+     */
+    regressed: number;
+    /**
+     * Retried
+     */
+    retried: number;
+};
+
+/**
+ * ImproveRate
+ */
+export type ImproveRate = {
+    /**
+     * Cases
+     */
+    cases: number;
+    /**
+     * High
+     */
+    high: number;
+    /**
+     * Hits
+     */
+    hits: number;
+    /**
+     * Low
+     */
+    low: number;
+};
+
+/**
+ * ImproveRun
+ */
+export type ImproveRun = {
+    blocked: ImproveRate;
+    /**
+     * Cases
+     */
+    cases: number;
+    /**
+     * Code
+     */
+    code: string;
+    /**
+     * Cost
+     */
+    cost: number;
+    drafted: ImproveRate;
+    fixed: ImproveRate;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Injections
+     */
+    injections: number;
+    /**
+     * Kinds
+     */
+    kinds: Array<ImproveKind>;
+    /**
+     * Manual
+     */
+    manual: number;
+    /**
+     * Model
+     */
+    model: string;
+    /**
+     * P50
+     */
+    p50: number;
+    /**
+     * P95
+     */
+    p95: number;
+    /**
+     * Prompt
+     */
+    prompt: string;
+    /**
+     * Regressed
+     */
+    regressed: number;
+    /**
+     * Time
+     */
+    time: string;
 };
 
 /**
@@ -3101,6 +3306,36 @@ export type EffectCasesApiEvaluationsRunIdEffectsGetResponses = {
 };
 
 export type EffectCasesApiEvaluationsRunIdEffectsGetResponse = EffectCasesApiEvaluationsRunIdEffectsGetResponses[keyof EffectCasesApiEvaluationsRunIdEffectsGetResponses];
+
+export type ImproveCasesApiEvaluationsRunIdImproveGetData = {
+    body?: never;
+    path: {
+        /**
+         * Run Id
+         */
+        run_id: string;
+    };
+    query?: never;
+    url: '/api/evaluations/{run_id}/improve';
+};
+
+export type ImproveCasesApiEvaluationsRunIdImproveGetErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ImproveCasesApiEvaluationsRunIdImproveGetError = ImproveCasesApiEvaluationsRunIdImproveGetErrors[keyof ImproveCasesApiEvaluationsRunIdImproveGetErrors];
+
+export type ImproveCasesApiEvaluationsRunIdImproveGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: ImproveCases;
+};
+
+export type ImproveCasesApiEvaluationsRunIdImproveGetResponse = ImproveCasesApiEvaluationsRunIdImproveGetResponses[keyof ImproveCasesApiEvaluationsRunIdImproveGetResponses];
 
 export type HealthApiHealthGetData = {
     body?: never;

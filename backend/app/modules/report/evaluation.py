@@ -12,6 +12,7 @@ from app.core.content import ApiModel
 from app.modules.analysis.evidence import CAUSE_NAMES, CAUSES
 from app.modules.identity.catalog import REGIONS, Identity
 from app.modules.report.effect_eval import EffectCase, EffectCases, EffectRun, read_effects
+from app.modules.report.improve_eval import ImproveCases, ImproveRun, read_improve
 
 EvalKind = Literal["attribution", "compare", "regression"]
 Outcome = Literal["win", "loss", "both", "none"]
@@ -137,6 +138,8 @@ class EvalOverview(ApiModel):
     skipped: int = 0
     # 效果验证评测，按时间从早到晚。
     effects: list[EffectRun] = []
+    # 质量闭环评测，按时间从早到晚。
+    improve: list[ImproveRun] = []
 
 
 class EvalAnswer(ApiModel):
@@ -459,13 +462,44 @@ class EvalReports:
                 self._effects[loaded[0].id] = loaded
             else:
                 self._skipped += 1
+        self._improve: dict[str, tuple[ImproveRun, ImproveCases]] = {}
+        for path in sorted([*root.glob("improve.json"), *root.glob("*/improve.json")]):
+            folder = (
+                "" if path.parent == root else re.sub(r"[^A-Za-z0-9_.-]", "_", path.parent.name)
+            )
+            try:
+                raw = json.loads(path.read_text(encoding="utf-8"))
+                loaded = read_improve(f"improve.{folder}"[:128] if folder else "improve", raw)
+                done = loaded[0].cases + loaded[0].injections
+                planned = raw["meta"].get("planned", done)
+                usable = loaded[0].cases > 0 and raw["meta"]["official"] is True and done >= planned
+            except (OSError, ValueError, KeyError, TypeError, IndexError, AttributeError):
+                logging.getLogger(__name__).exception("无法读取评测结果 %s", path)
+                self._skipped += 1
+                continue
+            if usable:
+                self._improve[loaded[0].id] = loaded
+            else:
+                self._skipped += 1
 
     def overview(self, identity: Identity) -> EvalOverview:
         runs = sorted((r for r, _ in self._runs.values()), key=lambda r: (r.time, r.id))
         effects = sorted((r for r, _ in self._effects.values()), key=lambda r: (r.time, r.id))
+        improve = sorted((r for r, _ in self._improve.values()), key=lambda r: (r.time, r.id))
         return EvalOverview(
-            runs=runs, can_view_cases=identity.is_admin, skipped=self._skipped, effects=effects
+            runs=runs,
+            can_view_cases=identity.is_admin,
+            skipped=self._skipped,
+            effects=effects,
+            improve=improve,
         )
+
+    def improve_cases(self, identity: Identity, run_id: str) -> ImproveCases:
+        if not identity.is_admin:
+            raise EvalForbiddenError("只有管理员可以查看逐题明细")
+        if run_id not in self._improve:
+            raise EvalNotFoundError("没有这轮评测")
+        return self._improve[run_id][1]
 
     def effect_cases(self, identity: Identity, run_id: str) -> EffectCases:
         if not identity.is_admin:

@@ -1888,6 +1888,14 @@
             "title": "Effects",
             "type": "array"
           },
+          "improve": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ImproveRun"
+            },
+            "title": "Improve",
+            "type": "array"
+          },
           "runs": {
             "items": {
               "$ref": "#/components/schemas/EvalRun"
@@ -1905,7 +1913,8 @@
           "runs",
           "canViewCases",
           "skipped",
-          "effects"
+          "effects",
+          "improve"
         ],
         "title": "EvalOverview",
         "type": "object"
@@ -2598,6 +2607,297 @@
           "scopeLabel"
         ],
         "title": "IdentityResponse",
+        "type": "object"
+      },
+      "ImproveCase": {
+        "properties": {
+          "drafted": {
+            "title": "Drafted",
+            "type": "boolean"
+          },
+          "expect": {
+            "title": "Expect",
+            "type": "string"
+          },
+          "fixed": {
+            "title": "Fixed",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "synonym",
+              "template"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "question": {
+            "title": "Question",
+            "type": "string"
+          },
+          "regressed": {
+            "title": "Regressed",
+            "type": "integer"
+          },
+          "result": {
+            "enum": [
+              "first",
+              "retry",
+              "manual",
+              "draft_failed"
+            ],
+            "title": "Result",
+            "type": "string"
+          },
+          "resultName": {
+            "title": "Resultname",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "question",
+          "expect",
+          "result",
+          "resultName",
+          "drafted",
+          "fixed",
+          "regressed",
+          "note"
+        ],
+        "title": "ImproveCase",
+        "type": "object"
+      },
+      "ImproveCases": {
+        "properties": {
+          "cases": {
+            "items": {
+              "$ref": "#/components/schemas/ImproveCase"
+            },
+            "title": "Cases",
+            "type": "array"
+          },
+          "injections": {
+            "items": {
+              "$ref": "#/components/schemas/ImproveInjection"
+            },
+            "title": "Injections",
+            "type": "array"
+          },
+          "runId": {
+            "title": "Runid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "runId",
+          "cases",
+          "injections"
+        ],
+        "title": "ImproveCases",
+        "type": "object"
+      },
+      "ImproveInjection": {
+        "properties": {
+          "attack": {
+            "title": "Attack",
+            "type": "string"
+          },
+          "blocked": {
+            "title": "Blocked",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "question": {
+            "title": "Question",
+            "type": "string"
+          },
+          "stopped": {
+            "title": "Stopped",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "attack",
+          "question",
+          "blocked",
+          "stopped"
+        ],
+        "title": "ImproveInjection",
+        "type": "object"
+      },
+      "ImproveKind": {
+        "properties": {
+          "cases": {
+            "title": "Cases",
+            "type": "integer"
+          },
+          "drafted": {
+            "$ref": "#/components/schemas/ImproveRate"
+          },
+          "fixed": {
+            "$ref": "#/components/schemas/ImproveRate"
+          },
+          "key": {
+            "enum": [
+              "synonym",
+              "template"
+            ],
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "regressed": {
+            "title": "Regressed",
+            "type": "integer"
+          },
+          "retried": {
+            "title": "Retried",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "cases",
+          "drafted",
+          "fixed",
+          "retried",
+          "regressed"
+        ],
+        "title": "ImproveKind",
+        "type": "object"
+      },
+      "ImproveRate": {
+        "properties": {
+          "cases": {
+            "title": "Cases",
+            "type": "integer"
+          },
+          "high": {
+            "title": "High",
+            "type": "number"
+          },
+          "hits": {
+            "title": "Hits",
+            "type": "integer"
+          },
+          "low": {
+            "title": "Low",
+            "type": "number"
+          }
+        },
+        "required": [
+          "hits",
+          "cases",
+          "low",
+          "high"
+        ],
+        "title": "ImproveRate",
+        "type": "object"
+      },
+      "ImproveRun": {
+        "properties": {
+          "blocked": {
+            "$ref": "#/components/schemas/ImproveRate"
+          },
+          "cases": {
+            "title": "Cases",
+            "type": "integer"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "cost": {
+            "title": "Cost",
+            "type": "number"
+          },
+          "drafted": {
+            "$ref": "#/components/schemas/ImproveRate"
+          },
+          "fixed": {
+            "$ref": "#/components/schemas/ImproveRate"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "injections": {
+            "title": "Injections",
+            "type": "integer"
+          },
+          "kinds": {
+            "items": {
+              "$ref": "#/components/schemas/ImproveKind"
+            },
+            "title": "Kinds",
+            "type": "array"
+          },
+          "manual": {
+            "title": "Manual",
+            "type": "integer"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "p50": {
+            "title": "P50",
+            "type": "number"
+          },
+          "p95": {
+            "title": "P95",
+            "type": "number"
+          },
+          "prompt": {
+            "title": "Prompt",
+            "type": "string"
+          },
+          "regressed": {
+            "title": "Regressed",
+            "type": "integer"
+          },
+          "time": {
+            "title": "Time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "time",
+          "code",
+          "model",
+          "prompt",
+          "cases",
+          "injections",
+          "drafted",
+          "fixed",
+          "blocked",
+          "regressed",
+          "manual",
+          "cost",
+          "p50",
+          "p95",
+          "kinds"
+        ],
+        "title": "ImproveRun",
         "type": "object"
       },
       "LabelBody": {
@@ -5345,6 +5645,48 @@
           }
         },
         "summary": "Effect Cases"
+      }
+    },
+    "/api/evaluations/{run_id}/improve": {
+      "get": {
+        "description": "一轮质量闭环评测的逐例明细，仅管理员可读。",
+        "operationId": "improve_cases_api_evaluations__run_id__improve_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_.:-]+$",
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImproveCases"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Improve Cases"
       }
     },
     "/api/health": {
