@@ -10,10 +10,10 @@ http://139.196.141.41/
 
 - 地域：阿里云上海。系统为 Ubuntu 24.04，规格 2 核 4G。
 - 公网入口只有 80 端口。数据库、后端和前端开发端口不对公网映射。
-- 22 端口仅允许作者 IP 访问。
-- 密钥只放在服务器上的 `/opt/data-agent/runtime.env`，文件权限 600，不进仓库，也不写进文档。
+- SSH 22 不向公网开放，只允许作者登录用的 IP。
+- 密钥只放在服务器上的 `/opt/data-agent/runtime.env`，文件权限 600，不进仓库，也不写进文档。管理员密码已写入服务器，管理员登录已启用。
 
-本次核对（2026-12-31 上海时间）：`/api/health` 返回正常；演示保护开启，当日额度上限 2 元，当时未超限；未登录可读取 4 条预置案例。
+本次核对（2026-12-31 上海时间）：`/api/health` 返回正常；演示保护开启，当日额度上限 2 元，当时未超限；未登录可读取 4 条预置案例。协调侧已确认正确的管理员密码可以登录。错误密码和未启用管理员登录会返回同一句提示，不能据此判断登录是否启用。
 
 ## 组成
 
@@ -30,7 +30,7 @@ http://139.196.141.41/
 docker compose -f deploy/docker-compose.prod.yml --env-file /opt/data-agent/runtime.env up -d --build
 ```
 
-`runtime.env` 至少需要 `POSTGRES_PASSWORD`、`DB_ROLE_SECRET` 和 `DEEPSEEK_API_KEY`。管理员登录需要至少 12 个字符的 `ADMIN_PASSWORD`。这些值只放服务器，不要写进仓库、聊天或本文档。
+`runtime.env` 至少需要 `POSTGRES_PASSWORD`、`DB_ROLE_SECRET` 和 `DEEPSEEK_API_KEY`。线上管理员密码已写入该文件，管理员登录已启用。这些值只放服务器，不要写进仓库、聊天或本文档。
 
 后端启动脚本会迁移、按需灌入模拟数据，并同步数据库角色口令。
 
@@ -49,7 +49,7 @@ docker compose -f deploy/docker-compose.prod.yml --env-file /opt/data-agent/runt
 
 访客可以提问、查看本人会话、异常、任务和评测汇总。区域账号问其他区域或全国时会被拒绝。
 
-管理员用密码登录。密码只放服务器。管理员可以：
+管理员登录已启用，用密码登录。密码只放服务器。管理员可以：
 
 - 推进业务时间、手动重跑巡检、审核存档
 - 使用改进中心
@@ -76,4 +76,4 @@ docker compose -f deploy/docker-compose.prod.yml --env-file /opt/data-agent/runt
 
 ## 国内拉镜像
 
-若服务器访问不了 Docker Hub，需要在 Docker 的 `registry-mirrors` 里配置可用的镜像加速，再构建和拉取。访问官方 PyPI 过慢时，在环境文件里设置 `UV_DEFAULT_INDEX`。上海服务器按锁文件从官方文件源下载依赖很慢，这次上线在服务器上用预先下载的安装包构建后端镜像。仓库编排仍按锁文件在线安装。
+若服务器访问不了 Docker Hub，需要在 Docker 的 `registry-mirrors` 里配置可用的镜像加速，再构建和拉取。上海服务器按锁文件从官方文件源下载依赖很慢。这次上线在服务器上用预先下载的安装包构建后端镜像。仓库编排仍按锁文件在线安装。`UV_DEFAULT_INDEX` 不会改写锁文件里的下载地址，不能代替预先下载安装包。CI 仍使用官方源。
