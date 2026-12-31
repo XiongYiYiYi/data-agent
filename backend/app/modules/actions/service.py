@@ -45,6 +45,7 @@ from app.modules.runtime.models import (
     ClockRecord,
     ContentBlockRecord,
     DataLoadRecord,
+    InterventionRecord,
     RunRecord,
     TaskRecord,
     TaskRequestRecord,
@@ -557,8 +558,23 @@ class TaskService:
                 raise TaskConflictError("任务当前的状态不允许这个操作")
             today = clock.current_date_cn
             if op == "confirm":
-                await self._check_confirmable(session, BY_ACTION[record.action].days)
+                rule = BY_ACTION[record.action]
+                await self._check_confirmable(session, rule.days)
                 record.confirmed_on = today
+                params = record.detail.get("params", {})
+                session.add(
+                    InterventionRecord(
+                        event_id=uuid4().hex,
+                        task_id=record.task_id,
+                        region_id=record.region_id,
+                        object_type=rule.object_type,
+                        object_id=record.object_id,
+                        action=rule.action,
+                        params={k: params[k] for k in ("quantity", "budgetTarget") if k in params},
+                        effective_date=today,
+                        created_at=self._clock.now(),
+                    )
+                )
             _move(record, after, today, identity.display_name, note, self._clock.now())
             return self._remember(session, identity, key, mark, record)
 

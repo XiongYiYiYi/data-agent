@@ -44,6 +44,8 @@ CATALOG = [
 BASE_VISITORS = 1500
 BASE_REFUND = 0.05
 BASE_FEEDBACK = 0.01
+# 自然回落后的退款概率。
+EASED_REFUND = 0.1
 COMMON_ISSUES = [("damaged", "收到时包装破损"), ("mismatch", "与描述不符")]
 # 各品类特有的质量问题，预埋的质量异常固定使用它。
 DEFECTS = {
@@ -160,10 +162,39 @@ class Dataset:
 
 
 @dataclass
+class Effects:
+    """追加期间每天生效的干预和回升。"""
+
+    # (异常类型, 区域, 对象) → 当天起恢复正常。
+    recovered: dict[tuple[str, str, str], date] = field(default_factory=dict)
+    # 恢复供货当天入库的件数。
+    restock: dict[tuple[str, int, date], int] = field(default_factory=dict)
+    # (区域, 渠道) → 按日期排列的新日预算（分）。
+    budgets: dict[tuple[str, str], list[tuple[date, int]]] = field(default_factory=dict)
+    # 需求或访客的增量，按正常水平的比例计。
+    demand: dict[tuple[str, int], float] = field(default_factory=dict)
+    traffic: dict[tuple[str, str], float] = field(default_factory=dict)
+    eased: set[tuple[str, int]] = field(default_factory=set)
+    truth: list[dict[str, Any]] = field(default_factory=list)
+
+    def cured(self, a: Anomaly, day: date) -> bool:
+        since = self.recovered.get((a.kind, a.region, a.object_id))
+        return since is not None and day >= since
+
+    def budget(self, region: str, channel: str, day: date) -> int | None:
+        found = None
+        for since, cents in self.budgets.get((region, channel), ()):
+            if since <= day:
+                found = cents
+        return found
+
+
+@dataclass
 class Extension:
     """在初始数据之后继续生成 extra 天，并记下每天新增的行。"""
 
     extra: int
+    effects: Effects | None = None
     # 日期 → 表名 → 当天新增的行。
     added: dict[date, dict[str, list[tuple[Any, ...]]]] = field(default_factory=dict)
     # 尚未到期的退款和质量反馈，按到期日归集。
@@ -319,8 +350,17 @@ def generate(
         for i, (name, c, _) in enumerate(CATALOG, 1)
     ]
 
+    fx = ext.effects or Effects()
+
     def find(kind: str, region: str, day: date, target: str | int) -> Anomaly | None:
-        return next((a for a in active if a.kind == kind and a.hits(region, day, target)), None)
+        return next(
+            (
+                a
+                for a in active
+                if a.kind == kind and a.hits(region, day, target) and not fx.cured(a, day)
+            ),
+            None,
+        )
 
     # 活动放在异常窗口之前，避免和异常混在一起。
     promo_start = start + timedelta(days=7)
@@ -387,6 +427,10 @@ def generate(
     for offset in range(days + ext.extra):
         day = start + timedelta(days=offset)
         marks = {name: len(rows) for name, rows in t.items()} if day > end else {}
+        later = day > end
+        if later:
+            for (r, c), changes in fx.budgets.items():
+                t["biz.ad_budgets"] += [(r, c, d, yuan(v)) for d, v in changes if d == day]
         weekend = 1.2 if day.weekday() >= 5 else 1.0
         in_promo = promo_start <= day <= promo_end
         for region, (_, rw) in REGIONS.items():
@@ -401,7 +445,10 @@ def generate(
             for p in ids:
                 key = (region, p)
                 inbound = 0
-                if find("stockout", region, day, p):
+                if later and (region, p, day) in fx.restock:
+                    inbound = fx.restock[region, p, day]
+                    stock[key] += inbound
+                elif find("stockout", region, day, p) and not (later and key in fx.demand):
                     stock[key] = 0
                 elif stock[key] < target_stock[key] * refill:
                     inbound = target_stock[key] - stock[key]
@@ -410,8 +457,16 @@ def generate(
             first_stock_row = len(t["biz.inventory_daily"]) - len(ids)
 
             weights = []
+            # 自然回升增加的需求要体现为更多订单，而不只是挤占其他商品。
+            plain_total = lifted_total = 0.0
             for p in ids:
                 w = popularity[p]
+                if later and fx.demand:
+                    lift = fx.demand.get((region, p), 0.0)
+                    out = find("stockout", region, day, p) is not None
+                    plain_total += 0.0 if out else w
+                    w = w * lift if out and lift else w * (1 + lift)
+                    lifted_total += w
                 if in_promo and category[p] == promo_category:
                     w *= 1.8
                 if bad := find("quality_issue", region, day, p):
@@ -422,9 +477,16 @@ def generate(
             for channel, (cw, cvr) in CHANNELS.items():
                 visitors = BASE_VISITORS * rw * cw * scale * weekend * rng.gauss(1, 0.06)
                 budget = budgets[region, channel]
-                if cut := find("ad_cut", region, day, channel):
+                cut = find("ad_cut", region, day, channel)
+                if cut:
                     visitors *= cut.params["traffic_factor"]
                     budget = round(budget * cut.params["budget_factor"])
+                if later:
+                    if lift_t := fx.traffic.get((region, channel)):
+                        factor = cut.params["traffic_factor"] if cut else 1.0
+                        visitors *= (factor + lift_t) / factor
+                    if (restored := fx.budget(region, channel, day)) is not None:
+                        budget = restored
                 boost = boosts.get((region, channel))
                 lift = boost[2] if boost and boost[0] <= day <= boost[1] else None
                 if lift:
@@ -433,8 +495,14 @@ def generate(
                 rate = cvr * rng.gauss(1, 0.05) * (1.1 if in_promo else 1.0)
                 if lift:
                     rate *= lift["conversion_factor"]
+                if lifted_total > plain_total > 0:
+                    rate *= lifted_total / plain_total
                 for a in active:
-                    if a.kind == "stockout" and a.hits(region, day, a.object_id):
+                    if (
+                        a.kind == "stockout"
+                        and a.hits(region, day, a.object_id)
+                        and not fx.cured(a, day)
+                    ):
                         # 部分顾客因缺货直接离开。
                         rate *= a.params["conversion_factor"]
                 if unknown:
@@ -500,6 +568,8 @@ def generate(
                         stock[region, p] -= basket[p]
                         bad = find("quality_issue", region, day, p)
                         refund_rate = bad.params["refund_rate"] if bad else BASE_REFUND
+                        if bad and later and (region, p) in fx.eased:
+                            refund_rate = EASED_REFUND
                         feedback_rate = bad.params["feedback_rate"] if bad else BASE_FEEDBACK
                         if rng.random() < refund_rate:
                             done = day + timedelta(days=rng.randint(1, 5))

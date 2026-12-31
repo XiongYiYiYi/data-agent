@@ -6,6 +6,7 @@ from typing import Any
 
 import psycopg
 from psycopg import sql
+from psycopg.types.json import Jsonb
 
 from simulator.generate import (
     BASE_VISITORS,
@@ -16,7 +17,9 @@ from simulator.generate import (
     REGIONS,
     Extension,
     generate,
+    plan_anomalies,
 )
+from simulator.intervene import Intervention, check_overrides, plan_effects
 
 
 class ExtendError(Exception):
@@ -34,13 +37,21 @@ class Origin:
     scenario: str
 
 
-def extend(origin: Origin, until: date) -> Extension:
+def extend(
+    origin: Origin,
+    until: date,
+    events: list[Intervention] | None = None,
+    overrides: dict[str, Any] | None = None,
+) -> Extension:
     """从头重放生成过程，返回初始数据之后、until 之前每天新增的行。"""
 
     ext = Extension((until - origin.today).days)
     if ext.extra < 0:
         raise ExtendError("目标日期早于初始日期")
     o = origin
+    anomalies = plan_anomalies(o.seed, o.today) if o.scenario == "default" else []
+    due = [e for e in events or [] if o.today <= e.day < until]
+    ext.effects = plan_effects(o.seed, anomalies, due, overrides)
     generate(o.seed, o.today, o.days, o.scale, scenario=o.scenario, extension=ext)
     return ext
 
@@ -128,6 +139,34 @@ def _insert(conn: psycopg.Connection[Any], name: str, rows: list[tuple[Any, ...]
         cur.executemany(statement, rows)
 
 
+def _events(biz: psycopg.Connection[Any], until: date) -> list[Intervention]:
+    rows = biz.execute(
+        "SELECT event_id, region_id, object_type, object_id, action, params, effective_date"
+        " FROM app.intervention_events WHERE effective_date < %s"
+        " ORDER BY effective_date, event_id",
+        (until,),
+    ).fetchall()
+    return [Intervention(*r) for r in rows]
+
+
+def _save_truth(truth: psycopg.Connection[Any], rows: list[dict[str, Any]]) -> None:
+    for r in rows:
+        truth.execute(
+            "INSERT INTO eval.intervention_truth"
+            " (event_id, anomaly_id, outcome, delay_days, recovered_on, params)"
+            " VALUES (%s, %s, %s, %s, %s, %s) ON CONFLICT (event_id) DO NOTHING",
+            (
+                r["event_id"],
+                r["anomaly_id"],
+                r["outcome"],
+                r["delay_days"],
+                r["recovered_on"],
+                Jsonb(r["params"]),
+            ),
+        )
+    truth.commit()
+
+
 def append(
     biz: psycopg.Connection[Any],
     truth: psycopg.Connection[Any],
@@ -151,11 +190,19 @@ def append(
     if latest >= until - timedelta(days=1):
         biz.rollback()
         return 0
-    ext = extend(origin, until)
+    overrides = _one(truth, "SELECT overrides FROM eval.sim_runs WHERE id = 1") or {}
+    try:
+        check_overrides(overrides)
+    except ValueError as exc:
+        raise ExtendError(str(exc)) from exc
+    ext = extend(origin, until, _events(biz, until), overrides)
     fresh = [d for d in sorted(ext.added) if d > latest]
     for name in COLUMNS:
         rows = [r for d in fresh for r in ext.added[d].get(name, [])]
         if rows:
             _insert(biz, name, rows)
+    # 先写真值再提交业务数据，期间一直持有锁，不会与重新灌数交错。
+    if ext.effects and ext.effects.truth:
+        _save_truth(truth, ext.effects.truth)
     biz.commit()
     return len(fresh)
