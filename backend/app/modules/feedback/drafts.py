@@ -263,6 +263,7 @@ class DraftService:
             seq = len(earlier) + 1
             # 沿用管理员改写过的提问。
             question = earlier[-1].question if earlier else case.question
+            # 只把没成功的尝试交给模型。已发布或已回滚的草稿不是失败，不能写成驳回。
             previous = [
                 {
                     "change": r.change,
@@ -272,7 +273,7 @@ class DraftService:
                     or "管理员驳回",
                 }
                 for r in earlier[-5:]
-                if r.kind == kind and r.change
+                if r.kind == kind and r.change and r.status in ("invalid", "rejected", "failed")
             ]
             info = {
                 "question": question,

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BookOpen, ChartNoAxesCombined, Check, ChevronDown, ClipboardCheck, History, LogOut, MessageSquare, Siren, UserRound } from "lucide-react";
+import { BookOpen, ChartNoAxesCombined, Check, ChevronDown, ClipboardCheck, History, LogOut, MessageSquare, Siren, UserRound, Wrench } from "lucide-react";
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, Navigate, NavLink, useLocation, useMatch, useNavigate, useParams } from "react-router";
 
@@ -20,6 +20,7 @@ const NAV = [
   { to: "/runs", label: "执行记录", icon: History },
   { to: "/evals", label: "评测", icon: ClipboardCheck },
 ];
+const IMPROVE = { to: "/improve", label: "改进中心", icon: Wrench };
 const navItem = "flex items-center gap-1.5 rounded-md px-1 py-1.5 text-[13px] whitespace-nowrap sm:px-2 sm:text-sm lg:px-3";
 
 function AccountMenu({ identity, onLeave }: { identity: IdentityResponse; onLeave: () => void }) {
@@ -90,7 +91,7 @@ function AccountMenu({ identity, onLeave }: { identity: IdentityResponse; onLeav
   );
 }
 
-type SidePage = "metrics" | "runs" | "evals";
+type SidePage = "metrics" | "runs" | "evals" | "improve";
 
 export default function WorkbenchApp({ renderPage }: { renderPage: (page: SidePage, identity: IdentityResponse) => ReactNode }) {
   const me = useQuery({ queryKey: ["me"], queryFn: fetchMe, retry: false });
@@ -103,7 +104,10 @@ export default function WorkbenchApp({ renderPage }: { renderPage: (page: SidePa
   const { pathname } = useLocation();
   const onRuns = useMatch("/runs/:runId?") !== null;
   const onEvals = useMatch("/evals") !== null;
-  const side: SidePage | null = onMetrics ? "metrics" : onRuns ? "runs" : onEvals ? "evals" : null;
+  const onImprovePath = useMatch("/improve/*") !== null;
+  const onImproveRoot = useMatch("/improve") !== null;
+  const onImprove = onImprovePath || onImproveRoot;
+  const side: SidePage | null = onMetrics ? "metrics" : onRuns ? "runs" : onEvals ? "evals" : onImprove ? "improve" : null;
   // 去看其他页面时保留工作台，回来还是原来的会话。
   const [kept, setKept] = useState<string | null>(null);
   const onTasks = useMatch("/tasks/:taskId?") !== null;
@@ -130,11 +134,11 @@ export default function WorkbenchApp({ renderPage }: { renderPage: (page: SidePa
           经营分析
         </div>
         <nav aria-label="主导航" className="flex shrink-0 sm:gap-1">
-          {NAV.map(({ to, label, icon: Icon }) => (
+          {[...NAV, ...(me.data.role === "admin" ? [IMPROVE] : [])].map(({ to, label, icon: Icon }) => (
             <NavLink
               key={label}
               to={to === "/ask" && away && kept ? `/ask/${encodeURIComponent(kept)}` : to}
-              className={({ isActive }) => `${navItem} ${isActive || (to === "/anomalies" && (onTasks || onClock)) ? "bg-zinc-100 font-medium" : "text-zinc-500 hover:text-zinc-900"}`}
+              className={({ isActive }) => `${navItem} ${isActive || (to === "/anomalies" && (onTasks || onClock)) || (to === "/improve" && onImprove) ? "bg-zinc-100 font-medium" : "text-zinc-500 hover:text-zinc-900"}`}
             >
               <Icon size={15} className="hidden md:block" aria-hidden />{label}
             </NavLink>
