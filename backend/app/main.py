@@ -129,17 +129,20 @@ def create_application(
         SystemClock(),
         Versions(versions.code, PATROL_PROMPTS + PROMPT_VERSION, chat_model.name),
     )
-    patrol = PatrolService(
-        jobs, runtime, queries, analyst=PatrolAnalyst(attributor, runtime, patrol_log, app_clock)
-    )
+    analyst = PatrolAnalyst(attributor, runtime, patrol_log, app_clock)
+    patrol = PatrolService(jobs, runtime, queries, analyst=analyst)
     worker = JobWorker(jobs, {PATROL: patrol.run})
+    tasks = TaskService(session_factory, queries, SystemClock(), analyst.again)
 
     async def patrol_after_advance() -> str | None:
-        job = await patrol.schedule_auto()
-        worker.wake()
+        # 先验证再巡检。验证失败也照常登记巡检，再抛出错误，留待下次补做。
+        try:
+            await tasks.verify_due()
+        finally:
+            job = await patrol.schedule_auto()
+            worker.wake()
         return job.job_id if job else None
 
-    tasks = TaskService(session_factory, queries, SystemClock())
     business_clock = ClockService(
         session_factory,
         SystemClock(),
@@ -162,6 +165,10 @@ def create_application(
             await business_clock.resume()
         except Exception:
             logging.getLogger(__name__).exception("补完中断的时钟推进失败")
+        try:
+            await tasks.verify_due()
+        except Exception:
+            logging.getLogger(__name__).exception("补做效果验证失败")
         if settings.patrol_on_startup:
             try:
                 await patrol.schedule_auto()

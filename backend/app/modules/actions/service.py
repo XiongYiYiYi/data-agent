@@ -2,7 +2,8 @@
 
 import hashlib
 import json
-from collections.abc import AsyncIterator
+import logging
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta
 from typing import Any, Self, cast
@@ -14,6 +15,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.clock import Clock
 from app.core.content import ApiModel
+from app.modules.actions.checker import Checker, Effect, EffectTrend, Subject
+from app.modules.actions.effects import VERDICT_NAMES
 from app.modules.actions.plan import (
     Candidate,
     Plan,
@@ -26,6 +29,7 @@ from app.modules.actions.plan import (
 )
 from app.modules.actions.rules import (
     BY_ACTION,
+    ONE,
     TRANSITIONS,
     Action,
     ActionRule,
@@ -36,28 +40,49 @@ from app.modules.actions.rules import (
     conflicts,
     windows,
 )
+from app.modules.analysis.attribution import AttrRequest
+from app.modules.analysis.baseline import to_decimal
 from app.modules.analysis.evidence import CAUSE_NAMES
 from app.modules.identity.catalog import ALL_SCOPE, REGIONS, Identity
 from app.modules.runtime.advance import MAX_TOTAL, used_days
+from app.modules.runtime.jobs import SYSTEM
 from app.modules.runtime.models import (
     AnomalyRecord,
     ClockAdvanceRecord,
     ClockRecord,
     ContentBlockRecord,
     DataLoadRecord,
+    EffectCheckRecord,
     InterventionRecord,
     RunRecord,
     TaskRecord,
     TaskRequestRecord,
 )
-from app.modules.runtime.runlog import Reader, clean_text
+from app.modules.runtime.runlog import Reader, clean_text, to_json
 from app.modules.semantic.access import ScopedQueries
 from app.modules.semantic.catalog import load_catalog
-from app.modules.semantic.query import QueryError
+from app.modules.semantic.query import DateRange, QueryError
+
+logger = logging.getLogger(__name__)
 
 MAX_LISTED = 200
 SYSTEM_NAME = "系统"
 REF = r"^[A-Za-z0-9_.:-]+$"
+# 排除给定原因后重新归因，返回归因结果。
+Reanalyst = Callable[[Identity, AttrRequest, str], Awaitable[dict[str, Any]]]
+# 重新分析结果里留给后续任务使用的部分。
+KEPT = (
+    "status",
+    "cause",
+    "metric",
+    "period",
+    "filters",
+    "scope",
+    "cited",
+    "evidence",
+    "text",
+    "basisText",
+)
 
 
 class TaskForbiddenError(Exception):
@@ -75,6 +100,10 @@ class TaskInvalidError(Exception):
     pass
 
 
+class TaskUnavailableError(Exception):
+    """依赖的分析暂时没有完成，可以重试。"""
+
+
 def _forbidden() -> TaskForbiddenError:
     return TaskForbiddenError("任务不存在，或你无权访问")
 
@@ -90,20 +119,27 @@ class CreateBody(_Body):
     run_id: str | None = Field(
         default=None, max_length=32, pattern=REF, description="本人归因的执行编号"
     )
+    parent_id: str | None = Field(
+        default=None, max_length=32, pattern=REF, description="已重新分析的来源任务编号"
+    )
     evidence_id: str | None = Field(
         default=None, max_length=64, pattern=REF, description="选择候选对象，默认取第一条所引证据"
     )
 
     @model_validator(mode="after")
     def _one_source(self) -> Self:
-        if (self.event_id is None) == (self.run_id is None):
-            raise ValueError("eventId 和 runId 必须且只能给出一个")
+        if sum(v is not None for v in (self.event_id, self.run_id, self.parent_id)) != 1:
+            raise ValueError("eventId、runId 和 parentId 必须且只能给出一个")
         return self
 
 
 class DecisionBody(_Body):
     version: int = Field(ge=1, le=2**31 - 1)
     reason: str | None = Field(default=None, max_length=500)
+
+
+class ReanalyzeBody(_Body):
+    version: int = Field(ge=1, le=2**31 - 1)
 
 
 class ArchiveBody(_Body):
@@ -170,6 +206,16 @@ class TaskStep(ApiModel):
     at: datetime
 
 
+class Reanalysis(ApiModel):
+    cause: str | None = Field(description="新的主因，未确认或数据不足时为空")
+    cause_name: str
+    text: str
+    basis: str = Field(description="这次归因的口径、本期和基期")
+    actionable: bool = Field(description="是否找到了可以创建后续任务的对象")
+    day: date
+    actor: str
+
+
 class Task(TaskPlan):
     id: str
     status: TaskStatus
@@ -184,6 +230,9 @@ class Task(TaskPlan):
     post: DateSpan | None
     due: date | None
     history: list[TaskStep]
+    effect: Effect | None = None
+    reanalysis: Reanalysis | None = None
+    child_id: str | None = Field(default=None, description="重新分析后创建的后续任务")
     created_at: datetime
     updated_at: datetime
 
@@ -228,7 +277,46 @@ def _common(rule: ActionRule, region_id: str, object_id: str, window: Span) -> d
     }
 
 
-def _view(r: TaskRecord, identity: Identity) -> Task:
+def _subject(r: TaskRecord) -> Subject:
+    assert r.confirmed_on is not None
+    onset = r.onset or Span.parse(r.time_window).start
+    return Subject(
+        BY_ACTION[r.action],
+        r.region_id,
+        r.object_id,
+        onset,
+        r.confirmed_on,
+        r.detail.get("exact", {}),
+    )
+
+
+def _reanalysis(r: TaskRecord) -> Reanalysis | None:
+    saved = r.detail.get("reanalysis")
+    if not saved:
+        return None
+    found = saved["result"]
+    cause = found.get("cause") if found.get("status") == "ok" else None
+    try:
+        actionable = bool(candidates(found, r.region_id))
+    except PlanError:
+        actionable = False
+    return Reanalysis(
+        cause=cause,
+        cause_name=CAUSE_NAMES.get(cause or "", "原因未确认"),
+        text=found.get("text", ""),
+        basis=found.get("basisText", ""),
+        actionable=actionable,
+        day=saved["day"],
+        actor=saved["actor"],
+    )
+
+
+def _view(
+    r: TaskRecord,
+    identity: Identity,
+    check: EffectCheckRecord | None = None,
+    child: str | None = None,
+) -> Task:
     rule = BY_ACTION[r.action]
     window = Span.parse(r.time_window)
     w = windows(r.confirmed_on, rule.days) if r.confirmed_on else None
@@ -250,6 +338,9 @@ def _view(r: TaskRecord, identity: Identity) -> Task:
         post=_span(w.post) if w else None,
         due=w.due if w else None,
         history=[TaskStep.model_validate(h) for h in r.history],
+        effect=Effect.model_validate(check.detail) if check else None,
+        reanalysis=_reanalysis(r),
+        child_id=child,
         created_at=r.created_at,
         updated_at=r.updated_at,
     )
@@ -284,11 +375,40 @@ def _fingerprint(*parts: Any) -> str:
 
 class TaskService:
     def __init__(
-        self, sessions: async_sessionmaker[AsyncSession], queries: ScopedQueries, clock: Clock
+        self,
+        sessions: async_sessionmaker[AsyncSession],
+        queries: ScopedQueries,
+        clock: Clock,
+        reanalyst: Reanalyst | None = None,
     ) -> None:
         self._sessions = sessions
         self._planner = Planner(sessions, queries)
+        self._checker = Checker(sessions, queries)
         self._clock = clock
+        self._reanalyst = reanalyst
+        # 本进程内正在重新分析的任务，避免重复调用模型。
+        self._analyzing: set[str] = set()
+
+    async def _views(
+        self, session: AsyncSession, identity: Identity, rows: list[TaskRecord]
+    ) -> list[Task]:
+        ids = [r.task_id for r in rows if r.status in ("done", "archived")]
+        if not ids:
+            return [_view(r, identity) for r in rows]
+        checks = {
+            c.task_id: c
+            for c in await session.scalars(
+                select(EffectCheckRecord).where(EffectCheckRecord.task_id.in_(ids))
+            )
+        }
+        pairs = await session.execute(
+            select(TaskRecord.parent_id, TaskRecord.task_id).where(TaskRecord.parent_id.in_(ids))
+        )
+        children = {parent: child for parent, child in pairs}
+        return [_view(r, identity, checks.get(r.task_id), children.get(r.task_id)) for r in rows]
+
+    async def _one(self, session: AsyncSession, identity: Identity, r: TaskRecord) -> Task:
+        return (await self._views(session, identity, [r]))[0]
 
     async def overview(self, identity: Identity, status: TaskStatus | None = None) -> TaskList:
         query = select(TaskRecord).where(TaskRecord.region_id.in_(identity.regions))
@@ -300,7 +420,7 @@ class TaskService:
                 query.order_by(TaskRecord.created_at.desc(), TaskRecord.task_id).limit(MAX_LISTED)
             )
             return TaskList(
-                items=[_view(r, identity) for r in rows],
+                items=await self._views(session, identity, list(rows)),
                 today=clock.current_date_cn if clock else None,
                 remaining_days=MAX_TOTAL - await used_days(session) if clock else 0,
             )
@@ -313,15 +433,39 @@ class TaskService:
 
     async def get(self, identity: Identity, task_id: str) -> Task:
         async with self._sessions() as session:
-            return _view(await self._find(session, identity, task_id), identity)
+            return await self._one(session, identity, await self._find(session, identity, task_id))
+
+    async def trend(self, identity: Identity, task_id: str) -> EffectTrend:
+        """观察期内的逐日走势。出结果后返回验证时保存的走势。"""
+
+        async with self._sessions() as session:
+            r = await self._find(session, identity, task_id)
+            if r.confirmed_on is None:
+                raise TaskConflictError("任务确认执行后才有走势")
+            if check := await session.get(EffectCheckRecord, task_id):
+                return Effect.model_validate(check.detail).trend
+            clock = await session.get(ClockRecord, 1)
+            assert clock is not None
+        return await self._checker.watch(identity, _subject(r), clock.current_date_cn - ONE)
 
     # ---------- 来源 ----------
 
     async def _source(
-        self, session: AsyncSession, identity: Identity, event_id: str | None, run_id: str | None
+        self,
+        session: AsyncSession,
+        identity: Identity,
+        event_id: str | None,
+        run_id: str | None,
+        parent_id: str | None = None,
     ) -> tuple[str | None, list[Candidate]]:
         """返回 (异常编号, 候选)。来源不存在和无权访问同样处理。"""
 
+        if parent_id is not None:
+            parent = await self._find(session, identity, parent_id)
+            saved = parent.detail.get("reanalysis")
+            if not saved:
+                raise PlanError("这个任务还没有重新分析的结果")
+            return parent.anomaly_id, candidates(saved["result"], parent.region_id)
         missing = TaskForbiddenError("归因结果不存在，或你无权访问")
         if event_id is not None:
             lead = await session.scalar(
@@ -360,7 +504,15 @@ class TaskService:
             raise missing
         return None, allowed
 
-    async def _blocker(self, session: AsyncSession, c: Candidate) -> str | None:
+    async def _blocker(
+        self, session: AsyncSession, c: Candidate, parent_id: str | None = None
+    ) -> str | None:
+        if parent_id is not None:
+            child = await session.scalar(
+                select(TaskRecord.task_id).where(TaskRecord.parent_id == parent_id)
+            )
+            if child:
+                return child
         rows = await session.scalars(
             select(TaskRecord)
             .where(
@@ -373,6 +525,8 @@ class TaskService:
             .order_by(TaskRecord.created_at.desc())
         )
         for r in rows:
+            if r.task_id == parent_id:
+                continue
             end = (
                 windows(r.confirmed_on, BY_ACTION[r.action].days).post.end
                 if r.confirmed_on
@@ -389,12 +543,16 @@ class TaskService:
             raise PlanError(f"无法计算动作参数：{exc.message}") from exc
 
     async def preview(
-        self, identity: Identity, event_id: str | None, run_id: str | None
+        self,
+        identity: Identity,
+        event_id: str | None,
+        run_id: str | None,
+        parent_id: str | None = None,
     ) -> TaskCandidates:
         try:
             async with self._sessions() as session:
-                _, found = await self._source(session, identity, event_id, run_id)
-                blockers = [await self._blocker(session, c) for c in found]
+                _, found = await self._source(session, identity, event_id, run_id, parent_id)
+                blockers = [await self._blocker(session, c, parent_id) for c in found]
         except PlanError as exc:
             return TaskCandidates(items=[], problem=str(exc))
         items = []
@@ -443,9 +601,15 @@ class TaskService:
         return Task.model_validate(done.response)
 
     def _remember(
-        self, session: AsyncSession, identity: Identity, key: str, mark: str, r: TaskRecord
+        self,
+        session: AsyncSession,
+        identity: Identity,
+        key: str,
+        mark: str,
+        r: TaskRecord,
+        task: Task | None = None,
     ) -> Task:
-        task = _view(r, identity)
+        task = task or _view(r, identity)
         session.add(
             TaskRequestRecord(
                 user_id=identity.id,
@@ -462,7 +626,9 @@ class TaskService:
         self, session: AsyncSession, identity: Identity, body: CreateBody
     ) -> tuple[str | None, Candidate]:
         try:
-            anomaly_id, found = await self._source(session, identity, body.event_id, body.run_id)
+            anomaly_id, found = await self._source(
+                session, identity, body.event_id, body.run_id, body.parent_id
+            )
         except PlanError as exc:
             raise TaskConflictError(str(exc)) from exc
         chosen = found[0]
@@ -471,12 +637,14 @@ class TaskService:
             if not picked:
                 raise TaskInvalidError("所选对象不在这次归因的候选中")
             chosen = picked[0]
-        if blocker := await self._blocker(session, chosen):
+        if blocker := await self._blocker(session, chosen, body.parent_id):
             raise TaskConflictError("这个对象在该时间段已有任务", blocker)
         return anomaly_id, chosen
 
     async def create(self, identity: Identity, body: CreateBody, key: str) -> Task:
-        mark = _fingerprint("create", body.model_dump())
+        mark = _fingerprint(
+            "create", body.model_dump(exclude=None if body.parent_id else {"parent_id"})
+        )
         async with self._sessions() as session:
             if done := await self._replay(session, identity, key, mark):
                 return done
@@ -514,7 +682,8 @@ class TaskService:
                 time_window=str(chosen.window),
                 status="pending",
                 version=1,
-                attempt=0,
+                attempt=1 if body.parent_id else 0,
+                parent_id=body.parent_id,
                 onset=plan.onset,
                 detail={
                     "createdBy": identity.id,
@@ -575,8 +744,80 @@ class TaskService:
                         created_at=self._clock.now(),
                     )
                 )
-            _move(record, after, today, identity.display_name, note, self._clock.now())
-            return self._remember(session, identity, key, mark, record)
+            now = self._clock.now()
+            _move(record, after, today, identity.display_name, note, now)
+            if op != "archive":
+                return self._remember(session, identity, key, mark, record)
+            if check := await session.get(EffectCheckRecord, task_id):
+                check.reviewed_by, check.review_note, check.reviewed_at = identity.id, note, now
+            task = await self._one(session, identity, record)
+            return self._remember(session, identity, key, mark, record, task)
+
+    # ---------- 重新分析 ----------
+
+    async def _reanalyzable(
+        self, session: AsyncSession, identity: Identity, task_id: str, version: int
+    ) -> TaskRecord:
+        r = await self._find(session, identity, task_id)
+        if r.version != version:
+            raise TaskConflictError("任务已被更新，请刷新后重试")
+        if r.attempt:
+            raise TaskConflictError("后续任务不能再分析")
+        if "reanalysis" in r.detail:
+            raise TaskConflictError("这个任务已经重新分析过")
+        check = await session.get(EffectCheckRecord, task_id)
+        if r.status not in ("done", "archived") or not check or check.verdict != "ineffective":
+            raise TaskConflictError("只有结论为无效的任务可以重新分析")
+        return r
+
+    async def reanalyze(self, identity: Identity, task_id: str, version: int, key: str) -> Task:
+        mark = _fingerprint("reanalyze", task_id, version)
+        async with self._sessions() as session:
+            await self._find(session, identity, task_id)
+            if done := await self._replay(session, identity, key, mark):
+                return done
+            try:
+                subject = _subject(await self._reanalyzable(session, identity, task_id, version))
+            except TaskConflictError:
+                if done := await self._replay(session, identity, key, mark):
+                    return done
+                raise
+        if self._reanalyst is None:
+            raise TaskUnavailableError("重新分析暂不可用")
+        if task_id in self._analyzing:
+            raise TaskConflictError("这个任务正在重新分析，请稍后刷新")
+
+        rule, post = subject.rule, subject.windows.post
+        filters = {} if identity.region_name else {"region": REGIONS[subject.region_id]}
+        filters[rule.object_type] = object_label(rule.object_type, subject.object_id)
+        request = AttrRequest("gmv", DateRange(start=post.start, end=post.end), filters)
+        self._analyzing.add(task_id)
+        try:
+            found = await self._reanalyst(identity, request, rule.cause)
+        finally:
+            self._analyzing.discard(task_id)
+        if found.get("status") not in ("ok", "unknown", "insufficient") or (
+            found.get("cause") == rule.cause
+        ):
+            raise TaskUnavailableError("重新分析没有完成，这次不计入次数，请稍后重试")
+
+        async with self._writing() as (session, clock):
+            if done := await self._replay(session, identity, key, mark):
+                return done
+            record = await self._reanalyzable(session, identity, task_id, version)
+            record.detail = {
+                **record.detail,
+                "reanalysis": {
+                    "result": to_json({k: found[k] for k in KEPT if k in found}),
+                    "runId": found.get("runId"),
+                    "day": clock.current_date_cn.isoformat(),
+                    "actor": identity.display_name,
+                },
+            }
+            record.version += 1
+            record.updated_at = self._clock.now()
+            task = await self._one(session, identity, record)
+            return self._remember(session, identity, key, mark, record, task)
 
     async def _check_confirmable(self, session: AsyncSession, days: int) -> None:
         busy = await session.scalar(
@@ -598,3 +839,60 @@ class TaskService:
         for r in rows:
             assert r.confirmed_on is not None
             _move(r, "checking", r.confirmed_on + timedelta(days=1), SYSTEM_NAME, None, now)
+
+    async def verify_due(self) -> int:
+        """验证所有到期的任务。单个失败不影响其他任务，最后抛出错误以便重试。"""
+
+        async with self._sessions() as session:
+            clock = await session.get(ClockRecord, 1)
+            if clock is None:
+                return 0
+            rows = await session.scalars(
+                select(TaskRecord)
+                .where(TaskRecord.status == "checking", TaskRecord.confirmed_on.is_not(None))
+                .order_by(TaskRecord.confirmed_on, TaskRecord.task_id)
+            )
+            due = [
+                (r.task_id, s)
+                for r in rows
+                if (s := _subject(r)).windows.due <= clock.current_date_cn
+            ]
+        finished, failed = 0, 0
+        for task_id, s in due:
+            try:
+                finished += await self._verify(task_id, s, clock.version)
+            except Exception:
+                logger.exception("任务 %s 效果验证失败", task_id)
+                failed += 1
+        if failed:
+            raise RuntimeError(f"{failed} 个任务的效果验证失败")
+        return finished
+
+    async def _verify(self, task_id: str, s: Subject, version: int) -> int:
+        # 只用该任务所在区域的只读连接。
+        result = await self._checker.check(Identity(SYSTEM, SYSTEM_NAME, "region", s.region_id), s)
+        o = result.outcome
+        async with self._writing() as (session, clock):
+            r = await session.get(TaskRecord, task_id)
+            if r is None or r.status != "checking":
+                return 0
+            if clock.version != version:
+                raise RuntimeError("业务数据已更新")
+            now = self._clock.now()
+            session.add(
+                EffectCheckRecord(
+                    task_id=task_id,
+                    region_id=s.region_id,
+                    window_days=s.rule.days,
+                    verdict=o.verdict,
+                    reason=o.reason,
+                    diff_in_diff=None if o.net is None else to_decimal(o.net),
+                    control_object_ids=result.controls,
+                    detail=result.effect.model_dump(mode="json", by_alias=True),
+                    checked_on=clock.current_date_cn,
+                    created_at=now,
+                )
+            )
+            note = f"{VERDICT_NAMES[o.verdict]}：{result.effect.summary}"
+            _move(r, "done", s.windows.due, SYSTEM_NAME, note, now)
+        return 1

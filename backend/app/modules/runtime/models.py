@@ -471,3 +471,36 @@ class InterventionRecord(Base):
     params: Mapped[dict[str, Any]] = mapped_column(JSONB)
     effective_date: Mapped[date] = mapped_column(Date)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class EffectCheckRecord(Base):
+    """一个任务的效果验证结果，出结果后只追加审核信息。"""
+
+    __tablename__ = "effect_checks"
+    __table_args__ = (
+        CheckConstraint(REGION_CHECK, name="ck_effect_checks_region"),
+        CheckConstraint(
+            _one_of("verdict", ("effective", "ineffective", "inconclusive")),
+            name="ck_effect_checks_verdict",
+        ),
+        CheckConstraint(
+            "(verdict = 'inconclusive') = (diff_in_diff IS NULL)"
+            " AND (verdict = 'inconclusive') = (reason IS NOT NULL)",
+            name="ck_effect_checks_result",
+        ),
+        {"schema": "app"},
+    )
+
+    task_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    region_id: Mapped[str] = mapped_column(String(32))
+    window_days: Mapped[int]
+    verdict: Mapped[str] = mapped_column(String(16))
+    reason: Mapped[str | None] = mapped_column(String(16))
+    diff_in_diff: Mapped[Decimal | None] = mapped_column(Numeric)
+    control_object_ids: Mapped[list[str]] = mapped_column(JSONB)
+    detail: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    checked_on: Mapped[date] = mapped_column(Date)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    reviewed_by: Mapped[str | None] = mapped_column(String(64))
+    review_note: Mapped[str | None] = mapped_column(Text)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

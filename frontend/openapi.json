@@ -539,6 +539,20 @@
             "description": "选择候选对象，默认取第一条所引证据",
             "title": "Evidenceid"
           },
+          "parentId": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "pattern": "^[A-Za-z0-9_.:-]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "已重新分析的来源任务编号",
+            "title": "Parentid"
+          },
           "runId": {
             "anyOf": [
               {
@@ -663,6 +677,284 @@
           "values"
         ],
         "title": "DimensionEntry",
+        "type": "object"
+      },
+      "Effect": {
+        "properties": {
+          "controls": {
+            "items": {
+              "$ref": "#/components/schemas/EffectGroup"
+            },
+            "title": "Controls",
+            "type": "array"
+          },
+          "net": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Net"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "pooled": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EffectGroup"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "small_sample",
+                  "no_baseline",
+                  "no_control"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          },
+          "threshold": {
+            "title": "Threshold",
+            "type": "number"
+          },
+          "treated": {
+            "$ref": "#/components/schemas/EffectGroup"
+          },
+          "trend": {
+            "$ref": "#/components/schemas/EffectTrend"
+          },
+          "verdict": {
+            "enum": [
+              "effective",
+              "ineffective",
+              "inconclusive"
+            ],
+            "title": "Verdict",
+            "type": "string"
+          }
+        },
+        "required": [
+          "verdict",
+          "reason",
+          "summary",
+          "threshold",
+          "treated",
+          "pooled",
+          "controls",
+          "net",
+          "trend",
+          "notes"
+        ],
+        "title": "Effect",
+        "type": "object"
+      },
+      "EffectGroup": {
+        "properties": {
+          "change": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change"
+          },
+          "gap": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "与处理组的趋势差",
+            "title": "Gap"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "normal": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "计数类的正常水平",
+            "title": "Normal"
+          },
+          "post": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Post"
+          },
+          "postOrders": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Postorders"
+          },
+          "pre": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pre"
+          },
+          "preOrders": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preorders"
+          }
+        },
+        "required": [
+          "name",
+          "normal",
+          "pre",
+          "post",
+          "preOrders",
+          "postOrders",
+          "change",
+          "gap"
+        ],
+        "title": "EffectGroup",
+        "type": "object"
+      },
+      "EffectPoint": {
+        "properties": {
+          "control": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Control"
+          },
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "treated": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Treated"
+          }
+        },
+        "required": [
+          "day",
+          "treated",
+          "control"
+        ],
+        "title": "EffectPoint",
+        "type": "object"
+      },
+      "EffectTrend": {
+        "description": "逐日走势。计数类为当日值，退款率为当日退款率，多个对照按当日订单数加权。",
+        "properties": {
+          "controlNormal": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Controlnormal"
+          },
+          "controls": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Controls",
+            "type": "array"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/EffectPoint"
+            },
+            "title": "Points",
+            "type": "array"
+          },
+          "treatedNormal": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Treatednormal"
+          }
+        },
+        "required": [
+          "controls",
+          "treatedNormal",
+          "controlNormal",
+          "points"
+        ],
+        "title": "EffectTrend",
         "type": "object"
       },
       "EvalAnswer": {
@@ -1632,6 +1924,76 @@
         "title": "PendingInterrupt",
         "type": "object"
       },
+      "Reanalysis": {
+        "properties": {
+          "actionable": {
+            "description": "是否找到了可以创建后续任务的对象",
+            "title": "Actionable",
+            "type": "boolean"
+          },
+          "actor": {
+            "title": "Actor",
+            "type": "string"
+          },
+          "basis": {
+            "description": "这次归因的口径、本期和基期",
+            "title": "Basis",
+            "type": "string"
+          },
+          "cause": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "新的主因，未确认或数据不足时为空",
+            "title": "Cause"
+          },
+          "causeName": {
+            "title": "Causename",
+            "type": "string"
+          },
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "cause",
+          "causeName",
+          "text",
+          "basis",
+          "actionable",
+          "day",
+          "actor"
+        ],
+        "title": "Reanalysis",
+        "type": "object"
+      },
+      "ReanalyzeBody": {
+        "additionalProperties": false,
+        "properties": {
+          "version": {
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "title": "ReanalyzeBody",
+        "type": "object"
+      },
       "RunDetail": {
         "properties": {
           "clientRunId": {
@@ -2151,6 +2513,18 @@
             "title": "Causename",
             "type": "string"
           },
+          "childId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "重新分析后创建的后续任务",
+            "title": "Childid"
+          },
           "createdAt": {
             "format": "date-time",
             "title": "Createdat",
@@ -2171,6 +2545,16 @@
               }
             ],
             "title": "Due"
+          },
+          "effect": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Effect"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "eventId": {
             "anyOf": [
@@ -2257,6 +2641,16 @@
               }
             ]
           },
+          "reanalysis": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Reanalysis"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "region": {
             "title": "Region",
             "type": "string"
@@ -2334,6 +2728,9 @@
           "post",
           "due",
           "history",
+          "effect",
+          "reanalysis",
+          "childId",
           "createdAt",
           "updatedAt"
         ],
@@ -3312,7 +3709,7 @@
     },
     "/api/clock/advance": {
       "post": {
-        "description": "推进业务时钟并追加数据，完成后自动巡检。仅管理员可用。",
+        "description": "推进业务时钟并追加数据，完成后自动验证到期任务并巡检。仅管理员可用。",
         "operationId": "advance_clock_api_clock_advance_post",
         "parameters": [
           {
@@ -3807,7 +4204,7 @@
     },
     "/api/task-candidates": {
       "get": {
-        "description": "一次归因可以创建的任务。event_id 和 run_id 二选一。",
+        "description": "一次归因可以创建的任务。event_id、run_id 和 parent_id 三选一。",
         "operationId": "task_candidates_api_task_candidates_get",
         "parameters": [
           {
@@ -3844,6 +4241,24 @@
                 }
               ],
               "title": "Run Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "parent_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 32,
+                  "pattern": "^[A-Za-z0-9_.:-]+$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Parent Id"
             }
           }
         ],
@@ -4180,6 +4595,81 @@
         "summary": "Confirm Task"
       }
     },
+    "/api/tasks/{task_id}/reanalyze": {
+      "post": {
+        "description": "无效任务排除原主因后重新分析一次。未能完成时返回 503，不计次数。",
+        "operationId": "reanalyze_task_api_tasks__task_id__reanalyze_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_.:-]+$",
+              "title": "Task Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "同一次操作重试时沿用同一个值",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "description": "同一次操作重试时沿用同一个值",
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_.:-]+$",
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReanalyzeBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Task"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskConflict"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reanalyze Task"
+      }
+    },
     "/api/tasks/{task_id}/reject": {
       "post": {
         "description": "驳回：待确认 → 已驳回。",
@@ -4253,6 +4743,58 @@
           }
         },
         "summary": "Reject Task"
+      }
+    },
+    "/api/tasks/{task_id}/trend": {
+      "get": {
+        "description": "处理组与对照组的逐日走势，观察期内截止到最新一天。",
+        "operationId": "task_trend_api_tasks__task_id__trend_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_.:-]+$",
+              "title": "Task Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EffectTrend"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskConflict"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Task Trend"
       }
     },
     "/api/threads": {

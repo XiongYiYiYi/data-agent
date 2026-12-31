@@ -26,6 +26,7 @@ def load(conn: psycopg.Connection[Any], data: Dataset) -> None:
     conn.execute("DELETE FROM app.clock_advances")
     conn.execute("DELETE FROM app.task_requests")
     conn.execute("DELETE FROM app.intervention_events")
+    conn.execute("DELETE FROM app.effect_checks")
     conn.execute("DELETE FROM eval.intervention_truth")
     conn.execute(
         "INSERT INTO app.data_loads (id, loaded_at) VALUES (1, clock_timestamp())"

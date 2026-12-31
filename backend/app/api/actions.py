@@ -10,11 +10,13 @@ from pydantic import Field
 
 from app.api.sanitize import ID_PATTERN, MAX_ID_LENGTH
 from app.core.content import ApiModel
+from app.modules.actions.checker import EffectTrend
 from app.modules.actions.rules import Operation, TaskStatus
 from app.modules.actions.service import (
     ArchiveBody,
     CreateBody,
     DecisionBody,
+    ReanalyzeBody,
     Task,
     TaskCandidates,
     TaskConflictError,
@@ -22,6 +24,7 @@ from app.modules.actions.service import (
     TaskInvalidError,
     TaskList,
     TaskService,
+    TaskUnavailableError,
 )
 from app.modules.identity.catalog import Identity
 from app.modules.runtime.advance import Advance, AdvanceBody, AdvanceError, ClockService, ClockState
@@ -67,6 +70,8 @@ def _errors() -> Iterator[None]:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
     except TaskInvalidError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except TaskUnavailableError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
     except TaskConflictError as exc:
         raise Conflict(TaskConflict(detail=exc.message, task_id=exc.task_id)) from exc
 
@@ -97,7 +102,7 @@ def actions_router(
     async def advance_clock(
         identity: Annotated[Identity, Depends(admin)], body: AdvanceBody, key: IdempotencyKey
     ) -> Advance:
-        """推进业务时钟并追加数据，完成后自动巡检。仅管理员可用。"""
+        """推进业务时钟并追加数据，完成后自动验证到期任务并巡检。仅管理员可用。"""
 
         try:
             return await clock.advance(identity.id, body.days, key)
@@ -118,13 +123,16 @@ def actions_router(
         identity: Annotated[Identity, Depends(current_identity)],
         event_id: SourceId = None,
         run_id: SourceId = None,
+        parent_id: SourceId = None,
     ) -> TaskCandidates:
-        """一次归因可以创建的任务。event_id 和 run_id 二选一。"""
+        """一次归因可以创建的任务。event_id、run_id 和 parent_id 三选一。"""
 
-        if (event_id is None) == (run_id is None):
-            raise HTTPException(status_code=422, detail="event_id 和 run_id 必须且只能给出一个")
+        if sum(v is not None for v in (event_id, run_id, parent_id)) != 1:
+            raise HTTPException(
+                status_code=422, detail="event_id、run_id 和 parent_id 必须且只能给出一个"
+            )
         with _errors():
-            return await tasks.preview(identity, event_id, run_id)
+            return await tasks.preview(identity, event_id, run_id, parent_id)
 
     @router.post("/api/tasks", status_code=201, responses=CONFLICT)
     async def create_task(
@@ -143,6 +151,27 @@ def actions_router(
     ) -> Task:
         with _errors():
             return await tasks.get(identity, task_id)
+
+    @router.get("/api/tasks/{task_id}/trend", responses=CONFLICT)
+    async def task_trend(
+        task_id: TaskId, identity: Annotated[Identity, Depends(current_identity)]
+    ) -> EffectTrend:
+        """处理组与对照组的逐日走势，观察期内截止到最新一天。"""
+
+        with _errors():
+            return await tasks.trend(identity, task_id)
+
+    @router.post("/api/tasks/{task_id}/reanalyze", responses=CONFLICT)
+    async def reanalyze_task(
+        task_id: TaskId,
+        identity: Annotated[Identity, Depends(current_identity)],
+        body: ReanalyzeBody,
+        key: IdempotencyKey,
+    ) -> Task:
+        """无效任务排除原主因后重新分析一次。未能完成时返回 503，不计次数。"""
+
+        with _errors():
+            return await tasks.reanalyze(identity, task_id, body.version, key)
 
     async def decide(
         identity: Identity, task_id: str, op: Operation, version: int, note: str | None, key: str
