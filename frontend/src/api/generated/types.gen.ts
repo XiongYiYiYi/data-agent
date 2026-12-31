@@ -230,6 +230,22 @@ export type AnomalySignal = {
 };
 
 /**
+ * ArchiveBody
+ */
+export type ArchiveBody = {
+    /**
+     * Note
+     *
+     * 审核意见
+     */
+    note: string;
+    /**
+     * Version
+     */
+    version: number;
+};
+
+/**
  * AttrOptions
  */
 export type AttrOptions = {
@@ -293,6 +309,58 @@ export type ClockState = {
      * Useddays
      */
     usedDays: number;
+    /**
+     * Version
+     */
+    version: number;
+};
+
+/**
+ * CreateBody
+ */
+export type CreateBody = {
+    /**
+     * Eventid
+     *
+     * 巡检异常事件编号
+     */
+    eventId?: string | null;
+    /**
+     * Evidenceid
+     *
+     * 选择候选对象，默认取第一条所引证据
+     */
+    evidenceId?: string | null;
+    /**
+     * Runid
+     *
+     * 本人归因的执行编号
+     */
+    runId?: string | null;
+};
+
+/**
+ * DateSpan
+ */
+export type DateSpan = {
+    /**
+     * End
+     */
+    end: string;
+    /**
+     * Start
+     */
+    start: string;
+};
+
+/**
+ * DecisionBody
+ */
+export type DecisionBody = {
+    /**
+     * Reason
+     */
+    reason?: string | null;
     /**
      * Version
      */
@@ -1197,6 +1265,324 @@ export type StoredQuery = {
 };
 
 /**
+ * Task
+ */
+export type Task = {
+    /**
+     * Action
+     */
+    action: 'restock' | 'adjust_budget' | 'investigate_quality';
+    /**
+     * Actionname
+     */
+    actionName: string;
+    /**
+     * Attempt
+     */
+    attempt: number;
+    basis: TaskBasis;
+    /**
+     * Cause
+     */
+    cause: string;
+    /**
+     * Causename
+     */
+    causeName: string;
+    /**
+     * Createdat
+     */
+    createdAt: string;
+    /**
+     * Days
+     */
+    days: number;
+    /**
+     * Due
+     */
+    due: string | null;
+    /**
+     * Eventid
+     */
+    eventId: string | null;
+    /**
+     * Evidence
+     */
+    evidence: string;
+    /**
+     * History
+     */
+    history: Array<TaskStep>;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Metric
+     */
+    metric: string;
+    /**
+     * Metricname
+     */
+    metricName: string;
+    /**
+     * Objectid
+     */
+    objectId: string;
+    /**
+     * Objecttype
+     */
+    objectType: 'product' | 'channel';
+    /**
+     * Onset
+     */
+    onset: string;
+    params: TaskParams;
+    /**
+     * Parentid
+     */
+    parentId: string | null;
+    post: DateSpan | null;
+    pre: DateSpan | null;
+    /**
+     * Region
+     */
+    region: string;
+    /**
+     * Regionid
+     */
+    regionId: string;
+    /**
+     * Runid
+     */
+    runId: string | null;
+    /**
+     * Status
+     */
+    status: 'pending' | 'rejected' | 'doing' | 'checking' | 'done' | 'archived';
+    /**
+     * Target
+     */
+    target: string;
+    /**
+     * Updatedat
+     */
+    updatedAt: string;
+    /**
+     * Version
+     */
+    version: number;
+    window: DateSpan;
+};
+
+/**
+ * TaskBasis
+ *
+ * 创建任务所依据的归因。
+ */
+export type TaskBasis = {
+    /**
+     * Facts
+     */
+    facts: Array<Array<string>>;
+    /**
+     * Metric
+     */
+    metric: string;
+    /**
+     * Scope
+     */
+    scope: string;
+};
+
+/**
+ * TaskCandidate
+ */
+export type TaskCandidate = {
+    /**
+     * Action
+     */
+    action: 'restock' | 'adjust_budget' | 'investigate_quality';
+    /**
+     * Actionname
+     */
+    actionName: string;
+    basis: TaskBasis;
+    /**
+     * Cause
+     */
+    cause: string;
+    /**
+     * Causename
+     */
+    causeName: string;
+    /**
+     * Days
+     */
+    days: number;
+    /**
+     * Evidence
+     */
+    evidence: string;
+    /**
+     * Evidenceid
+     */
+    evidenceId: string;
+    /**
+     * Existingtaskid
+     */
+    existingTaskId: string | null;
+    /**
+     * Metric
+     */
+    metric: string;
+    /**
+     * Metricname
+     */
+    metricName: string;
+    /**
+     * Objectid
+     */
+    objectId: string;
+    /**
+     * Objecttype
+     */
+    objectType: 'product' | 'channel';
+    /**
+     * Onset
+     */
+    onset: string | null;
+    params: TaskParams | null;
+    /**
+     * Problem
+     */
+    problem: string | null;
+    /**
+     * Region
+     */
+    region: string;
+    /**
+     * Regionid
+     */
+    regionId: string;
+    /**
+     * Target
+     */
+    target: string;
+    window: DateSpan;
+};
+
+/**
+ * TaskCandidates
+ */
+export type TaskCandidates = {
+    /**
+     * Items
+     */
+    items: Array<TaskCandidate>;
+    /**
+     * Problem
+     *
+     * 不能创建任务的原因
+     */
+    problem: string | null;
+};
+
+/**
+ * TaskConflict
+ */
+export type TaskConflict = {
+    /**
+     * Detail
+     */
+    detail: string;
+    /**
+     * Taskid
+     *
+     * 挡住本次创建的已有任务
+     */
+    taskId: string | null;
+};
+
+/**
+ * TaskList
+ */
+export type TaskList = {
+    /**
+     * Items
+     */
+    items: Array<Task>;
+    /**
+     * Remainingdays
+     *
+     * 时钟还能推进的天数，少于观察天数时不能确认
+     */
+    remainingDays: number;
+    /**
+     * Today
+     */
+    today: string | null;
+};
+
+/**
+ * TaskParams
+ */
+export type TaskParams = {
+    /**
+     * Budgetbefore
+     *
+     * 削减后的日预算
+     */
+    budgetBefore: string | null;
+    /**
+     * Budgettarget
+     *
+     * 要恢复到的日预算
+     */
+    budgetTarget: string | null;
+    /**
+     * Normal
+     *
+     * 异常前的正常水平
+     */
+    normal: number | null;
+    /**
+     * Quantity
+     *
+     * 补货件数
+     */
+    quantity: number | null;
+};
+
+/**
+ * TaskStep
+ */
+export type TaskStep = {
+    /**
+     * Actor
+     */
+    actor: string;
+    /**
+     * At
+     */
+    at: string;
+    /**
+     * Day
+     *
+     * 业务日期
+     */
+    day: string;
+    /**
+     * Note
+     */
+    note: string | null;
+    /**
+     * Status
+     */
+    status: 'pending' | 'rejected' | 'doing' | 'checking' | 'done' | 'archived';
+};
+
+/**
  * ThreadActivity
  */
 export type ThreadActivity = {
@@ -1906,6 +2292,263 @@ export type SaveFeedbackApiRunsRunIdFeedbackPutResponses = {
 };
 
 export type SaveFeedbackApiRunsRunIdFeedbackPutResponse = SaveFeedbackApiRunsRunIdFeedbackPutResponses[keyof SaveFeedbackApiRunsRunIdFeedbackPutResponses];
+
+export type TaskCandidatesApiTaskCandidatesGetData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Event Id
+         */
+        event_id?: string | null;
+        /**
+         * Run Id
+         */
+        run_id?: string | null;
+    };
+    url: '/api/task-candidates';
+};
+
+export type TaskCandidatesApiTaskCandidatesGetErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type TaskCandidatesApiTaskCandidatesGetError = TaskCandidatesApiTaskCandidatesGetErrors[keyof TaskCandidatesApiTaskCandidatesGetErrors];
+
+export type TaskCandidatesApiTaskCandidatesGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: TaskCandidates;
+};
+
+export type TaskCandidatesApiTaskCandidatesGetResponse = TaskCandidatesApiTaskCandidatesGetResponses[keyof TaskCandidatesApiTaskCandidatesGetResponses];
+
+export type ListTasksApiTasksGetData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Status
+         */
+        status?: 'pending' | 'rejected' | 'doing' | 'checking' | 'done' | 'archived' | null;
+    };
+    url: '/api/tasks';
+};
+
+export type ListTasksApiTasksGetErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ListTasksApiTasksGetError = ListTasksApiTasksGetErrors[keyof ListTasksApiTasksGetErrors];
+
+export type ListTasksApiTasksGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: TaskList;
+};
+
+export type ListTasksApiTasksGetResponse = ListTasksApiTasksGetResponses[keyof ListTasksApiTasksGetResponses];
+
+export type CreateTaskApiTasksPostData = {
+    body: CreateBody;
+    headers: {
+        /**
+         * Idempotency-Key
+         *
+         * 同一次操作重试时沿用同一个值
+         */
+        'Idempotency-Key': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/tasks';
+};
+
+export type CreateTaskApiTasksPostErrors = {
+    /**
+     * Conflict
+     */
+    409: TaskConflict;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type CreateTaskApiTasksPostError = CreateTaskApiTasksPostErrors[keyof CreateTaskApiTasksPostErrors];
+
+export type CreateTaskApiTasksPostResponses = {
+    /**
+     * Successful Response
+     */
+    201: Task;
+};
+
+export type CreateTaskApiTasksPostResponse = CreateTaskApiTasksPostResponses[keyof CreateTaskApiTasksPostResponses];
+
+export type GetTaskApiTasksTaskIdGetData = {
+    body?: never;
+    path: {
+        /**
+         * Task Id
+         */
+        task_id: string;
+    };
+    query?: never;
+    url: '/api/tasks/{task_id}';
+};
+
+export type GetTaskApiTasksTaskIdGetErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetTaskApiTasksTaskIdGetError = GetTaskApiTasksTaskIdGetErrors[keyof GetTaskApiTasksTaskIdGetErrors];
+
+export type GetTaskApiTasksTaskIdGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: Task;
+};
+
+export type GetTaskApiTasksTaskIdGetResponse = GetTaskApiTasksTaskIdGetResponses[keyof GetTaskApiTasksTaskIdGetResponses];
+
+export type ArchiveTaskApiTasksTaskIdArchivePostData = {
+    body: ArchiveBody;
+    headers: {
+        /**
+         * Idempotency-Key
+         *
+         * 同一次操作重试时沿用同一个值
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        /**
+         * Task Id
+         */
+        task_id: string;
+    };
+    query?: never;
+    url: '/api/tasks/{task_id}/archive';
+};
+
+export type ArchiveTaskApiTasksTaskIdArchivePostErrors = {
+    /**
+     * Conflict
+     */
+    409: TaskConflict;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ArchiveTaskApiTasksTaskIdArchivePostError = ArchiveTaskApiTasksTaskIdArchivePostErrors[keyof ArchiveTaskApiTasksTaskIdArchivePostErrors];
+
+export type ArchiveTaskApiTasksTaskIdArchivePostResponses = {
+    /**
+     * Successful Response
+     */
+    200: Task;
+};
+
+export type ArchiveTaskApiTasksTaskIdArchivePostResponse = ArchiveTaskApiTasksTaskIdArchivePostResponses[keyof ArchiveTaskApiTasksTaskIdArchivePostResponses];
+
+export type ConfirmTaskApiTasksTaskIdConfirmPostData = {
+    body: DecisionBody;
+    headers: {
+        /**
+         * Idempotency-Key
+         *
+         * 同一次操作重试时沿用同一个值
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        /**
+         * Task Id
+         */
+        task_id: string;
+    };
+    query?: never;
+    url: '/api/tasks/{task_id}/confirm';
+};
+
+export type ConfirmTaskApiTasksTaskIdConfirmPostErrors = {
+    /**
+     * Conflict
+     */
+    409: TaskConflict;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ConfirmTaskApiTasksTaskIdConfirmPostError = ConfirmTaskApiTasksTaskIdConfirmPostErrors[keyof ConfirmTaskApiTasksTaskIdConfirmPostErrors];
+
+export type ConfirmTaskApiTasksTaskIdConfirmPostResponses = {
+    /**
+     * Successful Response
+     */
+    200: Task;
+};
+
+export type ConfirmTaskApiTasksTaskIdConfirmPostResponse = ConfirmTaskApiTasksTaskIdConfirmPostResponses[keyof ConfirmTaskApiTasksTaskIdConfirmPostResponses];
+
+export type RejectTaskApiTasksTaskIdRejectPostData = {
+    body: DecisionBody;
+    headers: {
+        /**
+         * Idempotency-Key
+         *
+         * 同一次操作重试时沿用同一个值
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        /**
+         * Task Id
+         */
+        task_id: string;
+    };
+    query?: never;
+    url: '/api/tasks/{task_id}/reject';
+};
+
+export type RejectTaskApiTasksTaskIdRejectPostErrors = {
+    /**
+     * Conflict
+     */
+    409: TaskConflict;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type RejectTaskApiTasksTaskIdRejectPostError = RejectTaskApiTasksTaskIdRejectPostErrors[keyof RejectTaskApiTasksTaskIdRejectPostErrors];
+
+export type RejectTaskApiTasksTaskIdRejectPostResponses = {
+    /**
+     * Successful Response
+     */
+    200: Task;
+};
+
+export type RejectTaskApiTasksTaskIdRejectPostResponse = RejectTaskApiTasksTaskIdRejectPostResponses[keyof RejectTaskApiTasksTaskIdRejectPostResponses];
 
 export type ListThreadsApiThreadsGetData = {
     body?: never;

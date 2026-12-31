@@ -378,6 +378,30 @@
         "title": "AnomalySignal",
         "type": "object"
       },
+      "ArchiveBody": {
+        "additionalProperties": false,
+        "properties": {
+          "note": {
+            "description": "审核意见",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Note",
+            "type": "string"
+          },
+          "version": {
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "note"
+        ],
+        "title": "ArchiveBody",
+        "type": "object"
+      },
       "AttrOptions": {
         "properties": {
           "dataEnd": {
@@ -482,6 +506,103 @@
           "history"
         ],
         "title": "ClockState",
+        "type": "object"
+      },
+      "CreateBody": {
+        "additionalProperties": false,
+        "properties": {
+          "eventId": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "pattern": "^[A-Za-z0-9_.:-]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "巡检异常事件编号",
+            "title": "Eventid"
+          },
+          "evidenceId": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "pattern": "^[A-Za-z0-9_.:-]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "选择候选对象，默认取第一条所引证据",
+            "title": "Evidenceid"
+          },
+          "runId": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "pattern": "^[A-Za-z0-9_.:-]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "本人归因的执行编号",
+            "title": "Runid"
+          }
+        },
+        "title": "CreateBody",
+        "type": "object"
+      },
+      "DateSpan": {
+        "properties": {
+          "end": {
+            "format": "date",
+            "title": "End",
+            "type": "string"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "end"
+        ],
+        "title": "DateSpan",
+        "type": "object"
+      },
+      "DecisionBody": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "version": {
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "title": "DecisionBody",
         "type": "object"
       },
       "Dictionary": {
@@ -2000,6 +2121,599 @@
         "title": "StoredQuery",
         "type": "object"
       },
+      "Task": {
+        "properties": {
+          "action": {
+            "enum": [
+              "restock",
+              "adjust_budget",
+              "investigate_quality"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "actionName": {
+            "title": "Actionname",
+            "type": "string"
+          },
+          "attempt": {
+            "title": "Attempt",
+            "type": "integer"
+          },
+          "basis": {
+            "$ref": "#/components/schemas/TaskBasis"
+          },
+          "cause": {
+            "title": "Cause",
+            "type": "string"
+          },
+          "causeName": {
+            "title": "Causename",
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "title": "Createdat",
+            "type": "string"
+          },
+          "days": {
+            "title": "Days",
+            "type": "integer"
+          },
+          "due": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due"
+          },
+          "eventId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eventid"
+          },
+          "evidence": {
+            "title": "Evidence",
+            "type": "string"
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/TaskStep"
+            },
+            "title": "History",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "metric": {
+            "title": "Metric",
+            "type": "string"
+          },
+          "metricName": {
+            "title": "Metricname",
+            "type": "string"
+          },
+          "objectId": {
+            "title": "Objectid",
+            "type": "string"
+          },
+          "objectType": {
+            "enum": [
+              "product",
+              "channel"
+            ],
+            "title": "Objecttype",
+            "type": "string"
+          },
+          "onset": {
+            "format": "date",
+            "title": "Onset",
+            "type": "string"
+          },
+          "params": {
+            "$ref": "#/components/schemas/TaskParams"
+          },
+          "parentId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parentid"
+          },
+          "post": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DateSpan"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pre": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DateSpan"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "region": {
+            "title": "Region",
+            "type": "string"
+          },
+          "regionId": {
+            "title": "Regionid",
+            "type": "string"
+          },
+          "runId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Runid"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "rejected",
+              "doing",
+              "checking",
+              "done",
+              "archived"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "target": {
+            "title": "Target",
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "title": "Updatedat",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          },
+          "window": {
+            "$ref": "#/components/schemas/DateSpan"
+          }
+        },
+        "required": [
+          "cause",
+          "causeName",
+          "action",
+          "actionName",
+          "regionId",
+          "region",
+          "objectType",
+          "objectId",
+          "target",
+          "metric",
+          "metricName",
+          "days",
+          "window",
+          "evidence",
+          "basis",
+          "id",
+          "status",
+          "version",
+          "attempt",
+          "parentId",
+          "eventId",
+          "runId",
+          "onset",
+          "params",
+          "pre",
+          "post",
+          "due",
+          "history",
+          "createdAt",
+          "updatedAt"
+        ],
+        "title": "Task",
+        "type": "object"
+      },
+      "TaskBasis": {
+        "description": "创建任务所依据的归因。",
+        "properties": {
+          "facts": {
+            "items": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Facts",
+            "type": "array"
+          },
+          "metric": {
+            "title": "Metric",
+            "type": "string"
+          },
+          "scope": {
+            "title": "Scope",
+            "type": "string"
+          }
+        },
+        "required": [
+          "metric",
+          "scope",
+          "facts"
+        ],
+        "title": "TaskBasis",
+        "type": "object"
+      },
+      "TaskCandidate": {
+        "properties": {
+          "action": {
+            "enum": [
+              "restock",
+              "adjust_budget",
+              "investigate_quality"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "actionName": {
+            "title": "Actionname",
+            "type": "string"
+          },
+          "basis": {
+            "$ref": "#/components/schemas/TaskBasis"
+          },
+          "cause": {
+            "title": "Cause",
+            "type": "string"
+          },
+          "causeName": {
+            "title": "Causename",
+            "type": "string"
+          },
+          "days": {
+            "title": "Days",
+            "type": "integer"
+          },
+          "evidence": {
+            "title": "Evidence",
+            "type": "string"
+          },
+          "evidenceId": {
+            "title": "Evidenceid",
+            "type": "string"
+          },
+          "existingTaskId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Existingtaskid"
+          },
+          "metric": {
+            "title": "Metric",
+            "type": "string"
+          },
+          "metricName": {
+            "title": "Metricname",
+            "type": "string"
+          },
+          "objectId": {
+            "title": "Objectid",
+            "type": "string"
+          },
+          "objectType": {
+            "enum": [
+              "product",
+              "channel"
+            ],
+            "title": "Objecttype",
+            "type": "string"
+          },
+          "onset": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Onset"
+          },
+          "params": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TaskParams"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Problem"
+          },
+          "region": {
+            "title": "Region",
+            "type": "string"
+          },
+          "regionId": {
+            "title": "Regionid",
+            "type": "string"
+          },
+          "target": {
+            "title": "Target",
+            "type": "string"
+          },
+          "window": {
+            "$ref": "#/components/schemas/DateSpan"
+          }
+        },
+        "required": [
+          "cause",
+          "causeName",
+          "action",
+          "actionName",
+          "regionId",
+          "region",
+          "objectType",
+          "objectId",
+          "target",
+          "metric",
+          "metricName",
+          "days",
+          "window",
+          "evidence",
+          "basis",
+          "evidenceId",
+          "onset",
+          "params",
+          "existingTaskId",
+          "problem"
+        ],
+        "title": "TaskCandidate",
+        "type": "object"
+      },
+      "TaskCandidates": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TaskCandidate"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "不能创建任务的原因",
+            "title": "Problem"
+          }
+        },
+        "required": [
+          "items",
+          "problem"
+        ],
+        "title": "TaskCandidates",
+        "type": "object"
+      },
+      "TaskConflict": {
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "taskId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "挡住本次创建的已有任务",
+            "title": "Taskid"
+          }
+        },
+        "required": [
+          "detail",
+          "taskId"
+        ],
+        "title": "TaskConflict",
+        "type": "object"
+      },
+      "TaskList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Task"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "remainingDays": {
+            "description": "时钟还能推进的天数，少于观察天数时不能确认",
+            "title": "Remainingdays",
+            "type": "integer"
+          },
+          "today": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Today"
+          }
+        },
+        "required": [
+          "items",
+          "today",
+          "remainingDays"
+        ],
+        "title": "TaskList",
+        "type": "object"
+      },
+      "TaskParams": {
+        "properties": {
+          "budgetBefore": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "削减后的日预算",
+            "title": "Budgetbefore"
+          },
+          "budgetTarget": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "要恢复到的日预算",
+            "title": "Budgettarget"
+          },
+          "normal": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "异常前的正常水平",
+            "title": "Normal"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "补货件数",
+            "title": "Quantity"
+          }
+        },
+        "required": [
+          "normal",
+          "quantity",
+          "budgetBefore",
+          "budgetTarget"
+        ],
+        "title": "TaskParams",
+        "type": "object"
+      },
+      "TaskStep": {
+        "properties": {
+          "actor": {
+            "title": "Actor",
+            "type": "string"
+          },
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "day": {
+            "description": "业务日期",
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "rejected",
+              "doing",
+              "checking",
+              "done",
+              "archived"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "day",
+          "actor",
+          "note",
+          "at"
+        ],
+        "title": "TaskStep",
+        "type": "object"
+      },
       "ThreadActivity": {
         "properties": {
           "items": {
@@ -3089,6 +3803,456 @@
           }
         },
         "summary": "Save Feedback"
+      }
+    },
+    "/api/task-candidates": {
+      "get": {
+        "description": "一次归因可以创建的任务。event_id 和 run_id 二选一。",
+        "operationId": "task_candidates_api_task_candidates_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "event_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 32,
+                  "pattern": "^[A-Za-z0-9_.:-]+$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Event Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "run_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 32,
+                  "pattern": "^[A-Za-z0-9_.:-]+$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskCandidates"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Task Candidates"
+      }
+    },
+    "/api/tasks": {
+      "get": {
+        "description": "当前身份可见的任务，最近创建的在前。",
+        "operationId": "list_tasks_api_tasks_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "pending",
+                    "rejected",
+                    "doing",
+                    "checking",
+                    "done",
+                    "archived"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Tasks"
+      },
+      "post": {
+        "description": "按归因主因自动匹配动作并创建待确认任务。",
+        "operationId": "create_task_api_tasks_post",
+        "parameters": [
+          {
+            "description": "同一次操作重试时沿用同一个值",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "description": "同一次操作重试时沿用同一个值",
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_.:-]+$",
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Task"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskConflict"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Task"
+      }
+    },
+    "/api/tasks/{task_id}": {
+      "get": {
+        "operationId": "get_task_api_tasks__task_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_.:-]+$",
+              "title": "Task Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Task"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Task"
+      }
+    },
+    "/api/tasks/{task_id}/archive": {
+      "post": {
+        "description": "审核存档：已出结果 → 已存档。仅管理员可用。",
+        "operationId": "archive_task_api_tasks__task_id__archive_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_.:-]+$",
+              "title": "Task Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "同一次操作重试时沿用同一个值",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "description": "同一次操作重试时沿用同一个值",
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_.:-]+$",
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArchiveBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Task"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskConflict"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Archive Task"
+      }
+    },
+    "/api/tasks/{task_id}/confirm": {
+      "post": {
+        "description": "确认执行：待确认 → 执行中。",
+        "operationId": "confirm_task_api_tasks__task_id__confirm_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_.:-]+$",
+              "title": "Task Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "同一次操作重试时沿用同一个值",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "description": "同一次操作重试时沿用同一个值",
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_.:-]+$",
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisionBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Task"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskConflict"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Confirm Task"
+      }
+    },
+    "/api/tasks/{task_id}/reject": {
+      "post": {
+        "description": "驳回：待确认 → 已驳回。",
+        "operationId": "reject_task_api_tasks__task_id__reject_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_.:-]+$",
+              "title": "Task Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "同一次操作重试时沿用同一个值",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "description": "同一次操作重试时沿用同一个值",
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_.:-]+$",
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisionBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Task"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskConflict"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reject Task"
       }
     },
     "/api/threads": {

@@ -31,6 +31,12 @@ class Identity:
         raise ValueError(f"账号 {self.id} 的角色无效")
 
     @property
+    def regions(self) -> list[str]:
+        """可见的区域编号。"""
+
+        return list(REGIONS) if self.scope == ALL_SCOPE else [self.scope]
+
+    @property
     def region_name(self) -> str | None:
         return REGIONS.get(self.scope)
 

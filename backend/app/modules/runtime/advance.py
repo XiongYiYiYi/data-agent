@@ -25,6 +25,8 @@ MAX_TOTAL = 60
 Append = Callable[[date, date, int], Awaitable[None]]
 # 推进完成后登记巡检，返回巡检任务编号。
 FollowUp = Callable[[], Awaitable[str | None]]
+# 在推进时钟的同一事务里执行，参数为新的业务日期。
+InTransaction = Callable[[AsyncSession, date], Awaitable[None]]
 
 
 class AdvanceError(Exception):
@@ -92,7 +94,9 @@ class ClockService:
         clock: Clock,
         append: Append,
         follow_up: FollowUp,
+        in_transaction: InTransaction | None = None,
     ) -> None:
+        self._in_transaction = in_transaction
         self._sessions = sessions
         self._clock = clock
         self._append = append
@@ -228,6 +232,8 @@ class ClockService:
             clock.last_advance_key = record.idempotency_key
             clock.updated_at = now
             held.status, held.finished_at = "done", now
+            if self._in_transaction:
+                await self._in_transaction(session, record.to_date)
         return await self._after(held)
 
     async def _after(self, record: ClockAdvanceRecord) -> Advance:

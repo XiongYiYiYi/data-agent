@@ -116,10 +116,6 @@ class AttrOptions(ApiModel):
     max_days: int
 
 
-def _visible(identity: Identity) -> list[str]:
-    return list(REGIONS) if identity.scope == ALL_SCOPE else [identity.scope]
-
-
 def _brief(job: JobRecord) -> PatrolBrief:
     return PatrolBrief.model_validate(
         {
@@ -224,7 +220,7 @@ class AnomalyService:
             rows = list(
                 await session.scalars(
                     select(AnomalyRecord).where(
-                        AnomalyRecord.region_id.in_(_visible(identity)), *where
+                        AnomalyRecord.region_id.in_(identity.regions), *where
                     )
                 )
             )

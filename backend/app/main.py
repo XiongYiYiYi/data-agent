@@ -36,6 +36,7 @@ from app.infra.model import FakeModelClient, OpenAIChatModel, build_chat_model
 from app.infra.settings import Settings
 from app.infra.simulation import SimulatedData
 from app.infra.version import ROOT, code_version
+from app.modules.actions.service import TaskService
 from app.modules.analysis.anomalies import AnomalyService
 from app.modules.analysis.patrol import PATROL, PatrolService
 from app.modules.identity.service import AuthService
@@ -138,8 +139,13 @@ def create_application(
         worker.wake()
         return job.job_id if job else None
 
+    tasks = TaskService(session_factory, queries, SystemClock())
     business_clock = ClockService(
-        session_factory, SystemClock(), SimulatedData(settings), patrol_after_advance
+        session_factory,
+        SystemClock(),
+        SimulatedData(settings),
+        patrol_after_advance,
+        tasks.on_advance,
     )
 
     @asynccontextmanager
@@ -188,6 +194,7 @@ def create_application(
         anomalies=AnomalyService(jobs, runtime, queries),
         worker=worker,
         clock=business_clock,
+        tasks=tasks,
         evaluations=EvalReports(Path(settings.eval_results_dir or ROOT / "backend/evals/results")),
         cors_origins=origins,
         lifespan=lifespan,

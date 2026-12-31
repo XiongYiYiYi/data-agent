@@ -73,6 +73,7 @@
 
 - `users` 约束：`role = 'region'` 时 `region_id` 必填，其余角色为空；`admin` 必须有 `password_hash` 且 `is_demo = false`。现有 `hq`、`east` 两行保留并补齐字段。
 - 归因阶段为这三张表补充了租约、结果、事件分组等字段，见 `docs/architecture.md` 的“后台任务与巡检”。
+- 行动闭环为 `tasks` 增加 `archived` 状态和来源、起点、确认日、参数、时间线字段，`anomaly_id` 可空；另建 `task_requests` 和 `data_loads`。见 `docs/architecture.md` 的“行动任务接口”。
 - 澄清恢复会产生新的 `runId`，同一次问答用 `(thread_id, turn_id)` 串起来。
 - `query_results` 先于内容块落库，内容块在 `extra` 里记录 `query_id`，用于处理 `docs/progress.md` 提到的结论丢失和补写。
 
