@@ -289,7 +289,7 @@
 
 ## 部署与演示保护
 
-- 生产编排在 `deploy/docker-compose.prod.yml`，入口是 Caddy。当前没有域名，Caddy 只提供 HTTP。说明见 `docs/deploy.md`。
+- 生产编排在 `deploy/docker-compose.prod.yml`，入口是 Caddy。线上跑在阿里云上海轻量，地址 http://139.196.141.41/ 。当前没有域名，Caddy 只提供 HTTP。说明见 `docs/deploy.md`。面试讲法见 `docs/interview.md`。
 - `GET /api/demo/cases` 和 `GET /api/demo/cases/{id}` 公开预置案例。案例数字来自默认模拟数据的语义层查询，存在 `modules/runtime/demo_cases.json`。
 - `DEMO_PROTECT=true` 时按 IP 限制接口频率，按 IP 和会话限制提问频率和并发。当日 `app.runs.cost` 合计达到 `DEMO_DAILY_COST_LIMIT` 后，`/api/ask` 和 `/api/agui` 返回 429。
 - 北京时间每天 3 点调用模拟器恢复默认数据，并清掉访客会话。`TRUSTED_PROXY=true` 时才读取 `X-Forwarded-For`。
