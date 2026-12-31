@@ -17,7 +17,6 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
-    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -526,14 +525,8 @@ class FailureCaseRecord(Base):
         CheckConstraint(_one_of("status", FAILURE_STATUSES), name="ck_failure_cases_status"),
         CheckConstraint(_one_of("confirmed_cause", FAILURE_CAUSES), name="ck_failure_cases_cause"),
         CheckConstraint("occurrences >= 1 AND fail_count >= 0", name="ck_failure_cases_counts"),
-        # 已修复的案例不再接收新的出现。
-        Index(
-            "uq_failure_cases_open",
-            "scope",
-            "fingerprint",
-            unique=True,
-            postgresql_where=text("status <> 'fixed'"),
-        ),
+        # 收集时按问题加锁去重。回滚后同一问题可能有两条未修复的案例，所以不设唯一约束。
+        Index("ix_failure_cases_key", "scope", "fingerprint"),
         {"schema": "app"},
     )
 
@@ -563,7 +556,5 @@ class FailureOccurrenceRecord(Base):
     __table_args__ = {"schema": "app"}
 
     run_id: Mapped[str] = mapped_column(String(32), primary_key=True)
-    case_id: Mapped[str] = mapped_column(
-        String(32), ForeignKey("app.failure_cases.case_id"), index=True
-    )
+    case_id: Mapped[str] = mapped_column(String(32), ForeignKey("app.failure_cases.case_id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

@@ -195,6 +195,8 @@ class CaseService:
                     FailureCaseRecord.fingerprint == key,
                     FailureCaseRecord.status != "fixed",
                 )
+                .order_by(FailureCaseRecord.created_at.desc())
+                .limit(1)
                 .with_for_update()
             )
             if case is not None:

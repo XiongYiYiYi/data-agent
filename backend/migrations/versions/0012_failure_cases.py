@@ -59,14 +59,7 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("case_id"),
         schema="app",
     )
-    op.create_index(
-        "uq_failure_cases_open",
-        "failure_cases",
-        ["scope", "fingerprint"],
-        unique=True,
-        schema="app",
-        postgresql_where=sa.text("status <> 'fixed'"),
-    )
+    op.create_index("ix_failure_cases_key", "failure_cases", ["scope", "fingerprint"], schema="app")
     op.create_table(
         "failure_occurrences",
         sa.Column("run_id", sa.String(length=32), nullable=False),
