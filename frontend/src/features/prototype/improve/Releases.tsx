@@ -4,9 +4,10 @@ import { Link, useNavigate } from "react-router";
 
 import { button, link, primary } from "../actions/store";
 import { Fold, Panel } from "../attribution/ui";
+import { DEMO_ACCOUNTS } from "../catalog";
 import { caseOf, head, isLive, running, STEPS, type Pr } from "./model";
 import { Badge, Checks, Missing, Page, Sha, Table, Yaml } from "./parts";
-import { gate, MAX_FAILURES, ROOT, SUITE } from "./rules";
+import { caseYaml, gate, MAX_FAILURES, ROOT, SUITE } from "./rules";
 import { useStore } from "./store";
 
 // 早期案例不在列表里。
@@ -109,7 +110,7 @@ export function PrDetail({ id }: { id: string }) {
         <div className="overflow-hidden rounded-lg border border-zinc-200">
           <div className="border-b border-zinc-200 bg-zinc-50 px-3 py-1.5 font-mono text-xs text-zinc-500">backend/evals/regression.yaml</div>
           <pre className={`overflow-x-auto px-3 py-2 font-mono text-xs leading-5 ${p.reverts ? "bg-rose-50 text-rose-800" : "bg-emerald-50 text-emerald-800"}`}>
-            {[`- id: fixed-${p.caseId.toLowerCase()}`, "  category: fixed", `  question: ${JSON.stringify(c?.question ?? EARLY[p.caseId])}`, `  expect: {metrics: [${p.change.kind === "synonym" ? p.change.target : p.change.metrics.join(", ")}]}`].map((l) => `${p.reverts ? "-" : "+"} ${l}`).join("\n")}
+            {caseYaml(p.change, p.caseId, c?.question ?? EARLY[p.caseId], DEMO_ACCOUNTS.find((a) => a.name === c?.who)?.id ?? "hq").map((l) => `${p.reverts ? "-" : "+"} ${l}`).join("\n")}
           </pre>
         </div>
       </Panel>
@@ -150,7 +151,7 @@ export function ReleaseList() {
             </div>
             {ask === r.sha && !busy && (
               <div role="group" aria-label="确认回滚" className="flex items-center justify-between gap-4 rounded-lg bg-amber-50 p-3 text-amber-900">
-                <span>将创建撤销 {r.sha} 的 PR，之后的其他变更保留。合并后 {r.caseId} 转为人工处理。</span>
+                <span>将创建撤销 {r.sha} 的 PR，之后的其他变更保留。{caseOf(world, r.caseId!) && `合并后 ${r.caseId} 转为人工处理。`}</span>
                 <span className="flex gap-2">
                   <button type="button" className={primary} onClick={() => { run({ type: "revert", sha: r.sha }); go(`${ROOT}/prs/${world.prs[0].no + 1}`); }}>创建撤销 PR</button>
                   <button type="button" className={button} onClick={() => setAsk(undefined)}>取消</button>

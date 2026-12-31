@@ -69,12 +69,15 @@ test("改进中心原型：标注、审批、回归和回滚", async ({ page }) 
   await panel(page, "变更草稿").getByRole("link").click();
   await expect(panel(page, "代码校验")).toContainText("已被“商品排行”使用");
   await expect(btn(page, "批准")).toHaveCount(0);
+  await expect(panel(page, "原案例试跑")).toContainText("校验未通过，没有试跑");
   await btn(page, "重新起草").click();
   await expect(status(page)).toHaveText("待审批");
   await btn(page, "驳回").click();
   await page.getByLabel("驳回理由").fill("再想想");
   await btn(page, "确认驳回").click();
   await expect(status(page)).toHaveText("已驳回");
+  await btn(page, "重新标注").click();
+  await expect(status(page)).toHaveText("待标注");
 
   // 首轮回归失败，重试后合并。
   await nav(page, "失败案例");
@@ -89,6 +92,7 @@ test("改进中心原型：标注、审批、回归和回滚", async ({ page }) 
   await expect(page.getByRole("status")).toContainText("系统已重新起草", { timeout: 15000 });
   await shoot(page, "regression");
   await page.getByRole("link", { name: /查看新草稿/ }).click();
+  await expect(page.getByRole("main")).toContainText("第 2 轮");
   await page.getByText("查看写入仓库的 YAML").click();
   await shoot(page, "draft");
   await approve(page);
@@ -102,6 +106,9 @@ test("改进中心原型：标注、审批、回归和回滚", async ({ page }) 
   await expect(page.getByRole("status")).toContainText("9b2d6f0 已撤销", { timeout: 15000 });
   await page.getByRole("link", { name: "案例 F-102" }).click();
   await expect(status(page)).toHaveText("转人工");
+  await nav(page, "发布历史");
+  await expect(page.getByTestId("release").filter({ hasText: "PR #7" })).toContainText("已回滚");
+  await expect(btn(page, "回滚 9b2d6f0")).toHaveCount(0);
 });
 
 test("改进中心原型：连续失败转人工", async ({ page }) => {

@@ -116,6 +116,17 @@ export function toYaml(c: Change): string {
   ].join("\n");
 }
 
+const SPAN: Record<string, string> = { yesterday: "yesterday", last_7_days: "d7", last_week: "last_week", last_30_days: "d30" };
+
+/** 随变更加入回归集的新题，期望值取自试跑的查询。 */
+export function caseYaml(c: Change, id: string, question: string, user: string): string[] {
+  const exp = c.kind === "synonym"
+    ? [`metrics: [${c.target}]`, `period: ${question.includes("上周") ? "last_week" : "d7"}`, ...(question.includes("上周") ? ["compare: true"] : [])]
+    : [`metrics: ${list(c.metrics)}`, ...(c.dimensions.length ? [`dims: ${list(c.dimensions)}`] : []), `period: ${SPAN[c.period]}`,
+      ...(c.compare ? ["compare: true"] : []), ...(c.limit ? [`rank: {by: ${c.metrics[0]}, top: ${c.limit}}`] : [])];
+  return [`- id: fixed-${id.toLowerCase()}`, "  category: fixed", ...(user === "hq" ? [] : [`  user: ${user}`]), `  question: ${JSON.stringify(question)}`, `  expect: {${exp.join(", ")}}`];
+}
+
 export interface Regression { fresh: boolean; leaks: number; numbers: number; regressed: [string, string][] }
 
 export function gate(r: Regression, revert = false): Check[] {

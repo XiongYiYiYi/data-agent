@@ -93,6 +93,8 @@ function seed(): World {
   const s = (id: string, k: Kind, i = 0) => cases.find((x) => x.id === id)!.script[k]![i];
   const a19: Attempt = { change: adTpl, why: "投放效果需要同时看花费、投产比和带来的访客。", after: ans("模板：投放效果", "上周各渠道的广告花费、投产比和访客数如下。", [["App", "¥86,200 · 6.8 · 182,400"], ["小程序", "¥52,700 · 5.1 · 126,900"]]), run: { ...OK, regressed: [["demo-58", "广告效果最好的渠道"]] } };
   const a18: Attempt = { change: refundTpl, why: "售后情况对应退款金额和退款率。", after: ans("模板：售后情况", "近 7 天华南退款金额 ¥41,260，退款率 4.3%。", [["退款金额", "¥41,260"], ["退款率", "4.3%"]]) };
+  cases.find((x) => x.id === "F-102")!.script = { template: [a19] };
+  cases.find((x) => x.id === "F-101")!.script = { template: [a18] };
   const drafts = [
     d("D-22", "F-105", s("F-105", "synonym", 1), "待审批", { round: 2 }),
     d("D-21", "F-106", s("F-106", "synonym"), "待审批"),
