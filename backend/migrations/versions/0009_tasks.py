@@ -62,6 +62,8 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("id"),
         schema="app",
     )
+    # 已有数据的库不知道灌数时间，此前的归因结果一律视为过期。
+    op.execute("INSERT INTO app.data_loads SELECT 1, clock_timestamp() FROM app.clock")
     op.execute(
         "GRANT SELECT, INSERT, UPDATE, DELETE ON app.task_requests, app.data_loads TO app_rw"
     )

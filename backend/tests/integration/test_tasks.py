@@ -3,6 +3,7 @@
 import asyncio
 from collections.abc import Iterator
 from datetime import timedelta
+from fractions import Fraction
 from typing import Any
 
 import psycopg
@@ -291,6 +292,7 @@ def test_stale_run_and_clock_limit(client: TestClient, db_url: str) -> None:
         sql(db_url, "DELETE FROM app.clock_advances")
         for i, days in enumerate((14, 14, 14, 5)):
             sql(db_url, insert, f"a{i}", f"a{i}", days, -10 - i, "done")
+        assert client.get("/api/tasks").json()["remainingDays"] == 13
         late = act(client, task, "confirm")
         assert late.status_code == 409 and "13 天" in late.json()["detail"]
         sql(db_url, "UPDATE app.clock_advances SET days = 4 WHERE advance_id = 'a3'")
@@ -342,9 +344,76 @@ def test_from_real_attribution_and_advance() -> None:
             assert made.status_code == 201, made.text
             task = act(client, made.json(), "confirm").json()
             assert task["action"] == "restock" and "断货" in task["evidence"]
+            login(client, STOCK.region)
+            # 只分析本区域时保留贡献占比。
+            assert client.get(f"/api/tasks/{task['id']}").json()["evidence"] == task["evidence"]
         with client_for(url, False) as client:
             admin(client)
             assert post(client, "/api/clock/advance", {"days": 1}).status_code == 200
             now = client.get(f"/api/tasks/{task['id']}").json()
             assert (now["status"], now["version"]) == ("checking", 3)
             assert now["history"][-1]["day"] == "2026-12-31"
+
+
+def test_dedupe_covers_observation(client: TestClient, db_url: str) -> None:
+    task = create(client, event_for(db_url, STOCK, **shifted(-14)))
+    act(client, task, "confirm")
+    sql(db_url, "UPDATE app.tasks SET status = 'done', confirmed_on = '2026-12-17'")
+    # 观察期到 12-23，与新窗口重叠一天。
+    event = event_for(db_url, STOCK)
+    assert post(client, "/api/tasks", {"eventId": event}).json()["taskId"] == task["id"]
+    sql(db_url, "UPDATE app.tasks SET confirmed_on = '2026-12-16'")
+    assert create(client, event)["status"] == "pending"
+
+
+def test_normal_excludes_known_anomalies(client: TestClient, db_url: str) -> None:
+    first, last = CUT.start - timedelta(days=28), CUT.start - timedelta(days=1)
+    daily = dict(
+        sql(
+            db_url,
+            "SELECT stat_date, visitors FROM biz.traffic_daily WHERE region_id = %s"
+            " AND channel = %s AND stat_date BETWEEN %s AND %s",
+            CUT.region,
+            CUT.object_id,
+            first,
+            last,
+        )
+    )
+    event = event_for(db_url, CUT)
+    (item,) = preview(client, event_id=event).json()["items"]
+    assert item["params"]["normal"] == pytest.approx(sum(daily.values()) / 4, abs=0.01)
+
+    old = seed_event(db_url, CUT.region, attribution("unknown", CUT.region, start=first, end=first))
+    sql(
+        db_url,
+        "UPDATE app.anomalies SET object_type = 'channel', object_id = %s WHERE anomaly_id = %s",
+        CUT.object_id,
+        old,
+    )
+    same = [v for d, v in daily.items() if d.weekday() == first.weekday() and d != first]
+    rest = sum(v for d, v in daily.items() if d.weekday() != first.weekday())
+    expected = Fraction(rest, 4) + Fraction(sum(same), 3)
+    task = create(client, event)
+    (exact,) = sql(db_url, "SELECT detail->'exact' FROM app.tasks WHERE task_id = %s", task["id"])[
+        0
+    ]
+    assert Fraction(exact["normal"]) == expected and exact["excluded"] == [first.isoformat()]
+
+    # 数据开始后不久的窗口没有足够的基期。
+    early = event_for(db_url, STOCK, **shifted(-45))
+    refused = post(client, "/api/tasks", {"eventId": early})
+    assert refused.status_code == 409 and "正常水平" in refused.json()["detail"]
+
+
+def test_cross_region_share_hidden_from_region(db_url: str) -> None:
+    name = request_for(STOCK).filters["product"]
+    with app(db_url, Scripted(parse=[attr("gmv", product=name)])) as client:
+        turn = Turn(client, new_thread(), "为什么", "u1")
+        task = post(client, "/api/tasks", {"runId": turn.run["runId"]}).json()
+        assert "贡献占比" in task["evidence"]
+        assert task["basis"]["scope"].startswith("全部区域") and task["basis"]["metric"] == "GMV"
+        assert any(f[0] == "贡献占比" for f in task["basis"]["facts"])
+        login(client, STOCK.region)
+        seen = client.get(f"/api/tasks/{task['id']}").json()
+        assert "断货" in seen["evidence"] and "贡献占比" not in seen["evidence"]
+        assert seen["basis"]["facts"] and all(f[0] != "贡献占比" for f in seen["basis"]["facts"])

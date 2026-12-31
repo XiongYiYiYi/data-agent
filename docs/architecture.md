@@ -231,12 +231,12 @@
 
 - `modules/actions/rules.py` 是固定规则，`plan.py` 经 `ScopedQueries` 以当前身份计算异常起点和参数，`service.py` 负责读写。
 - `GET /api/task-candidates?event_id=` 或 `?run_id=` 预览候选；`POST /api/tasks` 接收 `{eventId | runId, evidenceId}`，返回 201。请求体不接受多余字段。
-- `GET /api/tasks`（可按 `status` 筛选，最多 200 条）、`GET /api/tasks/{task_id}`。
+- `GET /api/tasks`（可按 `status` 筛选，最多 200 条，附时钟剩余天数）、`GET /api/tasks/{task_id}`。
 - `POST /api/tasks/{task_id}/confirm`、`/reject` 接收 `{"version": 3, "reason": "可选说明"}`；`/archive` 接收 `{version, note}`，仅管理员。
 - 写操作必须带请求头 `Idempotency-Key`。`app.task_requests` 按账号和幂等键保存首次成功的结果，同键不同请求返回 409。
 - 身份取自登录态。无权访问或不存在返回 403；版本冲突、状态不允许、重复或无法创建返回 409 和 `{detail, taskId}`。
 - 所有写操作先锁 `app.clock` 行，因此去重、幂等和时钟推进互相串行。有未完成的推进时不能确认。执行中转待验证在推进时钟的事务里完成。
-- `app.tasks` 的 `object_id` 与异常表一致。`time_window` 是异常窗口，`detail` 存参数和依据，`history` 存时间线。来自工作台的任务 `anomaly_id` 为空，`runId` 只返回给创建人。
+- `app.tasks` 的 `object_id` 与异常表一致。`time_window` 是异常窗口，`detail` 存参数、精确的正常水平和原归因依据（跨区域归因的贡献占比不对区域账号展示），`history` 存时间线。来自工作台的任务 `anomaly_id` 为空，`runId` 只返回给创建人。
 - 重新灌数时清空任务和幂等记录，并更新 `app.data_loads`；更早的归因结果不能再创建任务。
 
 ## 防造假门禁

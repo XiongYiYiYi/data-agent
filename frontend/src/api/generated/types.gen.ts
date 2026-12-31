@@ -1280,6 +1280,7 @@ export type Task = {
      * Attempt
      */
     attempt: number;
+    basis: TaskBasis;
     /**
      * Cause
      */
@@ -1375,6 +1376,26 @@ export type Task = {
 };
 
 /**
+ * TaskBasis
+ *
+ * 创建任务所依据的归因。
+ */
+export type TaskBasis = {
+    /**
+     * Facts
+     */
+    facts: Array<Array<string>>;
+    /**
+     * Metric
+     */
+    metric: string;
+    /**
+     * Scope
+     */
+    scope: string;
+};
+
+/**
  * TaskCandidate
  */
 export type TaskCandidate = {
@@ -1386,6 +1407,7 @@ export type TaskCandidate = {
      * Actionname
      */
     actionName: string;
+    basis: TaskBasis;
     /**
      * Cause
      */
@@ -1490,6 +1512,12 @@ export type TaskList = {
      * Items
      */
     items: Array<Task>;
+    /**
+     * Remainingdays
+     *
+     * 时钟还能推进的天数，少于观察天数时不能确认
+     */
+    remainingDays: number;
     /**
      * Today
      */

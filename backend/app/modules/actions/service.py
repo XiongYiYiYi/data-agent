@@ -14,7 +14,16 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.clock import Clock
 from app.core.content import ApiModel
-from app.modules.actions.plan import Candidate, Plan, PlanError, Planner, candidates, object_label
+from app.modules.actions.plan import (
+    Candidate,
+    Plan,
+    PlanError,
+    Planner,
+    candidates,
+    local_evidence,
+    local_facts,
+    object_label,
+)
 from app.modules.actions.rules import (
     BY_ACTION,
     TRANSITIONS,
@@ -113,6 +122,14 @@ class TaskParams(ApiModel):
     budget_target: str | None = Field(default=None, description="要恢复到的日预算")
 
 
+class TaskBasis(ApiModel):
+    """创建任务所依据的归因。"""
+
+    metric: str
+    scope: str
+    facts: list[list[str]]
+
+
 class TaskPlan(ApiModel):
     cause: str
     cause_name: str
@@ -128,6 +145,7 @@ class TaskPlan(ApiModel):
     days: int
     window: DateSpan
     evidence: str
+    basis: TaskBasis
 
 
 class TaskCandidate(TaskPlan):
@@ -172,19 +190,26 @@ class Task(TaskPlan):
 class TaskList(ApiModel):
     items: list[Task]
     today: date | None
-
-
-def _visible(identity: Identity) -> list[str]:
-    return list(REGIONS) if identity.scope == ALL_SCOPE else [identity.scope]
+    remaining_days: int = Field(description="时钟还能推进的天数，少于观察天数时不能确认")
 
 
 def _span(s: Span) -> DateSpan:
     return DateSpan(start=s.start, end=s.end)
 
 
-def _common(
-    rule: ActionRule, region_id: str, object_id: str, window: Span, evidence: str
-) -> dict[str, Any]:
+def _basis(identity: Identity, evidence: str, basis: dict[str, Any]) -> dict[str, Any]:
+    facts = basis.get("facts", [])
+    if basis.get("wide") and identity.scope != ALL_SCOPE:
+        evidence, facts = local_evidence(evidence), local_facts(facts)
+    return {
+        "evidence": evidence,
+        "basis": TaskBasis(
+            metric=basis.get("metric", ""), scope=basis.get("scope", ""), facts=facts
+        ),
+    }
+
+
+def _common(rule: ActionRule, region_id: str, object_id: str, window: Span) -> dict[str, Any]:
     return {
         "cause": rule.cause,
         "cause_name": CAUSE_NAMES[rule.cause],
@@ -199,7 +224,6 @@ def _common(
         "metric_name": load_catalog().metrics[rule.metric].name,
         "days": rule.days,
         "window": _span(window),
-        "evidence": evidence,
     }
 
 
@@ -209,7 +233,8 @@ def _view(r: TaskRecord, identity: Identity) -> Task:
     w = windows(r.confirmed_on, rule.days) if r.confirmed_on else None
     mine = r.detail.get("createdBy") == identity.id
     return Task(
-        **_common(rule, r.region_id, r.object_id, window, r.detail.get("evidence", "")),
+        **_common(rule, r.region_id, r.object_id, window),
+        **_basis(identity, r.detail.get("evidence", ""), r.detail.get("basis", {})),
         id=r.task_id,
         status=cast(TaskStatus, r.status),
         version=r.version,
@@ -265,7 +290,7 @@ class TaskService:
         self._clock = clock
 
     async def overview(self, identity: Identity, status: TaskStatus | None = None) -> TaskList:
-        query = select(TaskRecord).where(TaskRecord.region_id.in_(_visible(identity)))
+        query = select(TaskRecord).where(TaskRecord.region_id.in_(identity.regions))
         if status:
             query = query.where(TaskRecord.status == status)
         async with self._sessions() as session:
@@ -276,11 +301,12 @@ class TaskService:
             return TaskList(
                 items=[_view(r, identity) for r in rows],
                 today=clock.current_date_cn if clock else None,
+                remaining_days=MAX_TOTAL - await used_days(session) if clock else 0,
             )
 
     async def _find(self, session: AsyncSession, identity: Identity, task_id: str) -> TaskRecord:
         record = await session.get(TaskRecord, task_id)
-        if record is None or record.region_id not in _visible(identity):
+        if record is None or record.region_id not in identity.regions:
             raise _forbidden()
         return record
 
@@ -301,7 +327,7 @@ class TaskService:
                 select(AnomalyRecord).where(
                     AnomalyRecord.event_id == event_id,
                     AnomalyRecord.is_lead,
-                    AnomalyRecord.region_id.in_(_visible(identity)),
+                    AnomalyRecord.region_id.in_(identity.regions),
                 )
             )
             if lead is None:
@@ -327,8 +353,8 @@ class TaskService:
         loaded = await session.get(DataLoadRecord, 1)
         if loaded and run.started_at < loaded.loaded_at:
             raise PlanError("业务数据已重新生成，请重新归因后再创建任务")
-        found = candidates(block.extra["attribution"])
-        allowed = [c for c in found if c.region_id in _visible(identity)]
+        found = candidates(block.extra["attribution"], wide=run.scope == ALL_SCOPE)
+        allowed = [c for c in found if c.region_id in identity.regions]
         if not allowed:
             raise missing
         return None, allowed
@@ -380,7 +406,8 @@ class TaskService:
                     problem = str(exc)
             items.append(
                 TaskCandidate(
-                    **_common(c.rule, c.region_id, c.object_id, c.window, c.evidence),
+                    **_common(c.rule, c.region_id, c.object_id, c.window),
+                    **_basis(identity, c.evidence, c.basis),
                     evidence_id=c.evidence_id,
                     onset=plan.onset if plan else None,
                     params=TaskParams.model_validate(plan.params) if plan else None,
@@ -408,7 +435,7 @@ class TaskService:
         done = await session.get(TaskRequestRecord, (identity.id, key))
         if done is None:
             return None
-        if done.region_id not in _visible(identity):
+        if done.region_id not in identity.regions:
             raise _forbidden()
         if done.fingerprint != mark:
             raise TaskConflictError("同一个幂等键已用于其他请求")
@@ -491,6 +518,8 @@ class TaskService:
                 detail={
                     "createdBy": identity.id,
                     "evidence": chosen.evidence,
+                    "basis": chosen.basis,
+                    "exact": plan.exact,
                     "params": plan.params,
                 },
                 history=[_step("pending", clock.current_date_cn, identity.display_name, None, now)],

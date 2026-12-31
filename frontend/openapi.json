@@ -2140,6 +2140,9 @@
             "title": "Attempt",
             "type": "integer"
           },
+          "basis": {
+            "$ref": "#/components/schemas/TaskBasis"
+          },
           "cause": {
             "title": "Cause",
             "type": "string"
@@ -2317,6 +2320,7 @@
           "days",
           "window",
           "evidence",
+          "basis",
           "id",
           "status",
           "version",
@@ -2336,6 +2340,36 @@
         "title": "Task",
         "type": "object"
       },
+      "TaskBasis": {
+        "description": "创建任务所依据的归因。",
+        "properties": {
+          "facts": {
+            "items": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Facts",
+            "type": "array"
+          },
+          "metric": {
+            "title": "Metric",
+            "type": "string"
+          },
+          "scope": {
+            "title": "Scope",
+            "type": "string"
+          }
+        },
+        "required": [
+          "metric",
+          "scope",
+          "facts"
+        ],
+        "title": "TaskBasis",
+        "type": "object"
+      },
       "TaskCandidate": {
         "properties": {
           "action": {
@@ -2350,6 +2384,9 @@
           "actionName": {
             "title": "Actionname",
             "type": "string"
+          },
+          "basis": {
+            "$ref": "#/components/schemas/TaskBasis"
           },
           "cause": {
             "title": "Cause",
@@ -2466,6 +2503,7 @@
           "days",
           "window",
           "evidence",
+          "basis",
           "evidenceId",
           "onset",
           "params",
@@ -2539,6 +2577,11 @@
             "title": "Items",
             "type": "array"
           },
+          "remainingDays": {
+            "description": "时钟还能推进的天数，少于观察天数时不能确认",
+            "title": "Remainingdays",
+            "type": "integer"
+          },
           "today": {
             "anyOf": [
               {
@@ -2554,7 +2597,8 @@
         },
         "required": [
           "items",
-          "today"
+          "today",
+          "remainingDays"
         ],
         "title": "TaskList",
         "type": "object"
