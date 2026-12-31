@@ -7,6 +7,7 @@ import type {
   IdentityBody,
   IdentityListResponse,
   IdentityResponse,
+  ImproveCases,
   ThreadSnapshot,
 } from "./generated";
 
@@ -96,4 +97,11 @@ export async function fetchEffectCases(runId: string): Promise<EffectCases | nul
   const response = await fetch(`/api/evaluations/${encodeURIComponent(runId)}/effects`);
   if (response.status === 401) return null;
   return parseJson<EffectCases>(response);
+}
+
+/** 读取质量闭环评测的逐例明细，仅管理员可用。登录失效时返回 null。 */
+export async function fetchImproveCases(runId: string): Promise<ImproveCases | null> {
+  const response = await fetch(`/api/evaluations/${encodeURIComponent(runId)}/improve`);
+  if (response.status === 401) return null;
+  return parseJson<ImproveCases>(response);
 }

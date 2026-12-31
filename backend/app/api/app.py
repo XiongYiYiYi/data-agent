@@ -55,6 +55,7 @@ from app.modules.report.evaluation import (
     EvalOverview,
     EvalReports,
 )
+from app.modules.report.improve_eval import ImproveCases
 from app.modules.runtime.activity import ThreadActivity, ThreadPage
 from app.modules.runtime.advance import ClockService
 from app.modules.runtime.jobs import JobWorker
@@ -417,6 +418,18 @@ def create_app(
         identity = await current_identity(request)
         try:
             return evaluations.effect_cases(identity, run_id)
+        except EvalForbiddenError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except EvalNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @app.get("/api/evaluations/{run_id}/improve")
+    async def improve_cases(run_id: IdPath, request: Request) -> ImproveCases:
+        """一轮质量闭环评测的逐例明细，仅管理员可读。"""
+
+        identity = await current_identity(request)
+        try:
+            return evaluations.improve_cases(identity, run_id)
         except EvalForbiddenError as exc:
             raise HTTPException(status_code=403, detail=str(exc)) from exc
         except EvalNotFoundError as exc:

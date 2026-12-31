@@ -5,12 +5,14 @@ import { lazy, Suspense, useState } from "react";
 import { fetchEvalCases, fetchEvals } from "../../api/client";
 import type { EvalAnswer, EvalRate, EvalRun } from "../../api/generated";
 import { EffectReport } from "./EffectReport";
+import { ImproveReport } from "./ImproveReport";
 import { CLEAN, count, filterCases, intro, KINDS, method, MINE, OUTCOME_STYLE, OUTCOMES, pct, points, pValue, rate, rows, secs, TRENDS, value, yuan, type Kind, type Outcome, type TrendKey } from "./format";
 import { Failed, Panel, Segmented } from "./ui";
 import { select, useRelogin } from "./shared";
 
 const Trend = lazy(() => import("./Trend"));
 const EFFECTS = "效果验证";
+const IMPROVE = "质量闭环";
 
 function Meter({ label, mine, base }: { label: string; mine: EvalRate | null; base: EvalRate | null }) {
   const v = rate(mine);
@@ -223,7 +225,8 @@ export default function EvalsPage({ identityId }: { identityId: string }) {
   const [picked, setPicked] = useState<string | null>(null);
   const kinds = (Object.keys(KINDS) as Kind[]).filter((k) => data?.runs.some((r) => r.kind === k));
   const effects = data?.effects ?? [];
-  const tabs = [...kinds.map((k) => KINDS[k].tab), ...(effects.length ? [EFFECTS] : [])];
+  const improve = data?.improve ?? [];
+  const tabs = [...kinds.map((k) => KINDS[k].tab), ...(effects.length ? [EFFECTS] : []), ...(improve.length ? [IMPROVE] : [])];
   const tab = picked && tabs.includes(picked) ? picked : tabs[0];
   const kind = kinds.find((k) => KINDS[k].tab === tab);
 
@@ -242,7 +245,8 @@ export default function EvalsPage({ identityId }: { identityId: string }) {
         <>
           <Segmented label="评测类型" options={tabs} value={tab} onChange={setPicked} />
           {kind ? <Report key={kind} runs={data.runs.filter((r) => r.kind === kind)} identityId={identityId} allowed={data.canViewCases} />
-            : <EffectReport runs={effects} identityId={identityId} allowed={data.canViewCases} />}
+            : tab === EFFECTS ? <EffectReport runs={effects} identityId={identityId} allowed={data.canViewCases} />
+            : <ImproveReport runs={improve} identityId={identityId} allowed={data.canViewCases} />}
         </>
       )}
     </main>
