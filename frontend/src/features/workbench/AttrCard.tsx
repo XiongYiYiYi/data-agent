@@ -247,7 +247,7 @@ function Process({ a }: { a: Attribution }) {
 }
 
 /** 归因结果正文，工作台卡片和异常详情共用。 */
-export function AttrBody({ a, basis, text, onOpen, retry }: { a: Attribution; basis?: Basis; text: string; onOpen?: (id: string) => void; retry?: ReactNode }) {
+export function AttrBody({ a, basis, text, onOpen, retry, action }: { a: Attribution; basis?: Basis; text: string; onOpen?: (id: string) => void; retry?: ReactNode; action?: ReactNode }) {
   const b = a.breakdown;
   const samples = basis?.baseline?.samples ?? [];
   const least = basis?.baseline?.minSamples ?? 2;
@@ -295,6 +295,7 @@ export function AttrBody({ a, basis, text, onOpen, retry }: { a: Attribution; ba
           )}
         </div>
       )}
+      {(a.status === "ok" || a.status === "unknown") && action}
       {b && (
         <>
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 tabular-nums" title={a.headline}>

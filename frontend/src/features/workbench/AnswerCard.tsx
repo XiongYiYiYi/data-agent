@@ -31,6 +31,8 @@ interface Props {
   /** 重试和替代问题只给最后一轮，避免套用后来的查询上下文。 */
   latest: boolean;
   alternatives: string[];
+  /** 归因结论下的创建任务入口。 */
+  action?: ReactNode;
   onAsk: (text: string) => void;
   onResolve: (interruptId: string, metric: string | null) => void;
   onEvidence: (evidence?: string) => void;
@@ -254,7 +256,7 @@ function Body(props: Props) {
     const again = launchText({ metric: attr.metric, ...attr.period, filters: attr.filters });
     return (
       <div className={`${card} space-y-5`} data-status={attr.status}>
-        <AttrBody a={attr} basis={basis} text={turn.text} onOpen={props.onEvidence} retry={latest && <Retry label="重新分析" busy={busy} onClick={() => onAsk(again)} />} />
+        <AttrBody a={attr} basis={basis} text={turn.text} onOpen={props.onEvidence} action={turn.kind === "answer" && props.action} retry={latest && <Retry label="重新分析" busy={busy} onClick={() => onAsk(again)} />} />
         <Actions {...props} />
       </div>
     );

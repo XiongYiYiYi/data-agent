@@ -1,23 +1,22 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, ChevronRight, Layers, MessageSquare, RefreshCw, TriangleAlert } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { Link } from "react-router";
 
-import type { AnomalyEvent, AnomalyRule, AnomalySignal, IdentityResponse, PatrolBrief } from "../../api/generated";
+import type { AnomalyEvent, AnomalyRule, AnomalySignal, IdentityResponse, PatrolBrief, Task } from "../../api/generated";
 import { ApiError, fetchAnomalies, fetchAnomaly, rerunPatrol } from "../../api/workbench";
 import { AttrBody, AttrNotice, CauseBadge } from "./AttrCard";
 import { CAUSES, change, money, show, timeText, tone, type Attribution } from "./attribution";
 import { periodText, reasonText, type Basis } from "./model";
+import { Failed, Loading, Panel, SectionTabs, StatusBadge, Suggest } from "./TaskParts";
+import { button, field as select, retry, useTasks } from "./tasks";
 
-const button = "inline-flex items-center gap-1.5 rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-sm whitespace-nowrap hover:bg-zinc-50 disabled:opacity-40";
-const select = "rounded-lg border border-zinc-300 bg-white px-2 py-1.5 text-sm";
 const STATE: Record<string, string> = { pending: "待归因", failed: "归因失败", invalid: "复核未通过", insufficient: "数据不足" };
 
 const signalName = (s: AnomalySignal) => `${s.target} ${s.metric === "gmv" ? "GMV" : "退款率"}`;
 const leadOf = (e: AnomalyEvent) => e.signals.find((s) => s.lead) ?? e.signals[0];
 const busy = (p?: PatrolBrief | null) => p?.status === "queued" || p?.status === "running";
-const how = (p: PatrolBrief) => (p.trigger === "auto" ? "服务启动时自动运行" : "管理员手动重跑");
-const retry = (count: number, error: unknown) => !(error instanceof ApiError && error.status < 500) && count < 1;
+const how = (p: PatrolBrief, advanced?: boolean) => (p.trigger !== "auto" ? "管理员手动重跑" : advanced ? "推进时间后自动运行" : "服务启动时自动运行");
 
 function ruleText(r?: AnomalyRule) {
   if (!r) return "";
@@ -29,21 +28,6 @@ function ruleText(r?: AnomalyRule) {
 function Badge({ e }: { e: AnomalyEvent }) {
   return <CauseBadge cause={e.cause} name={e.causeName ?? STATE[e.state] ?? "待归因"} />;
 }
-
-function Panel({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section aria-label={title} className="min-w-0 space-y-3 rounded-xl border border-zinc-200 bg-white p-4 text-sm sm:p-5">
-      <h2 className="font-semibold">{title}</h2>
-      {children}
-    </section>
-  );
-}
-
-function Failed({ text, onRetry }: { text: string; onRetry: () => void }) {
-  return <p role="alert" className="py-10 text-center text-sm text-zinc-600">{text}<button type="button" className="ml-2 underline" onClick={onRetry}>重试</button></p>;
-}
-
-const Loading = () => <p className="py-10 text-center text-sm text-zinc-400">正在加载…</p>;
 
 function useList(userId: string) {
   return useQuery({
@@ -79,7 +63,7 @@ function SignalTable({ signals, rules, onAsk }: { signals: AnomalySignal[]; rule
   );
 }
 
-function EventRow({ e, rules }: { e: AnomalyEvent; rules: AnomalyRule[] }) {
+function EventRow({ e, rules, task }: { e: AnomalyEvent; rules: AnomalyRule[]; task?: Task }) {
   const [open, setOpen] = useState(false);
   const merged = e.signals.length > 1;
   const lead = leadOf(e);
@@ -92,6 +76,7 @@ function EventRow({ e, rules }: { e: AnomalyEvent; rules: AnomalyRule[] }) {
         <div className="min-w-48 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <Link to={`/anomalies/${e.id}`} className="font-medium text-blue-700 hover:underline">{e.title}</Link>
+            {task && <span className="inline-flex items-center gap-1.5 text-xs text-zinc-500">任务<StatusBadge t={task} /></span>}
             {merged && <span className="inline-flex items-center gap-1 rounded bg-zinc-100 px-1.5 py-0.5 text-xs text-zinc-600"><Layers size={12} aria-hidden />合并 {e.signals.length} 项</span>}
           </div>
           <p className="mt-0.5 text-xs text-zinc-500">{[...new Set(e.signals.map((s) => s.ruleName))].join(" · ")}</p>
@@ -110,6 +95,7 @@ function List({ identity }: { identity: IdentityResponse }) {
   const [cause, setCause] = useState("");
   const client = useQueryClient();
   const list = useList(identity.id);
+  const tasks = useTasks(identity.id).data;
   const rerun = useMutation({ mutationFn: rerunPatrol, onSuccess: () => client.invalidateQueries({ queryKey: ["workbench", identity.id, "anomalies"] }) });
   if (list.isPending) return <Loading />;
   if (!list.data) return <Failed text="异常列表读取失败。" onRetry={() => void list.refetch()} />;
@@ -123,8 +109,8 @@ function List({ identity }: { identity: IdentityResponse }) {
     <>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold">异常</h1>
-          <p className="mt-1 text-sm text-zinc-500">巡检近 7 天{window && `（${periodText(window)}）`}，只报告变差的指标，同一区域同时触发的合并为一个事件。范围：{identity.scopeLabel}，只读。</p>
+          <h1 className="text-xl font-semibold">异常与任务</h1>
+          <p className="mt-1 text-sm text-zinc-500">巡检近 7 天{window && `（${periodText(window)}）`}，只报告变差的指标，同一区域同时触发的合并为一个事件。进入详情可查看归因并创建任务。范围：{identity.scopeLabel}。</p>
         </div>
         <div className="flex flex-wrap gap-2">
           {identity.scope === "all" && (
@@ -142,6 +128,7 @@ function List({ identity }: { identity: IdentityResponse }) {
           )}
         </div>
       </div>
+      <SectionTabs identity={identity} />
       {rerun.isError && <p role="alert" className="text-sm text-rose-700">{rerun.error instanceof ApiError ? rerun.error.message : "巡检没有启动，请稍后重试。"}</p>}
       <dl aria-label="巡检规则" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {rules.map((r) => (
@@ -152,7 +139,7 @@ function List({ identity }: { identity: IdentityResponse }) {
         ))}
       </dl>
       <p role="status" className="text-xs text-zinc-500">
-        最近巡检：{last ? `${timeText(last.finishedAt ?? last.createdAt)}（${how(last)}）` : "尚未完成"}
+        最近巡检：{last ? `${timeText(last.finishedAt ?? last.createdAt)}（${how(last, tasks?.advanced)}）` : "尚未完成"}
         {busy(latest) && (stalled ? " · 有未完成的巡检，需管理员继续" : " · 正在巡检")}
         {latest?.status === "failed" && ` · ${timeText(latest.finishedAt ?? latest.createdAt)} 的巡检失败`}
         {` · 共 ${events.length} 个事件`}
@@ -162,7 +149,7 @@ function List({ identity }: { identity: IdentityResponse }) {
           <div className="hidden gap-x-4 border-b border-zinc-200 bg-zinc-50 px-4 py-2.5 text-xs font-medium text-zinc-500 md:flex">
             <span className="flex-1 pl-10">事件</span><span className="w-32">主因</span><span className="w-32 text-right">较基期</span><span className="w-28 text-right">影响金额</span>
           </div>
-          <ul aria-label="异常列表">{events.map((e) => <EventRow key={e.id} e={e} rules={rules} />)}</ul>
+          <ul aria-label="异常列表">{events.map((e) => <EventRow key={e.id} e={e} rules={rules} task={tasks?.items.find((t) => t.eventId === e.id)} />)}</ul>
         </div>
       )}
       <p className="text-xs text-zinc-400">合并事件的影响金额取区域级触发项，没有区域级时取最大的一项，避免重复计算。</p>
@@ -197,7 +184,7 @@ function Detail({ id, identity, onAsk }: { id: string; identity: IdentityRespons
       <Panel title={e.signals.length > 1 ? `触发项（合并 ${e.signals.length} 项）` : "触发项"}><SignalTable signals={e.signals} rules={list.data?.rules ?? []} onAsk={onAsk} /></Panel>
       <Panel title="归因结果">
         <div className="max-w-3xl space-y-5">
-          {a ? <AttrBody a={a} basis={a.basis} text={a.text ?? ""} />
+          {a ? <AttrBody a={a} basis={a.basis} text={a.text ?? ""} action={<Suggest source={{ eventId: e.id }} userId={identity.id} />} />
             : e.state === "pending" ? <p className="text-zinc-500">待归因，巡检正在分析这个事件…</p>
             : <AttrNotice icon={TriangleAlert} title="归因失败" tone="border-amber-200 bg-amber-50 text-amber-900"><p>{reasonText(error)}可以在工作台重新分析。</p></AttrNotice>}
         </div>

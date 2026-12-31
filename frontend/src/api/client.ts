@@ -1,6 +1,7 @@
 import type {
   AdminLoginBody,
   Dictionary,
+  EffectCases,
   EvalCases,
   EvalOverview,
   IdentityBody,
@@ -88,4 +89,11 @@ export async function fetchEvalCases(runId: string): Promise<EvalCases | null> {
   const response = await fetch(`/api/evaluations/${encodeURIComponent(runId)}/cases`);
   if (response.status === 401) return null;
   return parseJson<EvalCases>(response);
+}
+
+/** 读取效果验证评测的逐个任务明细，仅管理员可用。登录失效时返回 null。 */
+export async function fetchEffectCases(runId: string): Promise<EffectCases | null> {
+  const response = await fetch(`/api/evaluations/${encodeURIComponent(runId)}/effects`);
+  if (response.status === 401) return null;
+  return parseJson<EffectCases>(response);
 }

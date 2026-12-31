@@ -18,25 +18,30 @@ import type {
 /** 带状态码的接口错误，message 可直接展示。 */
 export class ApiError extends Error {
   readonly status: number;
+  /** 挡住本次创建的已有任务。 */
+  readonly taskId: string | null;
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, taskId: string | null = null) {
     super(message);
     this.status = status;
+    this.taskId = taskId;
   }
 }
 
 async function failure(response: Response): Promise<ApiError> {
   let detail = `请求失败（${response.status}），请稍后重试。`;
+  let taskId: string | null = null;
   try {
-    const body = (await response.json()) as { detail?: unknown };
+    const body = (await response.json()) as { detail?: unknown; taskId?: unknown };
     if (typeof body.detail === "string") detail = body.detail;
+    if (typeof body.taskId === "string") taskId = body.taskId;
   } catch {
     // 代理返回的错误页不是 JSON，沿用默认提示。
   }
-  return new ApiError(response.status, detail);
+  return new ApiError(response.status, detail, taskId);
 }
 
-async function call<T>(path: string, init?: RequestInit): Promise<T> {
+export async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, init);
   if (!response.ok) throw await failure(response);
   return (await response.json()) as T;

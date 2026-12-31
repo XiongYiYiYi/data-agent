@@ -11,6 +11,7 @@ from typing import Any, Literal
 from app.core.content import ApiModel
 from app.modules.analysis.evidence import CAUSE_NAMES, CAUSES
 from app.modules.identity.catalog import REGIONS, Identity
+from app.modules.report.effect_eval import EffectCase, EffectCases, EffectRun, read_effects
 
 EvalKind = Literal["attribution", "compare", "regression"]
 Outcome = Literal["win", "loss", "both", "none"]
@@ -134,6 +135,8 @@ class EvalOverview(ApiModel):
     runs: list[EvalRun]
     can_view_cases: bool
     skipped: int = 0
+    # 效果验证评测，按时间从早到晚。
+    effects: list[EffectRun] = []
 
 
 class EvalAnswer(ApiModel):
@@ -439,10 +442,37 @@ class EvalReports:
                     self._skipped += 1
                 else:
                     self._runs[run.id] = (run, cases)
+        self._effects: dict[str, tuple[EffectRun, list[EffectCase]]] = {}
+        for path in sorted([*root.glob("effects.json"), *root.glob("*/effects.json")]):
+            folder = (
+                "" if path.parent == root else re.sub(r"[^A-Za-z0-9_.-]", "_", path.parent.name)
+            )
+            try:
+                raw = json.loads(path.read_text(encoding="utf-8"))
+                loaded = read_effects(f"effects.{folder}"[:128] if folder else "effects", raw)
+                usable = loaded[0].cases > 0 and raw["meta"]["official"] is True
+            except (OSError, ValueError, KeyError, TypeError, IndexError, AttributeError):
+                logging.getLogger(__name__).exception("无法读取评测结果 %s", path)
+                self._skipped += 1
+                continue
+            if usable:
+                self._effects[loaded[0].id] = loaded
+            else:
+                self._skipped += 1
 
     def overview(self, identity: Identity) -> EvalOverview:
         runs = sorted((r for r, _ in self._runs.values()), key=lambda r: (r.time, r.id))
-        return EvalOverview(runs=runs, can_view_cases=identity.is_admin, skipped=self._skipped)
+        effects = sorted((r for r, _ in self._effects.values()), key=lambda r: (r.time, r.id))
+        return EvalOverview(
+            runs=runs, can_view_cases=identity.is_admin, skipped=self._skipped, effects=effects
+        )
+
+    def effect_cases(self, identity: Identity, run_id: str) -> EffectCases:
+        if not identity.is_admin:
+            raise EvalForbiddenError("只有管理员可以查看逐题明细")
+        if run_id not in self._effects:
+            raise EvalNotFoundError("没有这轮评测")
+        return EffectCases(run_id=run_id, cases=self._effects[run_id][1])
 
     def cases(self, identity: Identity, run_id: str) -> EvalCases:
         # 先查权限，不向普通账号透露轮次是否存在。

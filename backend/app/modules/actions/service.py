@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.clock import Clock
 from app.core.content import ApiModel
-from app.modules.actions.checker import Checker, Effect, EffectTrend, Subject
+from app.modules.actions.checker import Checker, Effect, EffectTrend, Subject, criteria
 from app.modules.actions.effects import VERDICT_NAMES
 from app.modules.actions.plan import (
     Candidate,
@@ -183,6 +183,8 @@ class TaskPlan(ApiModel):
     window: DateSpan
     evidence: str
     basis: TaskBasis
+    goal: str = Field(default="", description="判为有效的门槛")
+    sample: str = Field(default="", description="样本要求")
 
 
 class TaskCandidate(TaskPlan):
@@ -241,6 +243,7 @@ class TaskList(ApiModel):
     items: list[Task]
     today: date | None
     remaining_days: int = Field(description="时钟还能推进的天数，少于观察天数时不能确认")
+    advanced: bool = Field(default=False, description="这份数据的时钟是否推进过")
 
 
 def _span(s: Span) -> DateSpan:
@@ -260,7 +263,10 @@ def _basis(identity: Identity, evidence: str, basis: dict[str, Any]) -> dict[str
 
 
 def _common(rule: ActionRule, region_id: str, object_id: str, window: Span) -> dict[str, Any]:
+    goal, sample = criteria(rule)
     return {
+        "goal": goal,
+        "sample": sample,
         "cause": rule.cause,
         "cause_name": CAUSE_NAMES[rule.cause],
         "action": rule.action,
@@ -419,10 +425,12 @@ class TaskService:
             rows = await session.scalars(
                 query.order_by(TaskRecord.created_at.desc(), TaskRecord.task_id).limit(MAX_LISTED)
             )
+            used = await used_days(session) if clock else 0
             return TaskList(
                 items=await self._views(session, identity, list(rows)),
                 today=clock.current_date_cn if clock else None,
-                remaining_days=MAX_TOTAL - await used_days(session) if clock else 0,
+                remaining_days=MAX_TOTAL - used if clock else 0,
+                advanced=used > 0,
             )
 
     async def _find(self, session: AsyncSession, identity: Identity, task_id: str) -> TaskRecord:

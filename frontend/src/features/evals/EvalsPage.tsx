@@ -4,9 +4,11 @@ import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 
 import { fetchEvalCases, fetchEvals } from "../../api/client";
 import type { EvalAnswer, EvalRate, EvalRun } from "../../api/generated";
+import { EffectReport } from "./EffectReport";
 import { CLEAN, count, filterCases, intro, KINDS, method, MINE, OUTCOME_STYLE, OUTCOMES, pct, points, pValue, rate, rows, secs, TRENDS, value, yuan, type Kind, type Outcome, type TrendKey } from "./format";
 
 const Trend = lazy(() => import("./Trend"));
+const EFFECTS = "效果验证";
 const select = "max-w-full rounded-lg border border-zinc-300 bg-white px-2 py-1.5 text-sm";
 
 function Panel({ title, extra, children }: { title: string; extra?: ReactNode; children: ReactNode }) {
@@ -23,7 +25,7 @@ function Panel({ title, extra, children }: { title: string; extra?: ReactNode; c
 
 function Segmented<T extends string>({ label, options, value: current, onChange }: { label: string; options: readonly T[]; value: T; onChange: (v: T) => void }) {
   return (
-    <div role="group" aria-label={label} className="flex w-fit rounded-md bg-zinc-200/70 p-0.5 text-xs">
+    <div role="group" aria-label={label} className="flex w-fit max-w-full flex-wrap rounded-md bg-zinc-200/70 p-0.5 text-xs">
       {options.map((o) => (
         <button key={o} type="button" aria-pressed={o === current} onClick={() => onChange(o)} className={`rounded px-2.5 py-1 whitespace-nowrap ${o === current ? "bg-white font-medium shadow-xs" : "text-zinc-600"}`}>{o}</button>
       ))}
@@ -251,25 +253,29 @@ export default function EvalsPage({ identityId }: { identityId: string }) {
   const query = useQuery({ queryKey: ["evals", identityId], queryFn: fetchEvals, retry: 1 });
   const data = query.data;
   useRelogin(data);
-  const [picked, setPicked] = useState<Kind | null>(null);
+  const [picked, setPicked] = useState<string | null>(null);
   const kinds = (Object.keys(KINDS) as Kind[]).filter((k) => data?.runs.some((r) => r.kind === k));
-  const kind = picked && kinds.includes(picked) ? picked : kinds[0];
+  const effects = data?.effects ?? [];
+  const tabs = [...kinds.map((k) => KINDS[k].tab), ...(effects.length ? [EFFECTS] : [])];
+  const tab = picked && tabs.includes(picked) ? picked : tabs[0];
+  const kind = kinds.find((k) => KINDS[k].tab === tab);
 
   return (
     <main className="mx-auto max-w-6xl space-y-4 p-3 sm:space-y-5 sm:p-8">
       {query.isPending && <p className="py-10 text-center text-sm text-zinc-400">正在读取评测结果…</p>}
       {(query.isError || data === null) && !data && <Failed text="评测结果读取失败。" retry={() => void query.refetch()} />}
       {data && data.skipped > 0 && <p role="status" className="text-xs text-amber-700">有 {data.skipped} 份评测结果无法读取或不完整，已略过。</p>}
-      {data && !kind && (
+      {data && !tab && (
         <>
           <h1 className="text-xl font-semibold">评测报告</h1>
           <p className="py-10 text-center text-sm text-zinc-500">还没有评测结果。</p>
         </>
       )}
-      {data && kind && (
+      {data && tab && (
         <>
-          <Segmented label="评测类型" options={kinds.map((k) => KINDS[k].tab)} value={KINDS[kind].tab} onChange={(tab) => setPicked(kinds.find((k) => KINDS[k].tab === tab)!)} />
-          <Report key={kind} runs={data.runs.filter((r) => r.kind === kind)} identityId={identityId} allowed={data.canViewCases} />
+          <Segmented label="评测类型" options={tabs} value={tab} onChange={setPicked} />
+          {kind ? <Report key={kind} runs={data.runs.filter((r) => r.kind === kind)} identityId={identityId} allowed={data.canViewCases} />
+            : <EffectReport runs={effects} identityId={identityId} allowed={data.canViewCases} />}
         </>
       )}
     </main>

@@ -180,6 +180,19 @@ def _summary(rule: ActionRule, g: Group, o: Outcome) -> str:
     return f"{metric.name}{moved}，{reached}{good} {int(goal(rule) * 100)} 个百分点的门槛。"
 
 
+def criteria(rule: ActionRule) -> tuple[str, str]:
+    """执行前展示的 (有效门槛, 样本要求)。"""
+
+    least, limit = MINIMUM[rule.metric], int(goal(rule) * 100)
+    if rule.counted:
+        metric = load_catalog().metrics[rule.metric]
+        return (
+            f"净恢复不少于 {limit} 个百分点",
+            f"后窗口{metric.name}至少 {least} {metric.unit_label}",
+        )
+    return f"净下降不少于 {limit} 个百分点", f"前后窗口各至少 {least} 单"
+
+
 def _notes(x: Inputs) -> list[str]:
     s, rule = x.subject, x.subject.rule
     w = s.windows

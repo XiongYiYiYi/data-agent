@@ -771,6 +771,171 @@
         "title": "Effect",
         "type": "object"
       },
+      "EffectAction": {
+        "properties": {
+          "cases": {
+            "title": "Cases",
+            "type": "integer"
+          },
+          "correct": {
+            "$ref": "#/components/schemas/EffectRate"
+          },
+          "falsePositive": {
+            "$ref": "#/components/schemas/EffectRate"
+          },
+          "inconclusive": {
+            "$ref": "#/components/schemas/EffectRate"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "miss": {
+            "$ref": "#/components/schemas/EffectRate"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "cases",
+          "falsePositive",
+          "miss",
+          "inconclusive",
+          "correct",
+          "key",
+          "name",
+          "note"
+        ],
+        "title": "EffectAction",
+        "type": "object"
+      },
+      "EffectCase": {
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "control": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Control"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "correct",
+              "false_positive",
+              "miss",
+              "inconclusive"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "net": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Net"
+          },
+          "region": {
+            "title": "Region",
+            "type": "string"
+          },
+          "seed": {
+            "title": "Seed",
+            "type": "integer"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          },
+          "target": {
+            "title": "Target",
+            "type": "string"
+          },
+          "treated": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Treated"
+          },
+          "truth": {
+            "title": "Truth",
+            "type": "string"
+          },
+          "verdict": {
+            "enum": [
+              "effective",
+              "ineffective",
+              "inconclusive"
+            ],
+            "title": "Verdict",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "seed",
+          "action",
+          "region",
+          "target",
+          "truth",
+          "verdict",
+          "kind",
+          "treated",
+          "control",
+          "net",
+          "summary"
+        ],
+        "title": "EffectCase",
+        "type": "object"
+      },
+      "EffectCases": {
+        "properties": {
+          "cases": {
+            "items": {
+              "$ref": "#/components/schemas/EffectCase"
+            },
+            "title": "Cases",
+            "type": "array"
+          },
+          "runId": {
+            "title": "Runid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "runId",
+          "cases"
+        ],
+        "title": "EffectCases",
+        "type": "object"
+      },
       "EffectGroup": {
         "properties": {
           "change": {
@@ -906,6 +1071,188 @@
           "control"
         ],
         "title": "EffectPoint",
+        "type": "object"
+      },
+      "EffectRate": {
+        "properties": {
+          "cases": {
+            "title": "Cases",
+            "type": "integer"
+          },
+          "high": {
+            "title": "High",
+            "type": "number"
+          },
+          "hits": {
+            "title": "Hits",
+            "type": "integer"
+          },
+          "low": {
+            "title": "Low",
+            "type": "number"
+          },
+          "undecided": {
+            "title": "Undecided",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "hits",
+          "cases",
+          "low",
+          "high",
+          "undecided"
+        ],
+        "title": "EffectRate",
+        "type": "object"
+      },
+      "EffectRow": {
+        "properties": {
+          "effective": {
+            "title": "Effective",
+            "type": "integer"
+          },
+          "inconclusive": {
+            "title": "Inconclusive",
+            "type": "integer"
+          },
+          "ineffective": {
+            "title": "Ineffective",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "truth": {
+            "enum": [
+              "effective",
+              "delayed",
+              "ineffective",
+              "rebound"
+            ],
+            "title": "Truth",
+            "type": "string"
+          },
+          "works": {
+            "title": "Works",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "truth",
+          "name",
+          "works",
+          "effective",
+          "ineffective",
+          "inconclusive"
+        ],
+        "title": "EffectRow",
+        "type": "object"
+      },
+      "EffectRun": {
+        "properties": {
+          "actions": {
+            "items": {
+              "$ref": "#/components/schemas/EffectAction"
+            },
+            "title": "Actions",
+            "type": "array"
+          },
+          "cases": {
+            "title": "Cases",
+            "type": "integer"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "correct": {
+            "$ref": "#/components/schemas/EffectRate"
+          },
+          "countGoal": {
+            "title": "Countgoal",
+            "type": "number"
+          },
+          "falsePositive": {
+            "$ref": "#/components/schemas/EffectRate"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "inconclusive": {
+            "$ref": "#/components/schemas/EffectRate"
+          },
+          "matrix": {
+            "items": {
+              "$ref": "#/components/schemas/EffectRow"
+            },
+            "title": "Matrix",
+            "type": "array"
+          },
+          "miss": {
+            "$ref": "#/components/schemas/EffectRate"
+          },
+          "refundGoal": {
+            "title": "Refundgoal",
+            "type": "number"
+          },
+          "seeds": {
+            "title": "Seeds",
+            "type": "integer"
+          },
+          "splits": {
+            "items": {
+              "$ref": "#/components/schemas/EffectSplit"
+            },
+            "title": "Splits",
+            "type": "array"
+          },
+          "time": {
+            "title": "Time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "cases",
+          "falsePositive",
+          "miss",
+          "inconclusive",
+          "correct",
+          "id",
+          "time",
+          "code",
+          "seeds",
+          "countGoal",
+          "refundGoal",
+          "splits",
+          "matrix",
+          "actions"
+        ],
+        "title": "EffectRun",
+        "type": "object"
+      },
+      "EffectSplit": {
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "rate": {
+            "$ref": "#/components/schemas/EffectRate"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "rate"
+        ],
+        "title": "EffectSplit",
         "type": "object"
       },
       "EffectTrend": {
@@ -1196,6 +1543,14 @@
             "title": "Canviewcases",
             "type": "boolean"
           },
+          "effects": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/EffectRun"
+            },
+            "title": "Effects",
+            "type": "array"
+          },
           "runs": {
             "items": {
               "$ref": "#/components/schemas/EvalRun"
@@ -1212,7 +1567,8 @@
         "required": [
           "runs",
           "canViewCases",
-          "skipped"
+          "skipped",
+          "effects"
         ],
         "title": "EvalOverview",
         "type": "object"
@@ -2571,6 +2927,12 @@
             "title": "Evidence",
             "type": "string"
           },
+          "goal": {
+            "default": "",
+            "description": "判为有效的门槛",
+            "title": "Goal",
+            "type": "string"
+          },
           "history": {
             "items": {
               "$ref": "#/components/schemas/TaskStep"
@@ -2670,6 +3032,12 @@
             ],
             "title": "Runid"
           },
+          "sample": {
+            "default": "",
+            "description": "样本要求",
+            "title": "Sample",
+            "type": "string"
+          },
           "status": {
             "enum": [
               "pending",
@@ -2715,6 +3083,8 @@
           "window",
           "evidence",
           "basis",
+          "goal",
+          "sample",
           "id",
           "status",
           "version",
@@ -2816,6 +3186,12 @@
             ],
             "title": "Existingtaskid"
           },
+          "goal": {
+            "default": "",
+            "description": "判为有效的门槛",
+            "title": "Goal",
+            "type": "string"
+          },
           "metric": {
             "title": "Metric",
             "type": "string"
@@ -2877,6 +3253,12 @@
             "title": "Regionid",
             "type": "string"
           },
+          "sample": {
+            "default": "",
+            "description": "样本要求",
+            "title": "Sample",
+            "type": "string"
+          },
           "target": {
             "title": "Target",
             "type": "string"
@@ -2901,6 +3283,8 @@
           "window",
           "evidence",
           "basis",
+          "goal",
+          "sample",
           "evidenceId",
           "onset",
           "params",
@@ -2967,6 +3351,12 @@
       },
       "TaskList": {
         "properties": {
+          "advanced": {
+            "default": false,
+            "description": "这份数据的时钟是否推进过",
+            "title": "Advanced",
+            "type": "boolean"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/Task"
@@ -2995,7 +3385,8 @@
         "required": [
           "items",
           "today",
-          "remainingDays"
+          "remainingDays",
+          "advanced"
         ],
         "title": "TaskList",
         "type": "object"
@@ -3820,6 +4211,48 @@
           }
         },
         "summary": "Eval Cases"
+      }
+    },
+    "/api/evaluations/{run_id}/effects": {
+      "get": {
+        "description": "一轮效果验证评测的逐个任务明细，仅管理员可读。",
+        "operationId": "effect_cases_api_evaluations__run_id__effects_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_.:-]+$",
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EffectCases"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Effect Cases"
       }
     },
     "/api/health": {
