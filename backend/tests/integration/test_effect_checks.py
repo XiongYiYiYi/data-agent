@@ -38,7 +38,15 @@ from tests.integration.test_clock_advance import no_patrol
 from tests.integration.test_interventions import advance, force
 from tests.integration.test_jobs import admin, client_for
 from tests.simulator_support import gen, loader
-from tests.task_support import act, attribution, create, event_for, other_region, post
+from tests.task_support import (
+    act,
+    attribution,
+    create,
+    event_for,
+    other_region,
+    post,
+    seed_event,
+)
 
 pytestmark = pytest.mark.integration
 
@@ -158,6 +166,7 @@ def test_reanalyze_excludes_original_cause(db_url: str) -> None:
         assert act(c, done, "reanalyze", "r1").json() == after
         assert after["version"] == done["version"] + 1
         assert after["reanalysis"]["cause"] != "ad_cut"
+        assert "2026-11-25" in after["reanalysis"]["basis"]
         offered = model.seen("hypothesize")[-1]
         assert '"budget"' not in offered and '"inventory"' in offered
         assert act(c, after, "reanalyze").status_code == 409
@@ -279,3 +288,23 @@ def test_failed_check_is_retried(db_url: str, monkeypatch: pytest.MonkeyPatch) -
     with client_for(db_url, False) as client:
         login(client, "hq")
         assert get(client, task)["status"] == "done"
+
+
+def test_intervened_peer_is_not_control(db_url: str) -> None:
+    with client_for(db_url, False) as client:
+        login(client, "hq")
+        task = create(client, event_for(db_url, STOCK))
+        act(client, task, "confirm")
+        path = f"/api/tasks/{task['id']}/trend"
+        peer = client.get(path).json()["controls"][0]
+        detail = attribution("quality_issue", STOCK.region, ("product", peer))
+        act(client, create(client, seed_event(db_url, STOCK.region, detail)), "confirm")
+        assert peer not in client.get(path).json()["controls"]
+        # 早于基期的干预不影响。
+        sql(
+            db_url,
+            "UPDATE app.intervention_events SET effective_date = %s WHERE object_id = %s",
+            STOCK.start - timedelta(days=29),
+            peer,
+        )
+        assert peer in client.get(path).json()["controls"]

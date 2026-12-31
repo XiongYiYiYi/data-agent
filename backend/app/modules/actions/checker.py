@@ -266,11 +266,14 @@ def _select(x: Inputs) -> tuple[Group, list[tuple[str, Group, Fraction]]]:
         object_label(rule.object_type, obj): obj
         for obj, g in groups.items()
         if obj != s.object_id
-        and obj not in x.intervened
         # 观察期内后窗口还不完整，只要求前窗口有数据。
         and (usable(rule, g) or (partial and not rule.counted and g.pre is not None))
     }
-    picked = pick_controls(trends[s.object_id], {k: trends[o] for k, o in by_label.items()})
+    picked = pick_controls(
+        trends[s.object_id],
+        {k: trends[o] for k, o in by_label.items()},
+        {k for k, o in by_label.items() if o in x.intervened},
+    )
     return treated, [(by_label[k], groups[by_label[k]], gap) for k, gap in picked]
 
 

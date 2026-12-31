@@ -71,7 +71,18 @@ REF = r"^[A-Za-z0-9_.:-]+$"
 # 排除给定原因后重新归因，返回归因结果。
 Reanalyst = Callable[[Identity, AttrRequest, str], Awaitable[dict[str, Any]]]
 # 重新分析结果里留给后续任务使用的部分。
-KEPT = ("status", "cause", "metric", "period", "filters", "scope", "cited", "evidence", "text")
+KEPT = (
+    "status",
+    "cause",
+    "metric",
+    "period",
+    "filters",
+    "scope",
+    "cited",
+    "evidence",
+    "text",
+    "basisText",
+)
 
 
 class TaskForbiddenError(Exception):
@@ -199,6 +210,7 @@ class Reanalysis(ApiModel):
     cause: str | None = Field(description="新的主因，未确认或数据不足时为空")
     cause_name: str
     text: str
+    basis: str = Field(description="这次归因的口径、本期和基期")
     actionable: bool = Field(description="是否找到了可以创建后续任务的对象")
     day: date
     actor: str
@@ -292,6 +304,7 @@ def _reanalysis(r: TaskRecord) -> Reanalysis | None:
         cause=cause,
         cause_name=CAUSE_NAMES.get(cause or "", "原因未确认"),
         text=found.get("text", ""),
+        basis=found.get("basisText", ""),
         actionable=actionable,
         day=saved["day"],
         actor=saved["actor"],

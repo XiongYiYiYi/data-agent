@@ -1098,6 +1098,12 @@ export type Reanalysis = {
      */
     actor: string;
     /**
+     * Basis
+     *
+     * 这次归因的口径、本期和基期
+     */
+    basis: string;
+    /**
      * Cause
      *
      * 新的主因，未确认或数据不足时为空

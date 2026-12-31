@@ -1935,6 +1935,11 @@
             "title": "Actor",
             "type": "string"
           },
+          "basis": {
+            "description": "这次归因的口径、本期和基期",
+            "title": "Basis",
+            "type": "string"
+          },
           "cause": {
             "anyOf": [
               {
@@ -1965,6 +1970,7 @@
           "cause",
           "causeName",
           "text",
+          "basis",
           "actionable",
           "day",
           "actor"

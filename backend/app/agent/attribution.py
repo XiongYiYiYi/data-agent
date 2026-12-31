@@ -703,7 +703,9 @@ class PatrolAnalyst:
             deadline = time.monotonic() + timeout
             async with asyncio.timeout(timeout):
                 data = await self._attributor.open(identity, recorder, request)
-                _, basis = self._attributor.basis(data, await self._attributor.today(identity))
+                explained, basis = self._attributor.basis(
+                    data, await self._attributor.today(identity)
+                )
                 result = await self._attributor.decompose(data, recorder)
                 finding = await self._attributor.explain(
                     data,
@@ -742,4 +744,5 @@ class PatrolAnalyst:
             "text": finding.text,
             "runId": recorder.run_id,
             "basis": basis,
+            **({"basisText": explained} if exclude else {}),
         }
