@@ -35,4 +35,4 @@ docker compose -f deploy/docker-compose.prod.yml --env-file /opt/data-agent/runt
 
 ## 国内拉镜像
 
-若服务器访问不了 Docker Hub，需要在 Docker 的 `registry-mirrors` 里配置可用的镜像加速，再构建和拉取。
+若服务器访问不了 Docker Hub，需要在 Docker 的 `registry-mirrors` 里配置可用的镜像加速，再构建和拉取。访问官方 PyPI 过慢时，在环境文件里设置 `UV_DEFAULT_INDEX`，后端构建会改用该软件源。

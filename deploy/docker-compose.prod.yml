@@ -22,6 +22,8 @@ services:
     build:
       context: ..
       dockerfile: backend/Dockerfile
+      args:
+        UV_DEFAULT_INDEX: ${UV_DEFAULT_INDEX:-}
     command: ["/app/backend/prod_start.sh"]
     environment:
       DATABASE_URL: postgresql+psycopg://data_agent:${POSTGRES_PASSWORD}@db:5432/data_agent
