@@ -8,7 +8,7 @@ from ag_ui.core import RunAgentInput
 from ag_ui.encoder import EventEncoder
 from fastapi import FastAPI, HTTPException, Path, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from app.agent.ask import TurnError
@@ -58,6 +58,14 @@ from app.modules.report.evaluation import (
 from app.modules.report.improve_eval import ImproveCases
 from app.modules.runtime.activity import ThreadActivity, ThreadPage
 from app.modules.runtime.advance import ClockService
+from app.modules.runtime.demo import (
+    DemoCase,
+    DemoCaseList,
+    DemoGuard,
+    DemoStatus,
+    client_ip,
+    load_cases,
+)
 from app.modules.runtime.jobs import JobWorker
 from app.modules.runtime.runlog import (
     MAX_PAGE_SIZE,
@@ -97,6 +105,7 @@ class IdentityResponse(ApiModel):
     role: str
     scope: str = Field(description="数据范围：all 或区域编号")
     scope_label: str
+    demo_account: str | None = Field(default=None, description="登录页上的演示账号编号")
 
 
 class IdentityListResponse(ApiModel):
@@ -114,6 +123,7 @@ def _identity_response(identity: Identity) -> IdentityResponse:
         role=identity.role,
         scope=identity.scope,
         scope_label=f"仅{identity.region_name}" if identity.region_name else "全部区域",
+        demo_account=identity.demo_account,
     )
 
 
@@ -133,12 +143,16 @@ async def _read_run_input(request: Request) -> RunAgentInput:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
-def _sse(events: AsyncIterator[Any]) -> StreamingResponse:
+def _sse(events: AsyncIterator[Any], done: Any = None) -> StreamingResponse:
     encoder = EventEncoder()
 
     async def event_stream() -> AsyncIterator[str]:
-        async for event in events:
-            yield encoder.encode(event)
+        try:
+            async for event in events:
+                yield encoder.encode(event)
+        finally:
+            if done is not None:
+                done()
 
     return StreamingResponse(
         event_stream(),
@@ -163,6 +177,8 @@ def create_app(
     cors_origins: list[str],
     lifespan: Any = None,
     cookie_secure: bool = False,
+    demo: DemoGuard | None = None,
+    trusted_proxy: bool = False,
 ) -> FastAPI:
     """创建应用。图在启动完成后才可用。"""
 
@@ -174,6 +190,24 @@ def create_app(
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+    def source_ip(request: Request) -> str:
+        host = request.client.host if request.client else "unknown"
+        return client_ip(request.headers, host, trusted_proxy)
+
+    def too_many(detail: str) -> JSONResponse:
+        return JSONResponse(status_code=429, content={"detail": detail})
+
+    @app.middleware("http")
+    async def demo_limits(request: Request, call_next: Any) -> Any:
+        if demo is None or not request.url.path.startswith("/api/"):
+            return await call_next(request)
+        if request.url.path == "/api/health":
+            return await call_next(request)
+        ip = source_ip(request)
+        if not demo.windows.allow(f"api:{ip}", demo.limits.ip_api_per_minute, 60):
+            return too_many("请求过于频繁，请稍后再试")
+        return await call_next(request)
 
     async def current_identity(request: Request) -> Identity:
         identity = await auth.resolve(request.cookies.get(SESSION_COOKIE))
@@ -201,6 +235,58 @@ def create_app(
     async def health() -> HealthResponse:
         return HealthResponse(status="ok")
 
+    @app.get("/api/demo/status")
+    async def demo_status() -> DemoStatus:
+        """演示保护状态。未开启保护时 overBudget 为 false。"""
+
+        if demo is None:
+            return DemoStatus(protect=False, over_budget=False)
+        return await demo.status(True)
+
+    @app.get("/api/demo/cases")
+    async def demo_cases() -> DemoCaseList:
+        """预置案例目录，无需登录。数字来自语义层查询。"""
+
+        if demo is None:
+            catalog, _cases = load_cases()
+            return catalog
+        return demo.case_list()
+
+    @app.get("/api/demo/cases/{case_id}")
+    async def demo_case(case_id: IdPath) -> DemoCase:
+        """一条预置案例。"""
+
+        found = None
+        if demo is None:
+            _catalog, cases = load_cases()
+            found = cases.get(case_id)
+        else:
+            found = demo.case(case_id)
+        if found is None:
+            raise HTTPException(status_code=404, detail="没有这个预置案例")
+        return found
+
+    async def enforce_ask(request: Request) -> str:
+        """提问前检查预算、IP 和会话限额。返回访客地址供并发计数。"""
+
+        ip = source_ip(request)
+        if demo is None:
+            return ip
+        if await demo.over_budget():
+            raise HTTPException(status_code=429, detail="今日模型额度已用完，请查看预置案例。")
+        if not demo.windows.allow(f"ask-ip:{ip}", demo.limits.ip_ask_per_minute, 60):
+            raise HTTPException(status_code=429, detail="提问过于频繁，请稍后再试")
+        token = request.cookies.get(SESSION_COOKIE) or ip
+        if not demo.windows.allow(f"ask-session:{token}", demo.limits.session_ask_per_minute, 60):
+            raise HTTPException(status_code=429, detail="这个会话提问过于频繁，请稍后再试")
+        if not demo.concurrent.acquire(ip, demo.limits.ip_concurrent_asks):
+            raise HTTPException(status_code=429, detail="当前提问过多，请稍后再试")
+        return ip
+
+    def release_ask(ip: str) -> None:
+        if demo is not None:
+            demo.concurrent.release(ip)
+
     @app.get("/api/identities")
     async def list_identities() -> IdentityListResponse:
         return IdentityListResponse(
@@ -224,7 +310,7 @@ def create_app(
         body: AdminLoginBody, request: Request, response: Response
     ) -> IdentityResponse:
         try:
-            login = await auth.login_admin(body.password)
+            login = await auth.login_admin(body.password, source_ip(request))
         except LoginError as exc:
             raise HTTPException(status_code=401, detail=str(exc)) from exc
         except TooManyAttemptsError as exc:
@@ -449,10 +535,15 @@ def create_app(
     async def agui(request: Request) -> StreamingResponse:
         identity = await current_identity(request)
         payload = await _read_run_input(request)
+        ip = await enforce_ask(request)
         try:
-            return _sse(await turns.start_verify(payload, identity))
+            return _sse(await turns.start_verify(payload, identity), lambda: release_ask(ip))
         except TurnError as exc:
+            release_ask(ip)
             raise HTTPException(status_code=exc.status, detail=exc.message) from exc
+        except Exception:
+            release_ask(ip)
+            raise
 
     @app.post(
         "/api/ask",
@@ -466,10 +557,15 @@ def create_app(
         if not turns.ask_enabled:
             raise HTTPException(status_code=503, detail="问答服务未启用")
         payload = await _read_run_input(request)
+        ip = await enforce_ask(request)
         try:
-            return _sse(await turns.start_ask(payload, identity))
+            return _sse(await turns.start_ask(payload, identity), lambda: release_ask(ip))
         except TurnError as exc:
+            release_ask(ip)
             raise HTTPException(status_code=exc.status, detail=exc.message) from exc
+        except Exception:
+            release_ask(ip)
+            raise
 
     app.add_exception_handler(Conflict, conflict_response)
     app.include_router(actions_router(current_identity, clock, tasks))

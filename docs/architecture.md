@@ -86,7 +86,8 @@
 
 - 登录页在 `/login`，登录成功后进入 `/ask`。`POST /api/auth/demo` 一键登录演示账号，`POST /api/auth/admin` 用密码登录管理员，`POST /api/auth/logout` 退出。`/api/test-identity` 是演示登录的兼容路径。
 - 会话令牌放在 HttpOnly Cookie，库里只存摘要，有效期 12 小时，按真实时间计算。切换账号会作废旧令牌。
-- 管理员由 `ADMIN_PASSWORD` 启用，启动时写入 scrypt 摘要。未配置则停用，更换密码会作废已有会话。单进程 5 分钟内最多失败 10 次。
+- 管理员由 `ADMIN_PASSWORD` 启用，启动时写入 scrypt 摘要。未配置则停用，更换密码会作废已有会话。单进程按来源地址 5 分钟内最多失败 10 次。
+- `DEMO_PROTECT=true` 时，演示登录会为每次登录创建独立访客账号，登录页仍只列出模板账号。
 - `app.threads.scope` 记录会话创建时的数据范围，读写都要求它不超出当前权限。管理员可读他人会话，不能写入。
 - `DATABASE_URL` 是迁移账号。运行时用 `app_rw` 访问应用数据和检查点，用 `ro_hq` 和四个区域角色只读访问业务数据。角色口令由 `DB_ROLE_SECRET` 派生（只有本机开发库的默认账号可以省略），更换后运行 `PYTHONPATH=backend uv run python -m app.infra.rotate_db_passwords`。
 - 业务表强制开启行级安全，没有策略的角色读不到数据。区域角色只能读 `biz.products` 除成本外的列。
@@ -285,6 +286,13 @@
 - 发布接口：`GET /releases`、`GET /releases/{id}`、`POST /releases/{id}/revert`。
 - 前端改进中心读取上述接口。批准后进入发布详情并轮询回归结果。
 - `PYTHONPATH=backend uv run python -m evals.improve --official` 用真实模型跑质量闭环评测。发布通道用本地 git 模拟，回归库独立。结果在 `backend/evals/results/improve*`，规则见 `docs/specs/step5-eval.md`。质量闭环讲解见 `docs/improve-overview.md`。
+
+## 部署与演示保护
+
+- 生产编排在 `deploy/docker-compose.prod.yml`，入口是 Caddy。当前没有域名，Caddy 只提供 HTTP。说明见 `docs/deploy.md`。
+- `GET /api/demo/cases` 和 `GET /api/demo/cases/{id}` 公开预置案例。案例数字来自默认模拟数据的语义层查询，存在 `modules/runtime/demo_cases.json`。
+- `DEMO_PROTECT=true` 时按 IP 限制接口频率，按 IP 和会话限制提问频率和并发。当日 `app.runs.cost` 合计达到 `DEMO_DAILY_COST_LIMIT` 后，`/api/ask` 和 `/api/agui` 返回 429。
+- 北京时间每天 3 点调用模拟器恢复默认数据，并清掉访客会话。`TRUSTED_PROXY=true` 时才读取 `X-Forwarded-For`。
 
 ## 防造假门禁
 

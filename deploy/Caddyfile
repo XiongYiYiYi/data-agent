@@ -1,0 +1,18 @@
+# 目前只有公网 IP、没有域名，因此只提供 HTTP，不申请证书，也不假装已经启用 HTTPS。
+{
+	auto_https off
+}
+
+:80 {
+	encode gzip
+	# 公网入口先到登录页。本地端到端测试仍直接访问前端的验证页。
+	redir / /login 302
+	handle /api/* {
+		reverse_proxy backend:8000 {
+			flush_interval -1
+		}
+	}
+	handle {
+		reverse_proxy frontend:80
+	}
+}

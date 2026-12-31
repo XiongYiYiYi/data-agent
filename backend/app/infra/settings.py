@@ -60,3 +60,12 @@ class Settings(BaseSettings):
     release_github_repo: str = ""
     release_github_token: SecretStr | None = None
     release_github_branch: str = "main"
+
+    # 线上演示保护。默认关闭，避免开发和测试被限流。
+    demo_protect: bool = False
+    trusted_proxy: bool = False
+    demo_daily_cost_limit: Decimal = Field(default=Decimal("2"), ge=0)
+    demo_ip_api_per_minute: int = Field(default=120, gt=0)
+    demo_ip_ask_per_minute: int = Field(default=8, gt=0)
+    demo_session_ask_per_minute: int = Field(default=6, gt=0)
+    demo_ip_concurrent_asks: int = Field(default=2, gt=0)

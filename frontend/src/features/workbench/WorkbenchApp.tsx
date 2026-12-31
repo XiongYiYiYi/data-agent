@@ -72,7 +72,7 @@ function AccountMenu({ identity, onLeave }: { identity: IdentityResponse; onLeav
         <div role="group" aria-label="账号菜单" className="absolute top-full right-0 z-30 mt-1 w-64 rounded-xl border border-zinc-200 bg-white p-1.5 shadow-lg">
           <p className="px-2.5 py-1.5 text-xs text-zinc-500">当前数据范围：{identity.scopeLabel}</p>
           {(accounts.data ?? []).map((a) => (
-            <button key={a.id} type="button" disabled={change.isPending} aria-pressed={a.id === identity.id} onClick={() => (a.id === identity.id ? setOpen(false) : change.mutate(a.id))} className={item}>
+            <button key={a.id} type="button" disabled={change.isPending} aria-pressed={a.id === (identity.demoAccount ?? identity.id)} onClick={() => (a.id === (identity.demoAccount ?? identity.id) ? setOpen(false) : change.mutate(a.id))} className={item}>
               <span className="flex-1">{a.displayName}</span>
               <span className="text-xs text-zinc-400">{a.scopeLabel}</span>
               <Check size={14} className={a.id === identity.id ? "text-blue-600" : "invisible"} aria-hidden />

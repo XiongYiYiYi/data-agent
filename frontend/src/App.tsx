@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { lazy, Suspense } from "react";
 import { BrowserRouter, Route, Routes } from "react-router";
 
+import { CaseListPage, CasePage } from "./features/auth/CasePage";
 import { LoginPage } from "./features/auth/LoginPage";
 import { VerifyPage } from "./features/verify/VerifyPage";
 
@@ -50,6 +51,8 @@ export default function App() {
             <Route path="/improve" />
           </Route>
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/cases" element={<CaseListPage />} />
+          <Route path="/cases/:caseId" element={<CasePage />} />
           <Route
             path="/prototype/actions/*"
             element={

@@ -57,11 +57,18 @@ def _identity(user: UserRecord) -> Identity:
 class AuthService:
     """clock 必须是真实时间，不能用业务时钟。"""
 
-    def __init__(self, session_factory: async_sessionmaker[AsyncSession], clock: Clock) -> None:
+    def __init__(
+        self,
+        session_factory: async_sessionmaker[AsyncSession],
+        clock: Clock,
+        isolate_sessions: bool = False,
+    ) -> None:
         self._session_factory = session_factory
         self._clock = clock
         self._admin_enabled = False
-        self._attempts: deque[datetime] = deque()
+        self._isolate_sessions = isolate_sessions
+        # 管理员登录失败次数按来源统计，避免互相锁死。
+        self._attempts: dict[str, deque[datetime]] = {}
 
     async def configure_admin(self, password: str | None) -> None:
         """按配置创建或更新管理员。未配置时停用管理员登录。"""
@@ -103,25 +110,46 @@ class AuthService:
 
     async def demo_accounts(self) -> list[Identity]:
         async with self._session_factory() as session:
-            users = (await session.scalars(select(UserRecord).where(UserRecord.is_demo))).all()
+            users = (
+                await session.scalars(
+                    select(UserRecord).where(UserRecord.is_demo, UserRecord.id.in_(DEMO_ORDER))
+                )
+            ).all()
         order = {key: i for i, key in enumerate(DEMO_ORDER)}
         return sorted((_identity(u) for u in users), key=lambda i: order.get(i.id, len(order)))
 
     async def login_demo(self, user_id: str) -> tuple[Identity, str]:
         async with self._session_factory() as session:
             user = await session.get(UserRecord, user_id)
-            if user is None or not user.is_demo or user.role == "admin":
+            if (
+                user is None
+                or not user.is_demo
+                or user.role == "admin"
+                or user.id not in DEMO_ORDER
+            ):
                 raise LoginError("没有这个演示账号")
+            if self._isolate_sessions:
+                guest = UserRecord(
+                    id=f"{user.id}.{secrets.token_hex(8)}",
+                    display_name=user.display_name,
+                    role=user.role,
+                    region_id=user.region_id,
+                    is_demo=True,
+                )
+                session.add(guest)
+                await session.flush()
+                user = guest
             return await self._open(session, user)
 
-    async def login_admin(self, password: str) -> tuple[Identity, str]:
+    async def login_admin(self, password: str, source: str = "unknown") -> tuple[Identity, str]:
         now = self._clock.now()
-        while self._attempts and now - self._attempts[0] > FAILURE_WINDOW:
-            self._attempts.popleft()
-        if len(self._attempts) >= MAX_FAILURES:
+        attempts = self._attempts.setdefault(source, deque())
+        while attempts and now - attempts[0] > FAILURE_WINDOW:
+            attempts.popleft()
+        if len(attempts) >= MAX_FAILURES:
             raise TooManyAttemptsError("尝试次数过多，请稍后再试")
         # 先记一次尝试，避免并发请求绕过上限。
-        self._attempts.append(now)
+        attempts.append(now)
         async with self._session_factory() as session:
             user = await session.get(UserRecord, ADMIN_ID) if self._admin_enabled else None
             if (
@@ -130,8 +158,8 @@ class AuthService:
                 or not await asyncio.to_thread(verify_password, password, user.password_hash)
             ):
                 raise LoginError("密码不正确，或未启用管理员登录")
-            if now in self._attempts:
-                self._attempts.remove(now)
+            if now in attempts:
+                attempts.remove(now)
             return await self._open(session, user)
 
     async def _open(self, session: AsyncSession, user: UserRecord) -> tuple[Identity, str]:
