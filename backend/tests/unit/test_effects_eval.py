@@ -41,7 +41,7 @@ def test_score_example(case: dict[str, Any]) -> None:
     rows = [row(t, v) for t, v, n in case["cases"] for _ in range(n)]
     got = ev.score(rows)
     assert {k: pair(got[k]) for k in case["expect"]} == case["expect"]
-    assert pair(got["correct"]) == [47, 60]
+    assert pair(got["correct"]) == [47, 60] and got["miss"]["undecided"] == 4
     low, high = got["miss"]["ci95"]
     assert low < 6 / 48 < high
 
@@ -50,6 +50,8 @@ def test_score_example(case: dict[str, Any]) -> None:
         "miss_immediate": [2, 36],
         "miss_delayed": [4, 12],
         "false_positive_rebound": [3, 6],
+        "false_positive_shared": [0, 0],
+        "false_positive_alone": [3, 6],
         "false_positive_plain": [0, 6],
     }
     assert s["matrix"]["delayed"] == {"effective": 8, "ineffective": 4, "inconclusive": 0}

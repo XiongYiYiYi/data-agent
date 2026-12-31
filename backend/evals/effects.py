@@ -212,7 +212,9 @@ def classify(truth: str, verdict: str) -> str:
 
 def _among(rows: Sequence[dict[str, Any]], truths: Sequence[str], kind: str) -> dict[str, Any]:
     chosen = [r for r in rows if r["truth"] in truths]
-    return _rate(sum(classify(r["truth"], r["verdict"]) == kind for r in chosen), len(chosen))
+    kinds = [classify(r["truth"], r["verdict"]) for r in chosen]
+    # undecided 是分母里无法判断的个数。
+    return {**_rate(kinds.count(kind), len(chosen)), "undecided": kinds.count("inconclusive")}
 
 
 def score(rows: Sequence[dict[str, Any]]) -> dict[str, Any]:
@@ -264,6 +266,12 @@ def summarize(every: Sequence[dict[str, Any]]) -> dict[str, Any]:
             "miss_immediate": _among(rows, ("effective",), "miss"),
             "miss_delayed": _among(rows, ("delayed",), "miss"),
             "false_positive_rebound": _among(rows, ("rebound",), "false_positive"),
+            "false_positive_shared": _among(
+                [r for r in rows if r["shared"]], ("rebound",), "false_positive"
+            ),
+            "false_positive_alone": _among(
+                [r for r in rows if not r["shared"]], ("rebound",), "false_positive"
+            ),
             "false_positive_plain": _among(rows, ("ineffective",), "false_positive"),
         },
         "matrix": {t: {v: cells[t, v] for v in VERDICT_NAMES} for t in TRUTHS},
@@ -293,6 +301,10 @@ def _show(r: dict[str, Any]) -> str:
     if not r["cases"]:
         return "—（0/0）"
     return f"{r['passed'] / r['cases']:.1%}（{r['passed']}/{r['cases']}）"
+
+
+def _line(name: str, r: dict[str, Any]) -> str:
+    return f"| {name} | {_show(r)} | {_span(r)} | {r['undecided']} |"
 
 
 def _span(r: dict[str, Any]) -> str:
@@ -338,7 +350,8 @@ def render(report: dict[str, Any]) -> str:
         f"完成 {s['cases']}/{s['planned']} 个任务",
         "- 流程：数据为 90 天、规模 1.0。直接采用预埋异常的原因和对象，异常窗口取最近 7 天，"
         f"在 {TODAY} 创建并确认，推进 {DAYS} 天后读取验证结论。不经过检测和归因，不调用模型",
-        "- 真实效果：由模拟器按种子和对象自然抽取，不指定比例",
+        "- 真实效果：由模拟器按种子和对象自然抽取（立即有效 60%、延迟生效 20%、无效 10%、"
+        "自然回升 10%），各类效果在动作间的分布随抽样变化",
         f"- 门槛：销量和访客数净恢复 ≥ {float(COUNT_GOAL) * 100:.0f} 个百分点，"
         f"退款率净下降 ≥ {float(REFUND_GOAL) * 100:.0f} 个百分点",
         "- 口径：误判率 = 判为有效 ÷ 实际无效；漏判率 = 判为无效 ÷ 实际有效，延迟生效算实际有效；"
@@ -347,21 +360,23 @@ def render(report: dict[str, Any]) -> str:
         "",
         "## 总体",
         "",
-        "| 指标 | 比例 | 95% 置信区间 |",
-        "| --- | --- | --- |",
-        *(f"| {name} | {_show(s[k])} | {_span(s[k])} |" for k, name in RATES.items()),
-        f"| 判对比例 | {_show(s['correct'])} | {_span(s['correct'])} |",
+        "| 指标 | 比例 | 95% 置信区间 | 分母中无法判断 |",
+        "| --- | --- | --- | --- |",
+        *(_line(name, s[k]) for k, name in RATES.items()),
+        _line("判对比例", s["correct"]),
         "",
         "## 分项",
         "",
-        "| 分项 | 比例 | 95% 置信区间 |",
-        "| --- | --- | --- |",
+        "| 分项 | 比例 | 95% 置信区间 | 分母中无法判断 |",
+        "| --- | --- | --- | --- |",
         *(
-            f"| {name} | {_show(split[k])} | {_span(split[k])} |"
+            _line(name, split[k])
             for k, name in (
                 ("miss_immediate", "立即有效的漏判率"),
                 ("miss_delayed", "延迟生效的漏判率"),
                 ("false_positive_rebound", "自然回升的误判率"),
+                ("false_positive_shared", "其中同类对象同步回升"),
+                ("false_positive_alone", "其中仅该对象回升"),
                 ("false_positive_plain", "无自然回升的误判率"),
             )
         ),
@@ -380,7 +395,15 @@ def render(report: dict[str, Any]) -> str:
         "| --- | --- | --- | --- | --- |",
     ]
     for a, x in s["actions"].items():
-        cols = " | ".join(f"{_show(x[k])}，区间 {_span(x[k])}" for k in RATES)
+        cols = " | ".join(
+            f"{_show(x[k])}，区间 {_span(x[k])}"
+            + (
+                f"，含 {x[k]['undecided']} 个无法判断"
+                if k != "inconclusive" and x[k]["undecided"]
+                else ""
+            )
+            for k in RATES
+        )
         out.append(f"| {BY_ACTION[a].name} | {x['cases']} | {cols} |")
     for a, x in s["actions"].items():
         out += [
