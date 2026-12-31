@@ -259,6 +259,14 @@
 
 `PYTHONPATH=backend uv run python -m evals.effects --official` 用预留种子 9101–9120 运行。`evals/effects.py` 在临时库里直接调用 `TaskService` 和 `ClockService`，用 `eval_rw` 读取真值。结果在 `backend/evals/results/effects*`，规则见 `docs/specs/step4-eval.md`。
 
+## 异常与任务页
+
+- 前端 `/tasks/:taskId?` 和 `/clock` 在 `features/workbench`（`Tasks.tsx`、`ClockPage.tsx`、`EffectResult.tsx`、`TaskParts.tsx`），接口封装在 `src/api/tasks.ts`。创建入口 `Suggest` 嵌在异常详情、工作台归因卡片和重新分析结果里。
+- 任务和候选带 `goal`、`sample` 两个由固定门槛生成的说明。`GET /api/tasks` 带 `advanced`（时钟是否推进过）和 `events`（最近窗口里的事件编号 → 按去重规则对应的任务编号）。
+- 前端把幂等键和进行中的写操作保存在组件之外，同一请求重试沿用原键，收到 409 后重新读取。任务页和时钟页每 15 秒刷新，确认执行和推进时钟前再核对业务日期。推进记录里的验证结果按任务的 `due` 归入对应的推进区间。
+- `modules/report/effect_eval.py` 解析 `effects.json`，只收正式结果。汇总在 `GET /api/evaluations` 的 `effects`，明细在 `GET /api/evaluations/{run_id}/effects`，权限同其他评测明细。
+- `scripts/e2e_server.py` 可用 `E2E_OVERRIDES` 指定干预效果。行动闭环概览见 `docs/action-overview.md`。
+
 ## 防造假门禁
 
 `scripts/guard.py` 在 PR 上检查：已有测试被修改或删除，门禁配置或 CI 被改动。命中时 `Guard / guard` 失败。仓库所有者核对后给 PR 加标签 `gate-change-approved` 放行。放行只对当前提交有效，再推送后要去掉标签重新添加。新增测试和首次创建门禁文件不拦截。需要在分支保护里把 `guard` 设为必需检查才能阻止合并。

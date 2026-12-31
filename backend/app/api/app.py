@@ -44,6 +44,7 @@ from app.modules.identity.service import (
     LoginError,
     TooManyAttemptsError,
 )
+from app.modules.report.effect_eval import EffectCases
 from app.modules.report.evaluation import (
     EvalCases,
     EvalForbiddenError,
@@ -399,6 +400,18 @@ def create_app(
         identity = await current_identity(request)
         try:
             return evaluations.cases(identity, run_id)
+        except EvalForbiddenError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except EvalNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @app.get("/api/evaluations/{run_id}/effects")
+    async def effect_cases(run_id: IdPath, request: Request) -> EffectCases:
+        """一轮效果验证评测的逐个任务明细，仅管理员可读。"""
+
+        identity = await current_identity(request)
+        try:
+            return evaluations.effect_cases(identity, run_id)
         except EvalForbiddenError as exc:
             raise HTTPException(status_code=403, detail=str(exc)) from exc
         except EvalNotFoundError as exc:

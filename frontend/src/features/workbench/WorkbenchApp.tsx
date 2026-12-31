@@ -9,6 +9,8 @@ import { newId } from "./model";
 import { Workbench, type Handoff } from "./Workbench";
 
 const Anomalies = lazy(() => import("./Anomalies"));
+const Tasks = lazy(() => import("./Tasks"));
+const ClockPage = lazy(() => import("./ClockPage"));
 
 /** 顶部导航。 */
 const NAV = [
@@ -92,7 +94,7 @@ type SidePage = "metrics" | "runs" | "evals";
 
 export default function WorkbenchApp({ renderPage }: { renderPage: (page: SidePage, identity: IdentityResponse) => ReactNode }) {
   const me = useQuery({ queryKey: ["me"], queryFn: fetchMe, retry: false });
-  const { threadId, eventId } = useParams();
+  const { threadId, eventId, taskId } = useParams();
   const onAnomalies = useMatch("/anomalies/:eventId?") !== null;
   const navigate = useNavigate();
   const [handoff, setHandoff] = useState<Handoff | null>(null);
@@ -104,7 +106,9 @@ export default function WorkbenchApp({ renderPage }: { renderPage: (page: SidePa
   const side: SidePage | null = onMetrics ? "metrics" : onRuns ? "runs" : onEvals ? "evals" : null;
   // 去看其他页面时保留工作台，回来还是原来的会话。
   const [kept, setKept] = useState<string | null>(null);
-  const away = side !== null || onAnomalies;
+  const onTasks = useMatch("/tasks/:taskId?") !== null;
+  const onClock = useMatch("/clock") !== null;
+  const away = side !== null || onAnomalies || onTasks || onClock;
   if (!away && kept !== (threadId ?? null)) setKept(threadId ?? null);
   if (left && left !== threadId) setLeft(null);
   const current = (away ? kept : threadId) ?? null;
@@ -130,7 +134,7 @@ export default function WorkbenchApp({ renderPage }: { renderPage: (page: SidePa
             <NavLink
               key={label}
               to={to === "/ask" && away && kept ? `/ask/${encodeURIComponent(kept)}` : to}
-              className={({ isActive }) => `${navItem} ${isActive ? "bg-zinc-100 font-medium" : "text-zinc-500 hover:text-zinc-900"}`}
+              className={({ isActive }) => `${navItem} ${isActive || (to === "/anomalies" && (onTasks || onClock)) ? "bg-zinc-100 font-medium" : "text-zinc-500 hover:text-zinc-900"}`}
             >
               <Icon size={15} className="hidden md:block" aria-hidden />{label}
             </NavLink>
@@ -160,6 +164,13 @@ export default function WorkbenchApp({ renderPage }: { renderPage: (page: SidePa
                 void navigate(`/ask/${next.threadId}`);
               }}
             />
+          </Suspense>
+        </div>
+      )}
+      {(onTasks || onClock) && (
+        <div key={pathname} className="min-h-0 flex-1 overflow-y-auto">
+          <Suspense fallback={null}>
+            {onClock ? <ClockPage key={me.data.id} identity={me.data} /> : <Tasks key={me.data.id} id={taskId} identity={me.data} />}
           </Suspense>
         </div>
       )}

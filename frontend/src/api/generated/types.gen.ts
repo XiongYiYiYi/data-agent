@@ -453,6 +453,100 @@ export type Effect = {
 };
 
 /**
+ * EffectAction
+ */
+export type EffectAction = {
+    /**
+     * Cases
+     */
+    cases: number;
+    correct: EffectRate;
+    falsePositive: EffectRate;
+    inconclusive: EffectRate;
+    /**
+     * Key
+     */
+    key: string;
+    miss: EffectRate;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Note
+     */
+    note: string;
+};
+
+/**
+ * EffectCase
+ */
+export type EffectCase = {
+    /**
+     * Action
+     */
+    action: string;
+    /**
+     * Control
+     */
+    control: number | null;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Kind
+     */
+    kind: 'correct' | 'false_positive' | 'miss' | 'inconclusive';
+    /**
+     * Net
+     */
+    net: number | null;
+    /**
+     * Region
+     */
+    region: string;
+    /**
+     * Seed
+     */
+    seed: number;
+    /**
+     * Summary
+     */
+    summary: string;
+    /**
+     * Target
+     */
+    target: string;
+    /**
+     * Treated
+     */
+    treated: number | null;
+    /**
+     * Truth
+     */
+    truth: string;
+    /**
+     * Verdict
+     */
+    verdict: 'effective' | 'ineffective' | 'inconclusive';
+};
+
+/**
+ * EffectCases
+ */
+export type EffectCases = {
+    /**
+     * Cases
+     */
+    cases: Array<EffectCase>;
+    /**
+     * Runid
+     */
+    runId: string;
+};
+
+/**
  * EffectGroup
  */
 export type EffectGroup = {
@@ -510,6 +604,131 @@ export type EffectPoint = {
      * Treated
      */
     treated: number | null;
+};
+
+/**
+ * EffectRate
+ */
+export type EffectRate = {
+    /**
+     * Cases
+     */
+    cases: number;
+    /**
+     * High
+     */
+    high: number;
+    /**
+     * Hits
+     */
+    hits: number;
+    /**
+     * Low
+     */
+    low: number;
+    /**
+     * Undecided
+     */
+    undecided: number;
+};
+
+/**
+ * EffectRow
+ */
+export type EffectRow = {
+    /**
+     * Effective
+     */
+    effective: number;
+    /**
+     * Inconclusive
+     */
+    inconclusive: number;
+    /**
+     * Ineffective
+     */
+    ineffective: number;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Truth
+     */
+    truth: 'effective' | 'delayed' | 'ineffective' | 'rebound';
+    /**
+     * Works
+     */
+    works: boolean;
+};
+
+/**
+ * EffectRun
+ */
+export type EffectRun = {
+    /**
+     * Actions
+     */
+    actions: Array<EffectAction>;
+    /**
+     * Cases
+     */
+    cases: number;
+    /**
+     * Code
+     */
+    code: string;
+    correct: EffectRate;
+    /**
+     * Countgoal
+     */
+    countGoal: number;
+    falsePositive: EffectRate;
+    /**
+     * Id
+     */
+    id: string;
+    inconclusive: EffectRate;
+    /**
+     * Matrix
+     */
+    matrix: Array<EffectRow>;
+    miss: EffectRate;
+    /**
+     * Refundgoal
+     */
+    refundGoal: number;
+    /**
+     * Seeds
+     */
+    seeds: number;
+    /**
+     * Skipped
+     */
+    skipped: number;
+    /**
+     * Splits
+     */
+    splits: Array<EffectSplit>;
+    /**
+     * Time
+     */
+    time: string;
+};
+
+/**
+ * EffectSplit
+ */
+export type EffectSplit = {
+    /**
+     * Key
+     */
+    key: string;
+    /**
+     * Name
+     */
+    name: string;
+    rate: EffectRate;
 };
 
 /**
@@ -669,6 +888,10 @@ export type EvalOverview = {
      * Canviewcases
      */
     canViewCases: boolean;
+    /**
+     * Effects
+     */
+    effects: Array<EffectRun>;
     /**
      * Runs
      */
@@ -1494,6 +1717,12 @@ export type Task = {
      */
     evidence: string;
     /**
+     * Goal
+     *
+     * 判为有效的门槛
+     */
+    goal: string;
+    /**
      * History
      */
     history: Array<TaskStep>;
@@ -1541,6 +1770,12 @@ export type Task = {
      * Runid
      */
     runId: string | null;
+    /**
+     * Sample
+     *
+     * 样本要求
+     */
+    sample: string;
     /**
      * Status
      */
@@ -1618,6 +1853,12 @@ export type TaskCandidate = {
      */
     existingTaskId: string | null;
     /**
+     * Goal
+     *
+     * 判为有效的门槛
+     */
+    goal: string;
+    /**
      * Metric
      */
     metric: string;
@@ -1650,6 +1891,12 @@ export type TaskCandidate = {
      * Regionid
      */
     regionId: string;
+    /**
+     * Sample
+     *
+     * 样本要求
+     */
+    sample: string;
     /**
      * Target
      */
@@ -1693,6 +1940,20 @@ export type TaskConflict = {
  * TaskList
  */
 export type TaskList = {
+    /**
+     * Advanced
+     *
+     * 这份数据的时钟是否推进过
+     */
+    advanced: boolean;
+    /**
+     * Events
+     *
+     * 最近一个巡检窗口里，异常事件对应的已有任务
+     */
+    events: {
+        [key: string]: string;
+    };
     /**
      * Items
      */
@@ -2239,6 +2500,36 @@ export type EvalCasesApiEvaluationsRunIdCasesGetResponses = {
 };
 
 export type EvalCasesApiEvaluationsRunIdCasesGetResponse = EvalCasesApiEvaluationsRunIdCasesGetResponses[keyof EvalCasesApiEvaluationsRunIdCasesGetResponses];
+
+export type EffectCasesApiEvaluationsRunIdEffectsGetData = {
+    body?: never;
+    path: {
+        /**
+         * Run Id
+         */
+        run_id: string;
+    };
+    query?: never;
+    url: '/api/evaluations/{run_id}/effects';
+};
+
+export type EffectCasesApiEvaluationsRunIdEffectsGetErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type EffectCasesApiEvaluationsRunIdEffectsGetError = EffectCasesApiEvaluationsRunIdEffectsGetErrors[keyof EffectCasesApiEvaluationsRunIdEffectsGetErrors];
+
+export type EffectCasesApiEvaluationsRunIdEffectsGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: EffectCases;
+};
+
+export type EffectCasesApiEvaluationsRunIdEffectsGetResponse = EffectCasesApiEvaluationsRunIdEffectsGetResponses[keyof EffectCasesApiEvaluationsRunIdEffectsGetResponses];
 
 export type HealthApiHealthGetData = {
     body?: never;

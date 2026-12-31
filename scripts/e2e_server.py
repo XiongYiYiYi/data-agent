@@ -3,8 +3,10 @@
 同一端口提供接口和已构建的前端。标准输入关闭后退出并删除临时库。
 用法：uv run python scripts/e2e_server.py（管理员密码从 E2E_ADMIN_PASSWORD 读取）
 设置 E2E_NO_DATA=1 时不生成模拟数据，也不巡检。
+E2E_OVERRIDES 可指定干预的真实效果，格式同 simulator.intervene.check_overrides。
 """
 
+import json
 import os
 import socket
 import subprocess
@@ -86,6 +88,11 @@ def main() -> None:
 
                 with psycopg.connect(plain) as data:
                     load(data, generate())
+                    if forced := os.environ.get("E2E_OVERRIDES"):
+                        from simulator.intervene import check_overrides
+
+                        check_overrides(json.loads(forced))
+                        data.execute("UPDATE eval.sim_runs SET overrides = %s", (forced,))
 
             from app.main import app
 

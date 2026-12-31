@@ -1,4 +1,4 @@
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowUp, PanelLeft, PanelRight, Plus, SlidersHorizontal, Square, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
@@ -9,6 +9,8 @@ import { AnswerCard, Chips } from "./AnswerCard";
 import { EvidencePanel } from "./EvidencePanel";
 import { Launcher } from "./Launcher";
 import { newId, starters } from "./model";
+import { Suggest } from "./TaskParts";
+import { tasksKey } from "./tasks";
 import { useConversation } from "./useConversation";
 
 const PAGE_SIZE = 20;
@@ -97,6 +99,14 @@ export function Workbench({ identity, threadId, hidden = false, handoff, onHando
     if (box && node) box.scrollTop = node.offsetTop - 24;
   }, [hidden, threadId, turns.length, last?.kind]);
 
+  // 工作台在后台保留，回来时刷新任务状态。
+  const client = useQueryClient();
+  const wasHidden = useRef(hidden);
+  useEffect(() => {
+    if (wasHidden.current && !hidden) void client.invalidateQueries({ queryKey: tasksKey(identity.id) });
+    wasHidden.current = hidden;
+  }, [client, hidden, identity.id]);
+
   const taken = useRef<string | null>(null);
   const start = chat.ask;
   useEffect(() => {
@@ -175,6 +185,7 @@ export function Workbench({ identity, threadId, hidden = false, handoff, onHando
                 followable={turn.id === latest?.id}
                 latest={turn.id === last?.id}
                 alternatives={examples}
+                action={turn.run?.status === "succeeded" && <Suggest source={{ runId: turn.run.runId }} userId={identity.id} />}
                 onAsk={(q) => void ask(q)}
                 onResolve={(interruptId, metric) => chat.resolve(turn.id, turn.question, interruptId, metric)}
                 onRate={chat.rate}
