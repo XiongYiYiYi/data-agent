@@ -260,6 +260,8 @@ def test_real_gate_on_separate_database(db_url: str, tmp_path: Path) -> None:
             db_url, "SELECT (SELECT count(*) FROM app.runs), (SELECT count(*) FROM biz.orders)"
         )
         assert before == after
-        assert sql(db_url, "SELECT count(*) FROM pg_database WHERE starts_with(datname, 'gate_')") == [(0,)]
+        assert sql(
+            db_url, "SELECT count(*) FROM pg_database WHERE starts_with(datname, 'gate_')"
+        ) == [(0,)]
         login(e.c, "hq")
         assert e.c.post(f"{API}/releases/{r['releaseId']}/revert").status_code == 403
