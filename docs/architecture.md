@@ -255,6 +255,10 @@
 - `POST /api/tasks/{task_id}/reanalyze` 接收 `{version}`，适用于已出结果和已存档的无效任务。`PatrolAnalyst.again()` 以当前身份、`patrol-` 提示词版本记一条执行日志，去掉原主因的取证工具。分析在锁外进行，成功后版本加一，结果存入 `app.tasks.detail.reanalysis`。失败或复核未通过返回 503，不计次数。
 - `GET /api/task-candidates?parent_id=` 和 `POST /api/tasks` 的 `parentId` 用于后续任务。后续任务 `attempt = 1`，沿用来源任务的 `anomaly_id`，每个来源任务至多一个。
 
+## 效果验证评测
+
+`PYTHONPATH=backend uv run python -m evals.effects --official` 用预留种子 9101–9120 运行。`evals/effects.py` 在临时库里直接调用 `TaskService` 和 `ClockService`，用 `eval_rw` 读取真值。结果在 `backend/evals/results/effects*`，规则见 `docs/specs/step4-eval.md`。
+
 ## 防造假门禁
 
 `scripts/guard.py` 在 PR 上检查：已有测试被修改或删除，门禁配置或 CI 被改动。命中时 `Guard / guard` 失败。仓库所有者核对后给 PR 加标签 `gate-change-approved` 放行。放行只对当前提交有效，再推送后要去掉标签重新添加。新增测试和首次创建门禁文件不拦截。需要在分支保护里把 `guard` 设为必需检查才能阻止合并。
