@@ -1,9 +1,11 @@
 """组装入口：连接具体实现并创建应用。"""
 
+import asyncio
 import logging
 import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, cast
 
@@ -32,6 +34,7 @@ from app.infra.db import (
     role_url,
 )
 from app.infra.demo_model import DemoChatModel
+from app.infra.demo_reset import reset_demo
 from app.infra.model import FakeModelClient, OpenAIChatModel, build_chat_model
 from app.infra.release_gate import SubprocessGate, build_channel
 from app.infra.release_github import GitHubChannel
@@ -47,6 +50,7 @@ from app.modules.feedback.releases import Channel, ReleaseService
 from app.modules.identity.service import AuthService
 from app.modules.report.evaluation import EvalReports
 from app.modules.runtime.advance import ClockService
+from app.modules.runtime.demo import DemoGuard, DemoLimits
 from app.modules.runtime.jobs import JobQueue, JobWorker
 from app.modules.runtime.runlog import RunLog, Versions
 from app.modules.runtime.service import MAX_CONCURRENT_RUNS, RuntimeService
@@ -54,6 +58,26 @@ from app.modules.semantic.access import ScopedQueries
 
 # 限制检查点反序列化范围，避免数据库被篡改后执行任意代码。
 os.environ.setdefault("LANGGRAPH_STRICT_MSGPACK", "true")
+CN_TZ = timezone(timedelta(hours=8))
+
+
+async def _daily_reset(settings: Settings, patrol: PatrolService, worker: JobWorker) -> None:
+    """每天北京时间 3 点重置演示数据。"""
+
+    log = logging.getLogger(__name__)
+    while True:
+        now = datetime.now(CN_TZ)
+        target = now.replace(hour=3, minute=0, second=0, microsecond=0)
+        if target <= now:
+            target += timedelta(days=1)
+        await asyncio.sleep((target - now).total_seconds())
+        try:
+            await reset_demo(settings)
+            await patrol.schedule_auto()
+            worker.wake()
+            log.info("演示数据已按日重置")
+        except Exception:
+            log.exception("演示数据每日重置失败")
 
 
 def create_application(
@@ -73,7 +97,21 @@ def create_application(
     runtime = RuntimeService(session_factory, create_session_factory(lock_engine))
     app_clock = clock or FakeClock()
     app_model = model or FakeModelClient()
-    auth = AuthService(session_factory, SystemClock())
+    auth = AuthService(session_factory, SystemClock(), isolate_sessions=settings.demo_protect)
+    demo = (
+        DemoGuard(
+            session_factory,
+            DemoLimits(
+                ip_api_per_minute=settings.demo_ip_api_per_minute,
+                ip_ask_per_minute=settings.demo_ip_ask_per_minute,
+                session_ask_per_minute=settings.demo_session_ask_per_minute,
+                ip_concurrent_asks=settings.demo_ip_concurrent_asks,
+                daily_cost=settings.demo_daily_cost_limit,
+            ),
+        )
+        if settings.demo_protect
+        else None
+    )
     versions = Versions(
         code=code_version(settings.code_version),
         prompt="verify-1",
@@ -197,9 +235,14 @@ def create_application(
                 # 巡检登记失败不影响后端启动。
                 logging.getLogger(__name__).exception("自动巡检登记失败")
             worker.wake()
+        reset_task: asyncio.Task[None] | None = None
+        if settings.demo_protect:
+            reset_task = asyncio.create_task(_daily_reset(settings, patrol, worker))
         try:
             yield
         finally:
+            if reset_task is not None:
+                reset_task.cancel()
             await worker.stop()
             await releases.stop()
             if isinstance(channel, GitHubChannel):
@@ -231,6 +274,8 @@ def create_application(
         evaluations=EvalReports(Path(settings.eval_results_dir or ROOT / "backend/evals/results")),
         cors_origins=origins,
         lifespan=lifespan,
+        demo=demo,
+        trusted_proxy=settings.trusted_proxy,
     )
     # 供测试直接使用分析查询。
     application.state.queries = queries

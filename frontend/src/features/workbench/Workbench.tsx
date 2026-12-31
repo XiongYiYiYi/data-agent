@@ -1,7 +1,7 @@
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowUp, PanelLeft, PanelRight, Plus, SlidersHorizontal, Square, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router";
+import { Link, useNavigate } from "react-router";
 
 import type { IdentityResponse } from "../../api/generated";
 import { fetchThreads } from "../../api/workbench";
@@ -170,6 +170,13 @@ export function Workbench({ identity, threadId, hidden = false, handoff, onHando
               <div className="space-y-4 pt-10 sm:pt-20">
                 <h1 className="text-2xl font-semibold tracking-tight">今天想了解什么？</h1>
                 <p className="text-sm text-zinc-500">可以查询 GMV、转化率、退款率等 10 个指标。当前数据范围：{identity.scopeLabel}。</p>
+                <p className="text-sm text-zinc-500">
+                  也可以先看
+                  <Link to="/cases" className="mx-1 text-blue-700 underline">
+                    预置案例
+                  </Link>
+                  。今日模型额度用完后，提问会改为提示查看这些案例。
+                </p>
                 <Chips items={examples} onPick={(q) => void ask(q)} />
                 <button type="button" onClick={() => setLaunching(true)} className="flex items-center gap-1.5 text-sm text-blue-700 hover:underline">
                   <SlidersHorizontal size={14} aria-hidden />按条件分析指标变化的原因

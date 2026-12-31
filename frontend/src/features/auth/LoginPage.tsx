@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 
 import { fetchIdentities, fetchMe, LoginError, loginAdmin, logout, selectIdentity } from "../../api/client";
+import { fetchDemoCases } from "../../api/demo";
 import type { IdentityResponse } from "../../api/generated";
 
 export function LoginPage() {
@@ -12,6 +13,7 @@ export function LoginPage() {
   const [password, setPassword] = useState("");
   const accounts = useQuery({ queryKey: ["identities"], queryFn: fetchIdentities });
   const me = useQuery({ queryKey: ["me"], queryFn: fetchMe, retry: false });
+  const cases = useQuery({ queryKey: ["demo-cases"], queryFn: fetchDemoCases });
 
   const action = useMutation({
     mutationFn: (run: () => Promise<IdentityResponse | null>) => run(),
@@ -75,7 +77,7 @@ export function LoginPage() {
               key={account.id}
               type="button"
               disabled={action.isPending}
-              aria-pressed={current?.id === account.id}
+              aria-pressed={(current?.demoAccount ?? current?.id) === account.id}
               onClick={() => action.mutate(() => selectIdentity(account.id))}
               className="flex w-full items-center gap-3 rounded-lg border border-zinc-200 px-3 py-2.5 text-left text-sm hover:border-blue-400 hover:bg-blue-50 disabled:opacity-50 aria-pressed:border-blue-500 aria-pressed:bg-blue-50"
             >
@@ -119,6 +121,25 @@ export function LoginPage() {
             </button>
           </div>
         </form>
+
+        <section aria-label="预置案例" className="space-y-2 border-t border-zinc-100 pt-5">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-medium">预置案例</h2>
+            <Link to="/cases" className="text-xs text-blue-700 underline">
+              查看全部
+            </Link>
+          </div>
+          <p className="text-xs text-zinc-500">无需登录即可查看完整问答结果。数字来自模拟数据查询。</p>
+          {(cases.data?.items ?? []).slice(0, 3).map((item) => (
+            <Link
+              key={item.id}
+              to={`/cases/${encodeURIComponent(item.id)}`}
+              className="block rounded-lg border border-zinc-200 px-3 py-2 text-sm hover:border-blue-400 hover:bg-blue-50"
+            >
+              {item.title}
+            </Link>
+          ))}
+        </section>
 
         {error && (
           <p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">

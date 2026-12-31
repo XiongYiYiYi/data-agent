@@ -553,6 +553,102 @@ export type DecisionBody = {
 };
 
 /**
+ * DemoCase
+ *
+ * 一条完整的预置案例。数字来自语义层查询。
+ */
+export type DemoCase = {
+    /**
+     * Columns
+     */
+    columns: Array<string>;
+    /**
+     * Conclusion
+     */
+    conclusion: string;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Question
+     */
+    question: string;
+    /**
+     * Rows
+     */
+    rows: Array<Array<string>>;
+    /**
+     * Title
+     */
+    title: string;
+};
+
+/**
+ * DemoCaseList
+ *
+ * 预置案例目录。
+ */
+export type DemoCaseList = {
+    /**
+     * Asof
+     */
+    asOf: string;
+    /**
+     * Items
+     */
+    items: Array<DemoCaseSummary>;
+    /**
+     * Note
+     */
+    note: string;
+    /**
+     * Scope
+     */
+    scope: string;
+};
+
+/**
+ * DemoCaseSummary
+ *
+ * 预置案例列表项。
+ */
+export type DemoCaseSummary = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Question
+     */
+    question: string;
+    /**
+     * Title
+     */
+    title: string;
+};
+
+/**
+ * DemoStatus
+ *
+ * 演示保护是否开启，以及当日额度是否用尽。
+ */
+export type DemoStatus = {
+    /**
+     * Dailylimit
+     */
+    dailyLimit: string | null;
+    /**
+     * Overbudget
+     */
+    overBudget: boolean;
+    /**
+     * Protect
+     */
+    protect: boolean;
+};
+
+/**
  * Dictionary
  */
 export type Dictionary = {
@@ -1448,6 +1544,12 @@ export type IdentityListResponse = {
  * IdentityResponse
  */
 export type IdentityResponse = {
+    /**
+     * Demoaccount
+     *
+     * 登录页上的演示账号编号
+     */
+    demoAccount: string | null;
     /**
      * Displayname
      */
@@ -3230,6 +3332,68 @@ export type AdvanceClockApiClockAdvancePostResponses = {
 };
 
 export type AdvanceClockApiClockAdvancePostResponse = AdvanceClockApiClockAdvancePostResponses[keyof AdvanceClockApiClockAdvancePostResponses];
+
+export type DemoCasesApiDemoCasesGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/demo/cases';
+};
+
+export type DemoCasesApiDemoCasesGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: DemoCaseList;
+};
+
+export type DemoCasesApiDemoCasesGetResponse = DemoCasesApiDemoCasesGetResponses[keyof DemoCasesApiDemoCasesGetResponses];
+
+export type DemoCaseApiDemoCasesCaseIdGetData = {
+    body?: never;
+    path: {
+        /**
+         * Case Id
+         */
+        case_id: string;
+    };
+    query?: never;
+    url: '/api/demo/cases/{case_id}';
+};
+
+export type DemoCaseApiDemoCasesCaseIdGetErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type DemoCaseApiDemoCasesCaseIdGetError = DemoCaseApiDemoCasesCaseIdGetErrors[keyof DemoCaseApiDemoCasesCaseIdGetErrors];
+
+export type DemoCaseApiDemoCasesCaseIdGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: DemoCase;
+};
+
+export type DemoCaseApiDemoCasesCaseIdGetResponse = DemoCaseApiDemoCasesCaseIdGetResponses[keyof DemoCaseApiDemoCasesCaseIdGetResponses];
+
+export type DemoStatusApiDemoStatusGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/demo/status';
+};
+
+export type DemoStatusApiDemoStatusGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: DemoStatus;
+};
+
+export type DemoStatusApiDemoStatusGetResponse = DemoStatusApiDemoStatusGetResponses[keyof DemoStatusApiDemoStatusGetResponses];
 
 export type ListEvaluationsApiEvaluationsGetData = {
     body?: never;

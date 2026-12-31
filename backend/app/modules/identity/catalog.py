@@ -43,3 +43,16 @@ class Identity:
     @property
     def is_admin(self) -> bool:
         return self.role == "admin"
+
+    @property
+    def demo_account(self) -> str | None:
+        """登录页上的演示账号编号。隔离后的访客账号带有模板前缀。"""
+
+        if self.role == "admin":
+            return None
+        if self.id in {"hq", *REGIONS}:
+            return self.id
+        prefix, sep, rest = self.id.partition(".")
+        if sep and rest and prefix in {"hq", *REGIONS}:
+            return prefix
+        return None

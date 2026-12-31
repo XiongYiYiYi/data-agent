@@ -1,0 +1,85 @@
+# 生产编排：数据库和后端不映射到宿主机端口，只由 Caddy 对外提供 80。
+# 密钥从环境文件读取，不要把真实值写进仓库。
+name: data-agent
+
+services:
+  db:
+    image: pgvector/pgvector:pg18
+    environment:
+      POSTGRES_USER: data_agent
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?需要 POSTGRES_PASSWORD}
+      POSTGRES_DB: data_agent
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U data_agent -d data_agent"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  backend:
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
+    command: ["/app/backend/prod_start.sh"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://data_agent:${POSTGRES_PASSWORD}@db:5432/data_agent
+      CHECKPOINT_DATABASE_URL: postgresql://data_agent:${POSTGRES_PASSWORD}@db:5432/data_agent
+      DB_ROLE_SECRET: ${DB_ROLE_SECRET:?需要 DB_ROLE_SECRET}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      MODEL_PROVIDER: ${MODEL_PROVIDER:-openai}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://127.0.0.1}
+      COOKIE_SECURE: "false"
+      PATROL_ON_STARTUP: "true"
+      RELEASE_CHANNEL: "off"
+      DEMO_PROTECT: "true"
+      TRUSTED_PROXY: "true"
+      DEMO_DAILY_COST_LIMIT: ${DEMO_DAILY_COST_LIMIT:-2}
+      CODE_VERSION: ${CODE_VERSION:-}
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 40s
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ..
+      dockerfile: frontend/Dockerfile
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2.10.2
+    ports:
+      - "80:80"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      frontend:
+        condition: service_started
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:

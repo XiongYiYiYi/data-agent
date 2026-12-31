@@ -951,6 +951,142 @@
         "title": "DecisionBody",
         "type": "object"
       },
+      "DemoCase": {
+        "description": "一条完整的预置案例。数字来自语义层查询。",
+        "properties": {
+          "columns": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Columns",
+            "type": "array"
+          },
+          "conclusion": {
+            "title": "Conclusion",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "question": {
+            "title": "Question",
+            "type": "string"
+          },
+          "rows": {
+            "items": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "question",
+          "conclusion",
+          "columns",
+          "rows"
+        ],
+        "title": "DemoCase",
+        "type": "object"
+      },
+      "DemoCaseList": {
+        "description": "预置案例目录。",
+        "properties": {
+          "asOf": {
+            "format": "date",
+            "title": "Asof",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DemoCaseSummary"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "scope": {
+            "title": "Scope",
+            "type": "string"
+          }
+        },
+        "required": [
+          "asOf",
+          "scope",
+          "note",
+          "items"
+        ],
+        "title": "DemoCaseList",
+        "type": "object"
+      },
+      "DemoCaseSummary": {
+        "description": "预置案例列表项。",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "question": {
+            "title": "Question",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "question"
+        ],
+        "title": "DemoCaseSummary",
+        "type": "object"
+      },
+      "DemoStatus": {
+        "description": "演示保护是否开启，以及当日额度是否用尽。",
+        "properties": {
+          "dailyLimit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dailylimit"
+          },
+          "overBudget": {
+            "title": "Overbudget",
+            "type": "boolean"
+          },
+          "protect": {
+            "title": "Protect",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "protect",
+          "overBudget",
+          "dailyLimit"
+        ],
+        "title": "DemoStatus",
+        "type": "object"
+      },
       "Dictionary": {
         "properties": {
           "dimensions": {
@@ -2577,6 +2713,18 @@
       },
       "IdentityResponse": {
         "properties": {
+          "demoAccount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "登录页上的演示账号编号",
+            "title": "Demoaccount"
+          },
           "displayName": {
             "title": "Displayname",
             "type": "string"
@@ -2604,7 +2752,8 @@
           "displayName",
           "role",
           "scope",
-          "scopeLabel"
+          "scopeLabel",
+          "demoAccount"
         ],
         "title": "IdentityResponse",
         "type": "object"
@@ -5542,6 +5691,86 @@
           }
         },
         "summary": "Advance Clock"
+      }
+    },
+    "/api/demo/cases": {
+      "get": {
+        "description": "预置案例目录，无需登录。数字来自语义层查询。",
+        "operationId": "demo_cases_api_demo_cases_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DemoCaseList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Demo Cases"
+      }
+    },
+    "/api/demo/cases/{case_id}": {
+      "get": {
+        "description": "一条预置案例。",
+        "operationId": "demo_case_api_demo_cases__case_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_.:-]+$",
+              "title": "Case Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DemoCase"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Demo Case"
+      }
+    },
+    "/api/demo/status": {
+      "get": {
+        "description": "演示保护状态。未开启保护时 overBudget 为 false。",
+        "operationId": "demo_status_api_demo_status_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DemoStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Demo Status"
       }
     },
     "/api/evaluations": {
