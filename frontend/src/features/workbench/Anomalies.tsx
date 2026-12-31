@@ -98,7 +98,7 @@ function List({ identity }: { identity: IdentityResponse }) {
   const tasks = useTasks(identity.id).data;
   const rerun = useMutation({ mutationFn: rerunPatrol, onSuccess: () => client.invalidateQueries({ queryKey: ["workbench", identity.id, "anomalies"] }) });
   if (list.isPending) return <Loading />;
-  if (!list.data) return <Failed text="异常列表读取失败。" onRetry={() => void list.refetch()} />;
+  if (!list.data) return <><SectionTabs identity={identity} /><Failed text="异常列表读取失败。" onRetry={() => void list.refetch()} /></>;
   const { items, rules, last, latest, canRerun, stalled } = list.data;
   const running = rerun.isPending || (busy(latest) && !stalled);
   const events = items.filter((e) => (!region || e.region === region) && (!cause || e.cause === cause));
@@ -149,7 +149,7 @@ function List({ identity }: { identity: IdentityResponse }) {
           <div className="hidden gap-x-4 border-b border-zinc-200 bg-zinc-50 px-4 py-2.5 text-xs font-medium text-zinc-500 md:flex">
             <span className="flex-1 pl-10">事件</span><span className="w-32">主因</span><span className="w-32 text-right">较基期</span><span className="w-28 text-right">影响金额</span>
           </div>
-          <ul aria-label="异常列表">{events.map((e) => <EventRow key={e.id} e={e} rules={rules} task={tasks?.items.find((t) => t.eventId === e.id)} />)}</ul>
+          <ul aria-label="异常列表">{events.map((e) => <EventRow key={e.id} e={e} rules={rules} task={tasks?.items.find((t) => t.id === tasks.events[e.id])} />)}</ul>
         </div>
       )}
       <p className="text-xs text-zinc-400">合并事件的影响金额取区域级触发项，没有区域级时取最大的一项，避免重复计算。</p>

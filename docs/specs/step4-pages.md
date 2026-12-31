@@ -16,9 +16,9 @@
 
 - 页面放在 `frontend/src/features/workbench`，复用归因卡片和格式化函数。主导航保留“异常”，页内用标签切换 `/anomalies`、`/tasks` 和 `/clock`。
 - 异常详情、工作台归因卡片和重新分析结果共用创建入口 `Suggest`，候选和不能创建的原因都来自 `GET /api/task-candidates`。
-- 任务和候选增加 `goal`、`sample` 两个展示字段，由后端按固定门槛生成；`GET /api/tasks` 增加 `advanced`，用来区分推进后的自动巡检。
-- 写操作带版本号和幂等键，同一请求失败后重试沿用原键。遇到 409 时重新读取任务。
-- 推进记录里的验证结果由任务的出结果日推算。巡检结果只对最近一次巡检展示。
+- 任务和候选增加 `goal`、`sample` 两个展示字段，由后端按固定门槛生成；`GET /api/tasks` 增加 `advanced`，用来区分推进后的自动巡检；增加 `events`，按去重规则给出最近窗口里各事件对应的任务。
+- 写操作带幂等键，任务操作另带版本号。同一请求失败后重试沿用原键，遇到 409 时重新读取任务。确认执行和推进时钟前再核对一次业务日期。
+- 推进记录里的验证结果由任务的出结果日推算。巡检结果取自 `GET /api/anomalies`，只对最近一次推进展示。
 - `GET /api/evaluations` 增加 `effects` 汇总，逐个任务的明细走 `GET /api/evaluations/{run_id}/effects`，仅管理员可读。
 - `scripts/e2e_server.py` 支持 `E2E_OVERRIDES`，为重新分析的测试准备无效任务。
 

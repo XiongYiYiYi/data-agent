@@ -1,49 +1,16 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Check, Lock, X } from "lucide-react";
-import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
+import { lazy, Suspense, useState } from "react";
 
 import { fetchEvalCases, fetchEvals } from "../../api/client";
 import type { EvalAnswer, EvalRate, EvalRun } from "../../api/generated";
 import { EffectReport } from "./EffectReport";
 import { CLEAN, count, filterCases, intro, KINDS, method, MINE, OUTCOME_STYLE, OUTCOMES, pct, points, pValue, rate, rows, secs, TRENDS, value, yuan, type Kind, type Outcome, type TrendKey } from "./format";
+import { Failed, Panel, Segmented } from "./ui";
+import { select, useRelogin } from "./shared";
 
 const Trend = lazy(() => import("./Trend"));
 const EFFECTS = "效果验证";
-const select = "max-w-full rounded-lg border border-zinc-300 bg-white px-2 py-1.5 text-sm";
-
-function Panel({ title, extra, children }: { title: string; extra?: ReactNode; children: ReactNode }) {
-  return (
-    <section aria-label={title} className="min-w-0 space-y-3 rounded-xl border border-zinc-200 bg-white p-4 text-sm sm:p-5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-semibold">{title}</h2>
-        {extra}
-      </div>
-      {children}
-    </section>
-  );
-}
-
-function Segmented<T extends string>({ label, options, value: current, onChange }: { label: string; options: readonly T[]; value: T; onChange: (v: T) => void }) {
-  return (
-    <div role="group" aria-label={label} className="flex w-fit max-w-full flex-wrap rounded-md bg-zinc-200/70 p-0.5 text-xs">
-      {options.map((o) => (
-        <button key={o} type="button" aria-pressed={o === current} onClick={() => onChange(o)} className={`rounded px-2.5 py-1 whitespace-nowrap ${o === current ? "bg-white font-medium shadow-xs" : "text-zinc-600"}`}>{o}</button>
-      ))}
-    </div>
-  );
-}
-
-function Failed({ text, retry }: { text: string; retry: () => void }) {
-  return <p role="alert" className="py-10 text-center text-sm text-rose-700">{text}<button type="button" className="underline" onClick={retry}>重试</button></p>;
-}
-
-function useRelogin(data: unknown) {
-  const client = useQueryClient();
-  useEffect(() => {
-    // 登录失效时重新读取身份，由外层跳到登录页。
-    if (data === null) void client.invalidateQueries({ queryKey: ["me"] });
-  }, [client, data]);
-}
 
 function Meter({ label, mine, base }: { label: string; mine: EvalRate | null; base: EvalRate | null }) {
   const v = rate(mine);

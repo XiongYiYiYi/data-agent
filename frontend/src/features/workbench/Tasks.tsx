@@ -4,13 +4,13 @@ import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
 
 import type { IdentityResponse, Task, TaskList } from "../../api/generated";
-import { fetchTrend } from "../../api/tasks";
+import { fetchTasks, fetchTrend } from "../../api/tasks";
 import { ApiError } from "../../api/workbench";
 import { CauseBadge, Fold } from "./AttrCard";
 import { EffectChart, EffectResult } from "./EffectResult";
 import { periodText } from "./model";
 import { AdminOnly, Back, Facts, Failed, LinkedTask, Loading, Panel, SectionTabs, StatusBadge, Suggest } from "./TaskParts";
-import { actionText, between, button, estimate, field, FLOW, link, observed, open, page, primary, progress, retry, shortId, STATUSES, targetOf, taskPath, tasksKey, titleOf, tooLate, useOperate, useTask, useTasks, type Status } from "./tasks";
+import { actionText, between, button, estimate, field, FLOW, link, observed, open, page, primary, progress, retry, shortId, STATUSES, targetOf, taskPath, tasksKey, titleOf, tooLate, useOperate, useRelogin, useSaved, useTask, useTasks, type Status } from "./tasks";
 
 type Act = ReturnType<typeof useOperate>;
 const ALL = Object.keys(STATUSES) as Status[];
@@ -18,7 +18,7 @@ const ALL = Object.keys(STATUSES) as Status[];
 function List({ identity }: { identity: IdentityResponse }) {
   const [status, setStatus] = useState<Status | "">("");
   const [region, setRegion] = useState("");
-  const query = useTasks(identity.id);
+  const query = useTasks(identity.id, true, true);
   const header = (
     <>
       <div>
@@ -119,19 +119,38 @@ function Timeline({ t }: { t: Task }) {
   );
 }
 
-function Decide({ t, list, act }: { t: Task; list: TaskList; act: Act }) {
+function Decide({ t, list, act, userId }: { t: Task; list: TaskList; act: Act; userId: string }) {
   const [mode, setMode] = useState<"" | "confirm" | "reject">("");
   const [note, setNote] = useState("");
+  const [moved, setMoved] = useState(false);
+  const [seen, setSeen] = useState("");
+  const [checking, setChecking] = useState(false);
+  const { refresh } = useSaved(userId);
   const late = tooLate(t, list);
-  const win = estimate(list.today ?? t.window.end, t.days);
+  const win = estimate(seen || list.today || t.window.end, t.days);
+  // 推进时钟不改变待确认任务的版本，提交前核对业务日期，避免观察期与所见不同。
+  const execute = async () => {
+    setChecking(true);
+    const now = await fetchTasks().catch(() => null);
+    setChecking(false);
+    if (now && now.today !== seen) {
+      setMoved(true);
+      setMode("");
+      await refresh();
+      return;
+    }
+    setMoved(false);
+    act.mutate({ op: "confirm", version: t.version });
+  };
   const cancel = <button type="button" className={button} disabled={act.isPending} onClick={() => { setMode(""); act.reset(); }}>取消</button>;
   return (
     <Panel title="处理任务" extra={<span className="text-xs text-zinc-400">版本 v{t.version}</span>}>
+      {moved && <p role="alert" className="text-rose-700">业务日期已变为 {list.today}，请重新确认观察期。</p>}
       {mode === "" && (
         <>
           <p className="text-zinc-600">{late ? `时钟只能再推进 ${list.remainingDays} 天，不够观察 ${t.days} 天，不能再执行。` : `确认后立即写入干预事件，从今天开始观察 ${t.days} 天。确认或驳回后不能撤回。`}</p>
           <div className="flex gap-2">
-            <button type="button" className={primary} disabled={late} onClick={() => setMode("confirm")}><Check size={14} aria-hidden />确认执行</button>
+            <button type="button" className={primary} disabled={late} onClick={() => { setSeen(list.today ?? ""); setMoved(false); setMode("confirm"); }}><Check size={14} aria-hidden />确认执行</button>
             <button type="button" className={button} onClick={() => setMode("reject")}><X size={14} aria-hidden />驳回</button>
           </div>
         </>
@@ -140,7 +159,7 @@ function Decide({ t, list, act }: { t: Task; list: TaskList; act: Act }) {
         <div role="group" aria-label="确认执行" className="space-y-3">
           <p>将执行：<span className="font-medium">{actionText(t)}</span>。观察期 {periodText(win)}，{win.due} 出结果。</p>
           <div className="flex gap-2">
-            <button type="button" className={primary} disabled={act.isPending} onClick={() => act.mutate({ op: "confirm", version: t.version })}>立即执行</button>
+            <button type="button" className={primary} disabled={act.isPending || checking} onClick={() => void execute()}>立即执行</button>
             {cancel}
           </div>
         </div>
@@ -161,15 +180,16 @@ function Decide({ t, list, act }: { t: Task; list: TaskList; act: Act }) {
   );
 }
 
-function Watching({ t, today, identity }: { t: Task; today: string; identity: IdentityResponse }) {
+function Watching({ t, today, ended, identity }: { t: Task; today: string; ended: boolean; identity: IdentityResponse }) {
   const seen = observed(t, today);
   const left = t.due ? Math.max(0, between(today, t.due)) : 0;
   const trend = useQuery({ queryKey: [...tasksKey(identity.id), "trend", t.id, today], queryFn: () => fetchTrend(t.id), retry, enabled: seen > 0 });
+  useRelogin(trend.error);
   return (
     <Panel title="观察进度" extra={<span className="text-xs text-zinc-500 tabular-nums">已观察 {seen}/{t.days} 天</span>}>
       <div role="progressbar" aria-label="观察进度" aria-valuenow={seen} aria-valuemin={0} aria-valuemax={t.days} className="h-2 rounded-full bg-zinc-100"><div className="h-full rounded-full bg-indigo-500" style={{ width: `${(seen / t.days) * 100}%` }} /></div>
       <p className="leading-6 text-zinc-600">
-        {left === 0 ? "观察期已满，验证尚未完成，下次推进时间或服务重启时会重试。" : `${t.status === "doing" ? "干预事件已写入，等待推进时间产生新数据。" : "正在收集干预后的数据。"}还差 ${left} 天，${t.due} 自动验证。`}
+        {left === 0 ? `观察期已满，验证尚未完成，${ended ? "服务重启" : "下次推进时间或服务重启"}时会重试。` : `${t.status === "doing" ? "干预事件已写入，等待推进时间产生新数据。" : "正在收集干预后的数据。"}还差 ${left} 天，${t.due} 自动验证。`}
         {identity.role === "admin" ? <Link className={`ml-1 ${link}`} to="/clock">去推进时间</Link> : "时间由管理员推进。"}
       </p>
       {seen > 0 && (trend.data ? <><EffectChart t={t} trend={trend.data} /><p className="text-xs text-zinc-400">观察期内的走势仅供参考，期满前不下结论。</p></>
@@ -251,8 +271,8 @@ function Info({ t, list }: { t: Task; list: TaskList }) {
 }
 
 function Detail({ id, identity }: { id: string; identity: IdentityResponse }) {
-  const query = useTask(identity.id, id);
-  const list = useTasks(identity.id);
+  const query = useTask(identity.id, id, true);
+  const list = useTasks(identity.id, true, true);
   const act = useOperate(identity.id, id);
   const back = <Back to="/tasks">返回任务列表</Back>;
   if (query.error instanceof ApiError && query.error.status < 500 && query.error.status !== 401) return <>{back}<p role="alert" className="py-10 text-center text-sm text-zinc-600">这个任务不存在，或你无权查看。</p></>;
@@ -271,9 +291,9 @@ function Detail({ id, identity }: { id: string; identity: IdentityResponse }) {
       {act.error && <p role="alert" className="rounded-lg bg-rose-50 px-4 py-2.5 text-sm text-rose-800">{act.error instanceof ApiError ? act.error.message : "操作没有成功，请稍后重试。"}</p>}
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="min-w-0 space-y-5">
-          {t.status === "pending" && <Decide key={t.version} t={t} list={list.data} act={act} />}
+          {t.status === "pending" && <Decide key={t.version} t={t} list={list.data} act={act} userId={identity.id} />}
           {t.status === "rejected" && <Panel title="驳回理由"><p className="break-words whitespace-pre-wrap text-zinc-700">{t.history.at(-1)?.note ?? "未填写理由。"}</p></Panel>}
-          {open(t) && <Watching t={t} today={list.data.today ?? ""} identity={identity} />}
+          {open(t) && <Watching t={t} today={list.data.today ?? ""} ended={list.data.remainingDays === 0} identity={identity} />}
           {t.effect && <EffectResult t={t} e={t.effect} />}
           <Retry t={t} userId={identity.id} act={act} />
           <Review t={t} admin={admin} act={act} />

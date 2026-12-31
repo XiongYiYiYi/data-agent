@@ -1,4 +1,4 @@
-import type { Advance, ClockState, EffectTrend, LatestPatrol, Task, TaskCandidates, TaskList } from "./generated";
+import type { Advance, ClockState, EffectTrend, Task, TaskCandidates, TaskList } from "./generated";
 import { call } from "./workbench";
 
 const id = encodeURIComponent;
@@ -33,4 +33,3 @@ export function operate(taskId: string, { op, ...body }: TaskOp, key: string) {
 
 export const fetchClock = () => call<ClockState>("/api/clock");
 export const advanceClock = (days: number, key: string) => post<Advance>("/api/clock/advance", { days }, key);
-export const fetchLatestPatrol = () => call<LatestPatrol>("/api/patrols/latest");

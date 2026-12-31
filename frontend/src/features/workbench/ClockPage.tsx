@@ -3,16 +3,16 @@ import { FastForward, Lock } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
 
-import type { Advance, ClockState, IdentityResponse, PatrolStatus, Task } from "../../api/generated";
-import { advanceClock, fetchClock, fetchLatestPatrol } from "../../api/tasks";
-import { ApiError } from "../../api/workbench";
+import type { Advance, AnomalyList, ClockState, IdentityResponse, PatrolBrief, Task } from "../../api/generated";
+import { advanceClock, fetchClock } from "../../api/tasks";
+import { ApiError, fetchAnomalies } from "../../api/workbench";
 import { AttrNotice } from "./AttrCard";
 import { addDays } from "./attribution";
 import { AdminOnly, Failed, Loading, Panel, Problem, SectionTabs, StatusBadge } from "./TaskParts";
-import { between, button, field, link, open, page, primary, retry, shortId, taskPath, tasksKey, titleOf, useIdempotent, useTasks } from "./tasks";
+import { between, button, field, forget, link, open, page, POLL, primary, retry, shortId, taskPath, tasksKey, titleOf, unsettled, useIdempotent, useRelogin, useTasks } from "./tasks";
 
 const QUICK = [1, 3, 7, 14];
-const running = (p?: PatrolStatus | null) => p?.status === "queued" || p?.status === "running";
+const running = (p?: PatrolBrief | null) => p?.status === "queued" || p?.status === "running";
 const within = (a: Advance, day?: string | null) => !!day && a.fromDate < day && day <= a.toDate;
 
 function stepError(days: number, c: ClockState) {
@@ -22,16 +22,21 @@ function stepError(days: number, c: ClockState) {
   return "";
 }
 
-function Patrol({ a, patrol, latest }: { a: Advance; patrol?: PatrolStatus | null; latest: boolean }) {
-  if (!a.patrolJobId) return <>{latest ? "没有完成后续处理，下次推进或服务重启时会补做。" : "未记录巡检。"}</>;
-  if (patrol?.jobId !== a.patrolJobId) return <>已登记巡检。</>;
-  if (running(patrol)) return <>正在巡检 {patrol.start} 至 {patrol.end}…</>;
-  if (patrol.status === "failed") return <>巡检失败，可到<Link className={link} to="/anomalies">异常列表</Link>重新巡检。</>;
-  const n = Number(patrol.result?.events ?? 0);
-  return n ? <>在 {patrol.start} 至 {patrol.end} 发现 {n} 个异常，<Link className={link} to="/anomalies">查看异常</Link></> : <>在 {patrol.start} 至 {patrol.end} 没有发现异常。</>;
+function Patrol({ a, found, latest, ended }: { a: Advance; found?: AnomalyList; latest: boolean; ended: boolean }) {
+  const end = addDays(a.toDate, -1);
+  if (!latest) return <>{a.patrolJobId ? "已登记巡检。" : "未记录巡检。"}</>;
+  if (!found) return <>{a.patrolJobId ? "已登记巡检。" : "正在读取巡检状态…"}</>;
+  // 巡检概况只含当前时钟下的巡检，包括之后的手动重跑。
+  const p = found.latest ?? found.last;
+  const to = <Link className={link} to="/anomalies">异常列表</Link>;
+  if (!p || p.end !== end) return <>没有完成后续处理，{ended ? "服务重启" : "下次推进或服务重启"}时会补做。</>;
+  if (running(p)) return found.stalled ? <>巡检已中断，可到{to}继续。</> : <>正在巡检 {p.start} 至 {p.end}…</>;
+  if (p.status === "failed") return <>巡检失败，可到{to}重新巡检。</>;
+  const n = found.items.length;
+  return n ? <>在 {p.start} 至 {p.end} 发现 {n} 个异常，<Link className={link} to="/anomalies">查看异常</Link></> : <>在 {p.start} 至 {p.end} 没有发现异常。</>;
 }
 
-function Done({ a, tasks, patrol, latest }: { a: Advance; tasks: Task[]; patrol?: PatrolStatus | null; latest: boolean }) {
+function Done({ a, tasks, found, latest, ended }: { a: Advance; tasks: Task[]; found?: AnomalyList; latest: boolean; ended: boolean }) {
   const due = tasks.filter((t) => within(a, t.due));
   const done = due.filter((t) => t.effect);
   const stuck = due.length - done.length;
@@ -43,7 +48,7 @@ function Done({ a, tasks, patrol, latest }: { a: Advance; tasks: Task[]; patrol?
         自动验证：{done.length ? `${done.length} 个任务出结果` : stuck ? "" : "没有到期的任务"}{stuck > 0 && `${done.length ? "，" : ""}${stuck} 个任务验证未完成，稍后重试`}{started > 0 && `，${started} 个任务开始观察`}。
         {done.map((t) => <span key={t.id} className="mt-1 flex flex-wrap items-center gap-2"><Link className={link} to={taskPath(t.id)}>{shortId(t.id)} {titleOf(t)}</Link><StatusBadge t={t} /></span>)}
       </li>
-      <li>自动巡检：<Patrol a={a} patrol={patrol} latest={latest} /></li>
+      <li>自动巡检：<Patrol a={a} found={found} latest={latest} ended={ended} /></li>
     </ul>
   );
 }
@@ -51,21 +56,39 @@ function Done({ a, tasks, patrol, latest }: { a: Advance; tasks: Task[]; patrol?
 function Controls({ c, tasks, userId }: { c: ClockState; tasks: Task[]; userId: string }) {
   const client = useQueryClient();
   const [text, setText] = useState(() => String(Math.max(1, Math.min(7, c.remainingDays))));
-  const [asking, setAsking] = useState(false);
+  // 打开确认框时看到的时钟版本。
+  const [asking, setAsking] = useState<number | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [moved, setMoved] = useState(false);
   const refresh = () => client.invalidateQueries({ queryKey: ["workbench", userId] });
-  // 把当前时钟版本算进请求，下一次推进不会沿用旧的幂等键。
-  const advance = useIdempotent(
-    (input: { days: number; version: number }, key) => advanceClock(input.days, key),
-    () => { setAsking(false); void refresh(); },
-    () => void refresh(),
-  );
-  const patrol = useQuery({ queryKey: [...tasksKey(userId), "patrol", c.version], queryFn: fetchLatestPatrol, retry, refetchInterval: ({ state }) => (running(state.data?.patrol) ? 1500 : false) }).data?.patrol;
+  const scope = `${userId}:clock`;
+  // 幂等键只跟天数绑定：服务端已推进而响应丢失时，重试会拿回原来的结果。
+  const advance = useIdempotent(scope, advanceClock, () => { setAsking(null); return refresh(); }, () => refresh());
+  const found = useQuery({ queryKey: ["workbench", userId, "anomalies"], queryFn: fetchAnomalies, retry, refetchInterval: ({ state }) => (running(state.data?.latest) && !state.data?.stalled ? 1500 : false) }).data;
+  const ended = c.remainingDays === 0;
+  const stale = asking !== null && asking !== c.version && !advance.isPending;
   const total = c.usedDays + c.remainingDays;
   const days = Number(text);
   const error = stepError(days, c);
+  const submit = async () => {
+    if (!unsettled(scope, days)) {
+      // 接口不校验时钟版本，新的推进前先确认没有被别处推进过。
+      setChecking(true);
+      const now = await fetchClock().catch(() => null);
+      setChecking(false);
+      if (now && now.version !== asking) {
+        setAsking(null);
+        setMoved(true);
+        await refresh();
+        return;
+      }
+    }
+    setMoved(false);
+    advance.mutate(days);
+  };
   const waiting = tasks.filter((t) => open(t) && t.due).map((t) => ({ t, left: Math.max(0, between(c.today, t.due!)) })).sort((x, y) => x.left - y.left);
   const due = error ? [] : waiting.filter((x) => x.left <= days);
-  const pick = (v: string) => { setText(v); setAsking(false); advance.reset(); };
+  const pick = (v: string) => { setText(v); setAsking(null); setMoved(false); advance.reset(); };
   const [latest, ...older] = c.history;
 
   return (
@@ -90,21 +113,22 @@ function Controls({ c, tasks, userId }: { c: ClockState; tasks: Task[]; userId: 
           {error ? <p role="alert" className="text-rose-700">{error}</p> : (
             <p className="leading-6 text-zinc-600">将推进到 <span className="font-medium text-zinc-900 tabular-nums">{addDays(c.today, days)}</span>，{due.length ? `${due.length} 个任务会出结果` : "没有任务到期"}。每次 1–{c.maxStep} 天，最晚到 {c.lastDate}。</p>
           )}
-          <Problem error={advance.error} />
-          {asking && !error ? (
+          {stale || moved ? <p role="alert" className="text-rose-700">业务日期已变为 {c.today}，请先核对推进记录，需要时再推进。</p> : <Problem error={advance.error} />}
+          {advance.isPending && asking === null && <p className="text-zinc-600">正在推进…</p>}
+          {asking !== null && !stale && (!error || advance.isPending) ? (
             <div role="group" aria-label="确认推进" className="flex flex-wrap items-center gap-2 rounded-lg bg-amber-50 p-3 text-amber-900">
               <span className="flex-1 basis-56">推进后不能回退，所有账号都会看到新数据。</span>
-              <button type="button" className={primary} disabled={advance.isPending} onClick={() => advance.mutate({ days, version: c.version })}>{advance.isPending ? "正在推进…" : "确定推进"}</button>
-              <button type="button" className={button} disabled={advance.isPending} onClick={() => setAsking(false)}>取消</button>
+              <button type="button" className={primary} disabled={advance.isPending || checking} onClick={() => void submit()}>{advance.isPending ? "正在推进…" : "确定推进"}</button>
+              <button type="button" className={button} disabled={advance.isPending} onClick={() => setAsking(null)}>取消</button>
             </div>
-          ) : <button type="button" className={primary} disabled={!!error} onClick={() => setAsking(true)}><FastForward size={14} aria-hidden />推进时间</button>}
+          ) : <button type="button" className={primary} disabled={!!error || advance.isPending} onClick={() => { if (stale || moved) forget(scope); advance.reset(); setMoved(false); setAsking(c.version); }}><FastForward size={14} aria-hidden />推进时间</button>}
         </div>
       </Panel>
 
       {latest && (
         <div role="region" aria-label="最近一次推进" className="space-y-2 rounded-xl border border-blue-200 bg-blue-50/50 p-4">
           <h2 className="text-sm font-semibold">最近一次推进 {latest.days} 天：{latest.fromDate} → {latest.toDate}</h2>
-          <Done a={latest} tasks={tasks} patrol={patrol} latest />
+          <Done a={latest} tasks={tasks} found={found} latest ended={ended} />
         </div>
       )}
 
@@ -128,7 +152,7 @@ function Controls({ c, tasks, userId }: { c: ClockState; tasks: Task[]; userId: 
       {older.length > 0 && (
         <Panel title="更早的推进记录">
           <ul className="divide-y divide-zinc-100">
-            {older.map((a) => <li key={a.id} className="space-y-1 py-3 first:pt-0 last:pb-0"><div className="font-medium tabular-nums">{a.fromDate} → {a.toDate}（{a.days} 天）</div><Done a={a} tasks={tasks} patrol={patrol} latest={false} /></li>)}
+            {older.map((a) => <li key={a.id} className="space-y-1 py-3 first:pt-0 last:pb-0"><div className="font-medium tabular-nums">{a.fromDate} → {a.toDate}（{a.days} 天）</div><Done a={a} tasks={tasks} latest={false} ended={ended} /></li>)}
           </ul>
         </Panel>
       )}
@@ -138,8 +162,9 @@ function Controls({ c, tasks, userId }: { c: ClockState; tasks: Task[]; userId: 
 
 export default function ClockPage({ identity }: { identity: IdentityResponse }) {
   const admin = identity.role === "admin";
-  const clock = useQuery({ queryKey: [...tasksKey(identity.id), "clock"], queryFn: fetchClock, retry, enabled: admin });
-  const tasks = useTasks(identity.id);
+  const clock = useQuery({ queryKey: [...tasksKey(identity.id), "clock"], queryFn: fetchClock, retry, enabled: admin, refetchInterval: POLL });
+  useRelogin(clock.error);
+  const tasks = useTasks(identity.id, true, true);
   const today = tasks.data?.today;
   return (
     <main className={page}>

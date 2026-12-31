@@ -74,6 +74,8 @@ class EffectRun(EffectScore):
     time: str
     code: str
     seeds: int
+    # 没能创建、不计入统计的任务数。
+    skipped: int
     count_goal: float
     refund_goal: float
     splits: list[EffectSplit]
@@ -131,6 +133,7 @@ def read_effects(run_id: str, raw: dict[str, Any]) -> tuple[EffectRun, list[Effe
         time=meta["start"],
         code=meta["code"],
         seeds=len(meta["seeds"]),
+        skipped=s["skipped"],
         count_goal=meta["thresholds"]["count"],
         refund_goal=meta["thresholds"]["refund"],
         **_score(s),

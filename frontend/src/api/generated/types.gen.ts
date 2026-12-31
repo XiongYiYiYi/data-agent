@@ -703,6 +703,10 @@ export type EffectRun = {
      */
     seeds: number;
     /**
+     * Skipped
+     */
+    skipped: number;
+    /**
      * Splits
      */
     splits: Array<EffectSplit>;
@@ -1942,6 +1946,14 @@ export type TaskList = {
      * 这份数据的时钟是否推进过
      */
     advanced: boolean;
+    /**
+     * Events
+     *
+     * 最近一个巡检窗口里，异常事件对应的已有任务
+     */
+    events: {
+        [key: string]: string;
+    };
     /**
      * Items
      */

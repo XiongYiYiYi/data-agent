@@ -1202,6 +1202,10 @@
             "title": "Seeds",
             "type": "integer"
           },
+          "skipped": {
+            "title": "Skipped",
+            "type": "integer"
+          },
           "splits": {
             "items": {
               "$ref": "#/components/schemas/EffectSplit"
@@ -1224,6 +1228,7 @@
           "time",
           "code",
           "seeds",
+          "skipped",
           "countGoal",
           "refundGoal",
           "splits",
@@ -3357,6 +3362,14 @@
             "title": "Advanced",
             "type": "boolean"
           },
+          "events": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "最近一个巡检窗口里，异常事件对应的已有任务",
+            "title": "Events",
+            "type": "object"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/Task"
@@ -3386,7 +3399,8 @@
           "items",
           "today",
           "remainingDays",
-          "advanced"
+          "advanced",
+          "events"
         ],
         "title": "TaskList",
         "type": "object"

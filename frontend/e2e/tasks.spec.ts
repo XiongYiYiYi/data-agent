@@ -104,6 +104,9 @@ test.describe("行动闭环", () => {
     await expect(region(main(page), "观察进度")).toContainText("时间由管理员推进");
     await shot(page, info, "03-confirmed");
 
+    await env.goto(page, "/anomalies");
+    await expect(main(page).getByTestId("event").filter({ hasText: "西南" }).getByTestId("status")).toHaveText("执行中");
+    await shot(page, info, "03b-anomalies");
     await env.goto(page, `/anomalies/${eventOf("ad_cut")}`);
     await expect(box).toContainText("不能重复创建");
     await expect(box.getByRole("button", { name: "创建任务" })).toHaveCount(0);
@@ -152,7 +155,14 @@ test.describe("行动闭环", () => {
     await expect(main(page).getByRole("alert")).toContainText("1–14 天");
     await expect(main(page).getByRole("button", { name: "推进时间" })).toBeDisabled();
 
+    // 服务端已推进但响应丢失时，页面提示核对，不会再推进一次。
+    await page.route("**/api/clock/advance", async (route) => {
+      await route.fetch();
+      await route.abort();
+    }, { times: 1 });
     await advance(page, 3, "2027-01-02");
+    await expect(main(page).getByRole("alert")).toContainText("请先核对推进记录");
+    await expect(main(page).getByRole("button", { name: "确定推进" })).toHaveCount(0);
     const result = region(main(page), "最近一次推进");
     await expect(result).toContainText("2 个任务开始观察");
     await env.goto(page, cut);
@@ -185,7 +195,7 @@ test.describe("行动闭环", () => {
 
     await env.goto(page, "/anomalies");
     await expect(main(page).getByRole("status")).toContainText("推进时间后自动运行");
-    await shot(page, info, "10-anomalies");
+    await shot(page, info, "10-anomalies-later");
   });
 
   test("权限和审核存档", async ({ page }, info) => {
@@ -200,6 +210,7 @@ test.describe("行动闭环", () => {
     await expect(region(main(page), "审核存档")).toHaveCount(0);
     await env.goto(page, "/clock");
     await expect(main(page).getByRole("note")).toContainText("仅管理员可推进时间");
+    await expect(main(page).getByRole("button", { name: "推进时间" })).toHaveCount(0);
     await shot(page, info, "11-clock-denied");
 
     await env.login(page, "east");
@@ -283,10 +294,19 @@ test.describe("无效任务", () => {
     const id = path.split("/").at(-1)!;
 
     await main(page).getByRole("button", { name: "确认执行" }).click();
+    const keys: string[] = [];
+    await page.route("**/confirm", (route) => {
+      keys.push(route.request().headers()["idempotency-key"]);
+      return keys.length === 1 ? route.abort() : route.continue();
+    });
+    await main(page).getByRole("button", { name: "立即执行" }).click();
+    await expect(main(page).getByRole("alert")).toContainText("操作没有成功");
     expect((await post(`/api/tasks/${id}/confirm`, { version: 1 })).ok()).toBe(true);
     await main(page).getByRole("button", { name: "立即执行" }).click();
     await expect(main(page).getByRole("alert")).toContainText("任务已被更新");
     await expect(status(page)).toHaveText("执行中");
+    expect(keys).toHaveLength(2);
+    expect(keys[1]).toBe(keys[0]);
 
     expect((await post("/api/clock/advance", { days: 7 })).ok()).toBe(true);
     await page.reload();
@@ -297,7 +317,28 @@ test.describe("无效任务", () => {
     await expect(again).toContainText("已用 1/1 次", { timeout: 30000 });
     await expect(again).toContainText("新的主因");
     await expect(again.getByRole("button", { name: "重新分析" })).toHaveCount(0);
-    expect((await get<Task>(`/api/tasks/${id}`)).reanalysis?.cause).not.toBe("ad_cut");
+    const done = await get<Task>(`/api/tasks/${id}`);
+    expect(done.reanalysis).toBeTruthy();
+    expect(done.reanalysis!.cause).not.toBe("ad_cut");
     await shot(page, info, "16-reanalysis");
+
+    // 默认数据的重新分析找不到新原因，改写响应检查后续任务入口。
+    const other = eventOf("quality_issue");
+    const offered = await get<{ items: object[] }>(`/api/task-candidates?event_id=${other}`);
+    const reanalysis = { ...done.reanalysis!, cause: "quality_issue", causeName: "商品质量问题", actionable: true };
+    await page.route(`**/api/tasks/${id}`, (route) => route.fulfill({ json: { ...done, reanalysis } }));
+    await page.route(`**/api/task-candidates?parent_id=${id}`, (route) => route.fulfill({ json: offered }));
+    let sent: Record<string, string> = {};
+    await page.route("**/api/tasks", async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      sent = route.request().postDataJSON();
+      await route.fulfill({ response: await post("/api/tasks", { eventId: other }) });
+    });
+    await page.reload();
+    const next = region(again, "建议动作");
+    await next.getByRole("button", { name: "创建任务" }).click();
+    await next.getByRole("button", { name: "确认创建" }).click();
+    await expect(next.getByRole("group", { name: "确认创建任务" })).toHaveCount(0);
+    expect(sent.parentId).toBe(id);
   });
 });

@@ -89,11 +89,13 @@ function Candidate({ c, source, userId }: { c: TaskCandidate; source: TaskSource
   const { refresh, save } = useSaved(userId);
   const list = useTasks(userId, asking).data;
   const create = useIdempotent(
+    `${userId}:${JSON.stringify(source)}:${c.evidenceId}`,
     (evidenceId: string, key) => createTask(source, evidenceId, key),
-    (t) => { setAsking(false); save(t); },
-    (error) => { if (error instanceof ApiError && error.status === 409) refresh(); },
+    (t) => { setAsking(false); return save(t); },
+    // 重复创建时读回已有任务。
+    (error) => { if (error instanceof ApiError && error.status === 409) return refresh(); },
   );
-  const existing = c.existingTaskId ?? create.data?.id ?? (create.error instanceof ApiError ? create.error.taskId : null);
+  const existing = c.existingTaskId;
   const today = list?.today;
   return (
     <section aria-label="建议动作" className="space-y-3 rounded-xl border border-blue-200 bg-blue-50/50 p-3 text-sm sm:p-4">
@@ -136,7 +138,8 @@ export function Suggest({ source, userId }: { source: TaskSource; userId: string
   const found = useCandidates(userId, source);
   if (found.isPending) return null;
   if (!found.data) {
-    if (found.error instanceof ApiError && found.error.status < 500) return <NoAction text={found.error.message} />;
+    if (found.error instanceof ApiError && found.error.status === 401) return null;
+  if (found.error instanceof ApiError && found.error.status < 500) return <NoAction text={found.error.message} />;
     return <p className="rounded-lg bg-zinc-100 px-3 py-2 text-xs text-zinc-600">建议动作读取失败。<button type="button" className="underline" onClick={() => void found.refetch()}>重新读取</button></p>;
   }
   if (found.data.problem) return <NoAction text={found.data.problem} />;

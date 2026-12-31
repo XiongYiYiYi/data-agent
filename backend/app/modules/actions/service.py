@@ -10,7 +10,7 @@ from typing import Any, Self, cast
 from uuid import uuid4
 
 from pydantic import ConfigDict, Field, model_validator
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.clock import Clock
@@ -30,6 +30,7 @@ from app.modules.actions.plan import (
 from app.modules.actions.rules import (
     BY_ACTION,
     ONE,
+    RULES,
     TRANSITIONS,
     Action,
     ActionRule,
@@ -244,6 +245,9 @@ class TaskList(ApiModel):
     today: date | None
     remaining_days: int = Field(description="时钟还能推进的天数，少于观察天数时不能确认")
     advanced: bool = Field(default=False, description="这份数据的时钟是否推进过")
+    events: dict[str, str] = Field(
+        default_factory=dict, description="最近一个巡检窗口里，异常事件对应的已有任务"
+    )
 
 
 def _span(s: Span) -> DateSpan:
@@ -431,7 +435,32 @@ class TaskService:
                 today=clock.current_date_cn if clock else None,
                 remaining_days=MAX_TOTAL - used if clock else 0,
                 advanced=used > 0,
+                events=await self._links(session, identity),
             )
+
+    async def _links(self, session: AsyncSession, identity: Identity) -> dict[str, str]:
+        """按去重规则找出最近窗口里各事件对应的任务。"""
+
+        latest = select(func.max(AnomalyRecord.anomaly_date)).scalar_subquery()
+        leads = await session.scalars(
+            select(AnomalyRecord).where(
+                AnomalyRecord.anomaly_date == latest,
+                AnomalyRecord.is_lead,
+                AnomalyRecord.region_id.in_(identity.regions),
+                AnomalyRecord.cause.in_(RULES),
+            )
+        )
+        links: dict[str, str] = {}
+        for lead in leads:
+            try:
+                found = candidates(lead.evidence, lead.region_id)
+            except PlanError:
+                continue
+            for c in found:
+                if task_id := await self._blocker(session, c):
+                    links[lead.event_id] = task_id
+                    break
+        return links
 
     async def _find(self, session: AsyncSession, identity: Identity, task_id: str) -> TaskRecord:
         record = await session.get(TaskRecord, task_id)

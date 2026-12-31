@@ -1,7 +1,7 @@
 // 行动任务的展示格式和数据读取。结论和数值全部由后端计算。
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRef } from "react";
+import { useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
 
 import { fetchCandidates, fetchTask, fetchTasks, operate, type TaskOp, type TaskSource } from "../../api/tasks";
 import type { Effect, EffectTrend, Task, TaskCandidate, TaskList } from "../../api/generated";
@@ -89,50 +89,85 @@ export const retry = (count: number, error: unknown) => !(error instanceof ApiEr
 export const errorText = (error: unknown, fallback = "操作没有成功，请稍后重试。") => (error instanceof ApiError ? error.message : fallback);
 
 export const tasksKey = (userId: string) => ["workbench", userId, "tasks"];
+const statusOf = (error: unknown) => (error instanceof ApiError ? error.status : 0);
+// 时钟由管理员在别处推进，停留在页面上时定时刷新。
+export const POLL = 15000;
 
-export function useTasks(userId: string, enabled = true) {
-  return useQuery({ queryKey: [...tasksKey(userId), "list"], queryFn: fetchTasks, retry, enabled });
+export function useRelogin(error: unknown) {
+  const client = useQueryClient();
+  useEffect(() => {
+    // 登录失效时重新读取身份，由外层跳到登录页。
+    if (statusOf(error) === 401) void client.invalidateQueries({ queryKey: ["me"] });
+  }, [client, error]);
 }
 
-export function useTask(userId: string, id: string | null) {
-  return useQuery({ queryKey: [...tasksKey(userId), "one", id], queryFn: () => fetchTask(id!), retry, enabled: !!id });
+export function useTasks(userId: string, enabled = true, poll = false) {
+  const query = useQuery({ queryKey: [...tasksKey(userId), "list"], queryFn: fetchTasks, retry, enabled, refetchInterval: poll ? POLL : false });
+  useRelogin(query.error);
+  return query;
+}
+
+export function useTask(userId: string, id: string | null, poll = false) {
+  const query = useQuery({ queryKey: [...tasksKey(userId), "one", id], queryFn: () => fetchTask(id!), retry, enabled: !!id, refetchInterval: poll ? POLL : false });
+  useRelogin(query.error);
+  return query;
 }
 
 export function useCandidates(userId: string, source: TaskSource) {
-  return useQuery({ queryKey: [...tasksKey(userId), "candidates", source], queryFn: () => fetchCandidates(source), retry });
+  const query = useQuery({ queryKey: [...tasksKey(userId), "candidates", source], queryFn: () => fetchCandidates(source), retry });
+  useRelogin(query.error);
+  return query;
 }
 
-/** 同一份请求在成功前重试时沿用同一个幂等键。 */
-export function useIdempotent<I, O>(send: (input: I, key: string) => Promise<O>, done: (out: O) => void, failed?: (error: Error) => void) {
-  const last = useRef<{ mark: string; key: string } | null>(null);
-  return useMutation({
+// 放在组件之外，离开页面再回来也沿用原来的键。
+const keys = new Map<string, { mark: string; key: string }>();
+
+/**
+ * 同一范围内的同一份请求在成功前重试时沿用同一个幂等键。
+ * done 和 failed 在离开页面后仍会执行，返回的 Promise 结束前保持提交中。
+ */
+export function useIdempotent<I, O>(scope: string, send: (input: I, key: string) => Promise<O>, done: (out: O) => unknown, failed?: (error: Error) => unknown) {
+  const mutationKey = ["task-write", scope];
+  const mutation = useMutation({
+    mutationKey,
     mutationFn: (input: I) => {
       const mark = JSON.stringify(input);
-      if (last.current?.mark !== mark) last.current = { mark, key: newId() };
-      return send(input, last.current.key);
+      let held = keys.get(scope);
+      if (held?.mark !== mark) keys.set(scope, (held = { mark, key: newId() }));
+      return send(input, held.key);
     },
-    onSuccess: (out) => {
-      last.current = null;
-      done(out);
+    onSuccess: async (out) => {
+      keys.delete(scope);
+      await done(out);
     },
-    onError: failed,
+    onError: async (error) => {
+      await failed?.(error);
+    },
   });
+  useRelogin(mutation.error);
+  const running = useMutationState({ filters: { mutationKey, status: "pending" }, select: (m) => m.state.variables as I });
+  return { mutate: mutation.mutate, reset: mutation.reset, data: mutation.data, error: mutation.error, isPending: mutation.isPending || running.length > 0, variables: running[0] ?? mutation.variables };
 }
+
+export const forget = (scope: string) => void keys.delete(scope);
+
+/** 这个范围内是否有结果未知的请求。 */
+export const unsettled = (scope: string, input: unknown) => keys.get(scope)?.mark === JSON.stringify(input);
 
 export function useSaved(userId: string) {
   const client = useQueryClient();
-  const refresh = () => void client.invalidateQueries({ queryKey: tasksKey(userId) });
+  const refresh = () => client.invalidateQueries({ queryKey: tasksKey(userId) });
   const save = (t: Task) => {
     client.setQueryData([...tasksKey(userId), "one", t.id], t);
-    refresh();
+    return refresh();
   };
   return { refresh, save };
 }
 
 export function useOperate(userId: string, id: string) {
   const { refresh, save } = useSaved(userId);
-  return useIdempotent((op: TaskOp, key) => operate(id, op, key), save, (error) => {
+  return useIdempotent(`${userId}:${id}`, (op: TaskOp, key) => operate(id, op, key), save, (error) => {
     // 版本过期时读回最新状态。
-    if (error instanceof ApiError && error.status === 409) refresh();
+    if (statusOf(error) === 409) return refresh();
   });
 }

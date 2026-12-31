@@ -1,12 +1,14 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Lock } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useState } from "react";
 
 import { fetchEffectCases } from "../../api/client";
 import type { EffectCase, EffectRate, EffectRun } from "../../api/generated";
 import { pct } from "./format";
 
-const select = "max-w-full rounded-lg border border-zinc-300 bg-white px-2 py-1.5 text-sm";
+import { select, useRelogin } from "./shared";
+import { Failed, Panel, Segmented } from "./ui";
+
 const VERDICTS = { effective: "有效", ineffective: "无效", inconclusive: "无法判断" } as const;
 const VERDICT_STYLE = { effective: "bg-emerald-600 text-white", ineffective: "bg-rose-600 text-white", inconclusive: "bg-zinc-500 text-white" };
 const KINDS = { false_positive: "误判", miss: "漏判", inconclusive: "无法判断", correct: "判对" } as const;
@@ -17,15 +19,6 @@ const frac = (r: EffectRate) => `${r.hits}/${r.cases}`;
 const range = (r: EffectRate) => (r.cases ? `${pct(r.low, 1)}–${pct(r.high, 1)}` : "—");
 const goal = (v: number) => `${Math.round(v * 100)} 个百分点`;
 const pp = (v: number | null) => (v === null ? "—" : `${v > 0 ? "+" : ""}${(v * 100).toFixed(1)}pp`);
-
-function Panel({ title, extra, children }: { title: string; extra?: ReactNode; children: ReactNode }) {
-  return (
-    <section aria-label={title} className="min-w-0 space-y-3 rounded-xl border border-zinc-200 bg-white p-4 text-sm sm:p-5">
-      <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">{title}</h2>{extra}</div>
-      {children}
-    </section>
-  );
-}
 
 function cellStyle(works: boolean, v: EffectCase["verdict"], n: number) {
   if (!n) return "text-zinc-300";
@@ -40,23 +33,18 @@ function keep(c: EffectCase, filter: string) {
 
 function Cases({ run, identityId }: { run: EffectRun; identityId: string }) {
   const [filter, setFilter] = useState(FILTERS[0]);
-  const client = useQueryClient();
   const query = useQuery({ queryKey: ["evals", identityId, "effects", run.id], queryFn: () => fetchEffectCases(run.id), retry: 1 });
-  useEffect(() => {
-    if (query.data === null) void client.invalidateQueries({ queryKey: ["me"] });
-  }, [client, query.data]);
+  useRelogin(query.data);
   const list = (query.data?.cases ?? []).filter((c) => keep(c, filter));
   return (
     <Panel title="任务明细" extra={
       <div className="flex flex-wrap items-center gap-2">
         <span className="rounded bg-violet-50 px-2 py-0.5 text-xs text-violet-700">仅管理员可见</span>
-        <div role="group" aria-label="按问题筛选" className="flex w-fit flex-wrap rounded-md bg-zinc-200/70 p-0.5 text-xs">
-          {FILTERS.map((o) => <button key={o} type="button" aria-pressed={o === filter} onClick={() => setFilter(o)} className={`rounded px-2.5 py-1 whitespace-nowrap ${o === filter ? "bg-white font-medium shadow-xs" : "text-zinc-600"}`}>{o}</button>)}
-        </div>
+        <Segmented label="按问题筛选" options={FILTERS} value={filter} onChange={setFilter} />
       </div>
     }>
       {query.isPending ? <p className="py-6 text-center text-zinc-400">正在读取明细…</p>
-        : !query.data ? <p role="alert" className="py-6 text-center text-rose-700">任务明细读取失败。<button type="button" className="underline" onClick={() => void query.refetch()}>重试</button></p>
+        : !query.data ? <Failed text="任务明细读取失败。" retry={() => void query.refetch()} />
         : list.length === 0 ? <p className="py-6 text-center text-zinc-400">没有符合条件的任务</p> : (
           <ul aria-label="评测任务列表" className="divide-y divide-zinc-100">
             {list.map((c) => (
@@ -93,7 +81,7 @@ export function EffectReport({ runs, identityId, allowed }: { runs: EffectRun[];
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0 flex-1 basis-80">
           <h1 className="text-xl font-semibold">效果验证评测报告</h1>
-          <p className="mt-1 text-sm text-zinc-500">{run.seeds} 个新数据种子 × {run.actions.length} 类动作，共 {run.cases} 个任务。直接采用预埋异常的原因和对象，用模拟器里的真实效果核对验证结论，不经过检测和归因。</p>
+          <p className="mt-1 text-sm text-zinc-500">{run.seeds} 个新数据种子，共 {run.cases} 个任务{run.skipped > 0 && `（另有 ${run.skipped} 个未能创建，不计入统计）`}。直接采用预埋异常的原因和对象，用模拟器里的真实效果核对验证结论，不经过检测和归因。</p>
           <p className="mt-1 text-xs text-zinc-400">{run.time}（北京时间）· 代码 <span className="font-mono">{run.code}</span> · 门槛：销量和访客数净恢复 ≥ {goal(run.countGoal)}，退款率净下降 ≥ {goal(run.refundGoal)}</p>
         </div>
         {runs.length > 1 && (
@@ -164,7 +152,7 @@ export function EffectReport({ runs, identityId, allowed }: { runs: EffectRun[];
                 <tr key={a.key} className="border-b border-zinc-100 last:border-0">
                   <td className="py-3">{a.name}<span className="block text-xs text-zinc-400">{a.note} · {a.cases} 个</span></td>
                   {[a.falsePositive, a.miss, a.inconclusive].map((r, i) => (
-                    <td key={i} className="py-3 pl-3 text-right">{share(r)}<span className="ml-1.5 text-xs text-zinc-400">{frac(r)}</span><span className="block text-xs text-zinc-400">{range(r)}</span></td>
+                    <td key={i} className="py-3 pl-3 text-right">{share(r)}<span className="ml-1.5 text-xs text-zinc-400">{frac(r)}</span><span className="block text-xs text-zinc-400">{range(r)}</span>{i < 2 && r.undecided > 0 && <span className="block text-xs text-zinc-400">含 {r.undecided} 个无法判断</span>}</td>
                   ))}
                 </tr>
               ))}

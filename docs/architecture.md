@@ -262,8 +262,8 @@
 ## 异常与任务页
 
 - 前端 `/tasks/:taskId?` 和 `/clock` 在 `features/workbench`（`Tasks.tsx`、`ClockPage.tsx`、`EffectResult.tsx`、`TaskParts.tsx`），接口封装在 `src/api/tasks.ts`。创建入口 `Suggest` 嵌在异常详情、工作台归因卡片和重新分析结果里。
-- 任务和候选带 `goal`、`sample` 两个由固定门槛生成的说明。`GET /api/tasks` 带 `advanced`，表示时钟是否推进过。
-- 前端对同一请求的重试沿用幂等键，收到 409 后重新读取。推进记录里的验证结果按任务的 `due` 归入对应的推进区间。
+- 任务和候选带 `goal`、`sample` 两个由固定门槛生成的说明。`GET /api/tasks` 带 `advanced`（时钟是否推进过）和 `events`（最近窗口里的事件编号 → 按去重规则对应的任务编号）。
+- 前端把幂等键和进行中的写操作保存在组件之外，同一请求重试沿用原键，收到 409 后重新读取。任务页和时钟页每 15 秒刷新，确认执行和推进时钟前再核对业务日期。推进记录里的验证结果按任务的 `due` 归入对应的推进区间。
 - `modules/report/effect_eval.py` 解析 `effects.json`，只收正式结果。汇总在 `GET /api/evaluations` 的 `effects`，明细在 `GET /api/evaluations/{run_id}/effects`，权限同其他评测明细。
 - `scripts/e2e_server.py` 可用 `E2E_OVERRIDES` 指定干预效果。行动闭环概览见 `docs/action-overview.md`。
 
